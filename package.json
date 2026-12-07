@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --port 3002",
-    "build": "next build",
+    "dev": "node scripts/validate-secrets.js && next dev --port 3002",
+    "build": "node scripts/validate-secrets.js && next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "validate-secrets": "node scripts/validate-secrets.js"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.3.0",
