@@ -10,7 +10,7 @@ Desktop Web Expansion tickets are tracked separately and executed by Antigravity
 
 ## MYS-0 — Commit in-flight work (housekeeping)
 
-**Status:** todo (ready to commit)
+**Status:** done (already committed; verified clean tree 2026-12-16)
 
 Working tree currently holds finished, coherent changes that should land before new tickets start, so diffs stay reviewable:
 
