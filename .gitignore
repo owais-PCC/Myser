@@ -58,3 +58,7 @@ receipt-scan-api/*.tsbuildinfo
 *.tsbuildinfo
 next-env.d.ts
 *.apk
+
+# device logs
+logcat*.txt
+*.logcat
