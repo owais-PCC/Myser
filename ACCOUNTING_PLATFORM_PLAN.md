@@ -14,6 +14,7 @@ Status: DRAFT for approval. No code has been changed for this plan.
 | Tiers | Both personal and business have a free tier. Paid-tier contents still open. |
 | Android | Native Kotlin + Jetpack Compose. |
 | iOS | Later, after the API and Android prove the contract. |
+| App modes | Removed (2026-12-16). No Budget/Tracker modes; a monthly limit and category budgets are optional and can be added any time. |
 | Testing | Physical devices over USB only. No emulators, ever. |
 | Dev machine | All Android tooling installs on D:, never C: (see Environment). |
 
