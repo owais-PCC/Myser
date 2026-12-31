@@ -37,6 +37,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [025](#adr-025) | How people are invited | 2026-12-31 | Accepted |
 | [026](#adr-026) | One Worker serves the web app and the API | 2026-12-31 | Accepted |
 | [027](#adr-027) | How invoices, bills and payments work | 2026-12-31 | Accepted |
+| [028](#adr-028) | How credit notes and vendor credits work | 2026-12-31 | Accepted |
 
 ---
 
@@ -308,3 +309,20 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** Customers and tax offices rely on an issued invoice, so it must not change afterwards. Sharing one file for line amounts means the total on the screen can't differ from the one that is saved.
 **Consequences.** Left out for now: credit notes, invoices in other currencies, overpayments and deposits, files attached to bills, inventory, matching with bank statements, and tax counted when paid. An accountant in each country still has to confirm the tax rates and what an invoice must show.
+
+<a id="adr-028"></a>
+## ADR-028: How credit notes and vendor credits work
+2026-12-31 · Accepted
+
+**Decision.**
+- Credits are documents like invoices and bills, with the same draft, issue and void rules (ADR-027). A credit note goes to a customer, a vendor credit comes from a vendor. Issuing one posts the opposite of an invoice or bill, tax included, on the credit's own date.
+- Credit notes have their own numbers, starting at CN-0001. A vendor credit keeps the vendor's number, if it has one.
+- A credit can name the one invoice or bill it is about. That document can't be voided while the credit stands. A credit can also stand alone.
+- Issuing a credit doesn't settle anything. Someone uses it on unpaid invoices or bills of the same contact, or pays it back, fully or in part. What is left stays available.
+- Using a credit adds nothing to the ledger, because both documents are already in it. So it can also be done, or undone, when the books are locked. Paying it back is an ordinary payment in the other direction.
+- A credit that was used or paid back can't be voided until that is undone. Triggers stop a credit from being spent twice, also when two people do it at the same moment (ADR-013).
+- The lists of who owes what show unused credit in its own column and subtract it, so they still equal the balance sheet. Tax reports count credits by their own date.
+- For Australian businesses registered for GST, a credit note is printed with the title "Adjustment note (credit)".
+
+**Why.** An issued invoice never changes, so a return or a wrong price needs a document of its own. Keeping "issue" and "use" apart covers returns on invoices that were already paid.
+**Consequences.** The database needed one new column and two replaced triggers. A credit isn't limited to the amount of the invoice it is about. An accountant still has to confirm what a credit note must show in each country.

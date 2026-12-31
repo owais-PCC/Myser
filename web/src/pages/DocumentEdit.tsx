@@ -4,22 +4,24 @@ import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, newKey, type Contact, type Doc, type DocumentInput, type DocumentType, type TaxRates } from '@/api/client';
-import { useBooks, useContacts, useDocument, useTaxRates, useWrite } from '@/api/queries';
+import { useBooks, useContacts, useDocument, useDocuments, useTaxRates, useWrite } from '@/api/queries';
 import { AccountOptions } from '@/components/AccountOptions';
 import { ContactDialog } from '@/components/ContactDialog';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { FormError, Input, Select, Textarea } from '@/components/ui/form';
 import { Card, LoadError, Skeleton, Title } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { addDays, today } from '@/lib/dates';
+import { addDays, showDate, today } from '@/lib/dates';
 import { decimal, percent, WORDS } from '@/lib/documents';
 import { money } from '@/lib/money';
 
-/** A new invoice or bill, a copy of one (`?from=`), or a draft to change. */
+/** A new invoice, bill or credit, a copy of one (`?from=`), a credit for one (`?for=`), or a draft to change. */
 export function DocumentEdit({ type }: { type: DocumentType }) {
   const { entity, canPost } = useBooks();
   const { documentId } = useParams();
-  const from = useSearchParams()[0].get('from');
+  const [params] = useSearchParams();
+  const about = params.get('for');
+  const from = params.get('from') ?? about;
   const [contacts, rates, source] = [useContacts(entity.id), useTaxRates(entity.id), useDocument(entity.id, documentId ?? from)];
   if (!canPost) return <Navigate to={`/e/${entity.id}/${WORDS[type].path}`} replace />;
   const error = contacts.error ?? rates.error ?? source.error;
@@ -28,13 +30,13 @@ export function DocumentEdit({ type }: { type: DocumentType }) {
     return <Card>{error ? <LoadError error={error} retry={() => { void contacts.refetch(); void rates.refetch(); void source.refetch(); }} /> : <div className="p-5"><Skeleton className="h-96" /></div>}</Card>;
   }
   if (documentId && source.data!.state !== 'draft') return <Navigate to={`/e/${entity.id}/${WORDS[type].path}/${documentId}`} replace />;
-  return <Form key={documentId ?? from ?? 'new'} type={type} source={source.data} editing={Boolean(documentId)} contacts={contacts.data!} rates={rates.data!.data} />;
+  return <Form key={documentId ?? from ?? 'new'} type={type} source={source.data} editing={Boolean(documentId)} about={about} contacts={contacts.data!} rates={rates.data!.data} />;
 }
 
 type Line = { key: number; description: string; quantity: string; price: string; account: string; rate: string };
 const TERMS = 14;
 
-function Form({ type, source, editing, contacts, rates }: { type: DocumentType; source?: Doc; editing: boolean; contacts: Contact[]; rates: TaxRates['data'] }) {
+function Form({ type, source, editing, about, contacts, rates }: { type: DocumentType; source?: Doc; editing: boolean; about: string | null; contacts: Contact[]; rates: TaxRates['data'] }) {
   const { entity, accounts } = useBooks();
   const navigate = useNavigate();
   const words = WORDS[type];
@@ -44,12 +46,13 @@ function Form({ type, source, editing, contacts, rates }: { type: DocumentType; 
   const [draft] = useState(editing ? source : undefined);
   const taxed = entity.tax_registered;
   const usableRates = (id: string) => rates.filter((r) => !r.archived || r.id === id);
-  const fits = accounts.filter((a) => (type === 'invoice' ? a.type === 'income' : a.type === 'expense') && !a.archived);
-  const assets = type === 'bill' ? accounts.filter((a) => a.type === 'asset' && a.subtype === 'other' && a.currency === currency) : [];
+  const fits = accounts.filter((a) => (words.sale ? a.type === 'income' : a.type === 'expense') && !a.archived);
+  const assets = !words.sale ? accounts.filter((a) => a.type === 'asset' && a.subtype === 'other' && a.currency === currency) : [];
 
+  const credits = words.credits;
   const nextKey = useRef(1);
   const blank = (like?: Line): Line => ({
-    key: nextKey.current++, description: '', quantity: '1', price: '', account: like?.account ?? (type === 'invoice' ? (fits[0]?.id ?? '') : ''),
+    key: nextKey.current++, description: '', quantity: '1', price: '', account: like?.account ?? (words.sale ? (fits[0]?.id ?? '') : ''),
     rate: like ? like.rate : taxed ? (rates.find((r) => !r.archived)?.id ?? '') : '',
   });
   const [lines, setLines] = useState<Line[]>(() => source?.lines.map((l) => ({
@@ -59,6 +62,7 @@ function Form({ type, source, editing, contacts, rates }: { type: DocumentType; 
   const [added, setAdded] = useState<Contact>();
   const everyone = added && !contacts.some((c) => c.id === added.id) ? [...contacts, added] : contacts;
   const [contact, setContact] = useState(source && (editing || !contacts.find((c) => c.id === source.contact_id)?.archived) ? source.contact_id : '');
+  const [corrects, setCorrects] = useState(about ?? draft?.corrects_id ?? '');
   const [adding, setAdding] = useState(false);
   const [number, setNumber] = useState(draft?.number ?? '');
   const [issued, setIssued] = useState(draft?.issue_date ?? now);
@@ -66,13 +70,14 @@ function Form({ type, source, editing, contacts, rates }: { type: DocumentType; 
   const [due, setDue] = useState(draft?.due_date ?? addDays(now, termsOf(contact)));
   const [ownDue, setOwnDue] = useState(editing);
   const [inclusive, setInclusive] = useState(source?.tax_inclusive ?? false);
-  const [notes, setNotes] = useState(source?.notes ?? '');
+  const [notes, setNotes] = useState((!about && source?.notes) || '');
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [idempotencyKey] = useState(newKey);
 
   const suggestDue = (date: string, terms: number) => { if (!ownDue && date) setDue(addDays(date, terms)); };
   const choose = (c: string, all = everyone) => {
     setContact(c);
+    if (c !== contact) setCorrects('');
     fixed('contact', 'due');
     suggestDue(issued, termsOf(c, all));
   };
@@ -102,7 +107,7 @@ function Form({ type, source, editing, contacts, rates }: { type: DocumentType; 
     const found: Record<string, string> = {};
     if (!contact) found.contact = `Choose a ${words.contact.toLowerCase()}`;
     if (!issued) found.issued = 'Choose a date';
-    if (!due) found.due = 'Choose a date';
+    if (credits) { /* has no due date */ } else if (!due) found.due = 'Choose a date';
     else if (due < issued) found.due = `Must not be before the ${words.lower} date`;
     lines.forEach((l, i) => {
       if (!l.description.trim()) found[`description${l.key}`] = 'Describe it';
@@ -113,7 +118,7 @@ function Form({ type, source, editing, contacts, rates }: { type: DocumentType; 
     setProblems(found);
     if (Object.keys(found).length) return;
     save.mutate({
-      type, contact_id: contact, number: number.trim() || null, issue_date: issued, due_date: due, tax_inclusive: taxed && inclusive, notes: notes.trim() || null,
+      type, contact_id: contact, number: number.trim() || null, issue_date: issued, ...(credits ? { corrects_id: corrects || null } : { due_date: due }), tax_inclusive: taxed && inclusive, notes: notes.trim() || null,
       lines: lines.map((l, i) => ({ description: l.description.trim(), quantity: read[i]!.quantity!, unit_price: read[i]!.price!, account_id: l.account, tax_rate_id: l.rate || null })),
     });
   }
@@ -129,9 +134,10 @@ function Form({ type, source, editing, contacts, rates }: { type: DocumentType; 
               {everyone.filter((c) => !c.archived || c.id === contact).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               <option value="new">Add someone new…</option>
             </Select>
-            <Input label={`${words.one} number`} value={number} maxLength={50} onChange={(e) => setNumber(e.target.value)} placeholder={type === 'invoice' ? 'Next number' : 'From the vendor'} />
+            <Input label={`${words.one} number`} value={number} maxLength={50} onChange={(e) => setNumber(e.target.value)} placeholder={words.sale ? 'Next number' : 'From the vendor'} />
             <Input label={`${words.one} date`} type="date" value={issued} error={problems.issued} onChange={(e) => { fixed('issued', 'due'); setIssued(e.target.value); suggestDue(e.target.value, termsOf(contact)); }} />
-            <Input label="Due date" type="date" value={due} min={issued || undefined} error={problems.due} onChange={(e) => { fixed('due'); setDue(e.target.value); setOwnDue(true); }} />
+{credits ? <About type={credits} contact={contact} value={corrects} onChange={setCorrects} />
+              : <Input label="Due date" type="date" value={due} min={issued || undefined} error={problems.due} onChange={(e) => { fixed('due'); setDue(e.target.value); setOwnDue(true); }} />}
           </Card>
 
           <Card className="min-w-0 p-5">
@@ -145,7 +151,7 @@ function Form({ type, source, editing, contacts, rates }: { type: DocumentType; 
                     <Input label={heading('Unit price')} className="max-lg:col-span-4" value={l.price} inputMode="text" autoComplete="off" placeholder="0" error={problems[`price${l.key}`]} onChange={(e) => change(l.key, { price: e.target.value })} />
                     <Select label={heading('Category')} className={taxed ? 'max-lg:col-span-3' : 'max-lg:col-span-6 lg:col-span-2'} value={l.account} error={problems[`account${l.key}`]} onChange={(e) => change(l.key, { account: e.target.value })}>
                       <option value="">Choose</option>
-                      <AccountOptions accounts={accounts} type={type === 'invoice' ? 'income' : 'expense'} selected={l.account} />
+                      <AccountOptions accounts={accounts} type={words.sale ? 'income' : 'expense'} selected={l.account} />
                       {assets.length > 0 && <optgroup label="Things you own">{assets.map((a) => (!a.archived || a.id === l.account) && <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}
                     </Select>
                     {taxed && (
@@ -180,7 +186,7 @@ function Form({ type, source, editing, contacts, rates }: { type: DocumentType; 
           </Card>
 
           <Card className="p-5">
-            <Textarea label={type === 'invoice' ? 'Message on the invoice' : 'Notes'} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
+            <Textarea label={words.sale ? `Message on the ${words.lower}` : 'Notes'} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
           </Card>
           <FormError error={save.error} />
           {Object.keys(problems).length > 0 && <FormError error="Check the fields marked in red." />}
@@ -192,5 +198,20 @@ function Form({ type, source, editing, contacts, rates }: { type: DocumentType; 
       </form>
       {adding && <ContactDialog onClose={() => setAdding(false)} onSaved={(c) => { setAdded(c); choose(c.id, [...everyone, c]); }} />}
     </div>
+  );
+}
+
+/** Which invoice or bill a credit is about. */
+function About({ type, contact, value, onChange }: { type: 'invoice' | 'bill'; contact: string; value: string; onChange: (id: string) => void }) {
+  const { entity } = useBooks();
+  const known = useDocument(entity.id, value || null).data;
+  const recent = useDocuments(entity.id, { type, contact_id: contact || undefined, limit: 50 }).data?.pages[0]?.data ?? [];
+  const list = contact ? recent.filter((d) => d.state !== 'draft' && d.state !== 'void' && d.contact_id === contact) : [];
+  const all = known && !list.some((d) => d.id === known.id) ? [known, ...list] : list;
+  return (
+    <Select label={`For ${WORDS[type].lower}`} value={value} disabled={!contact} onChange={(e) => onChange(e.target.value)}>
+      <option value="">None in particular</option>
+      {all.map((d) => <option key={d.id} value={d.id}>{d.number ?? showDate(d.issue_date)} · {money(d.total_minor, d.currency)}</option>)}
+    </Select>
   );
 }

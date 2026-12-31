@@ -8,6 +8,7 @@ import { meQuery, queryClient } from './api/queries';
 import { Layout } from './components/Layout';
 import { LoadError, Skeleton } from './components/ui/misc';
 import './index.css';
+import { WORDS } from './lib/documents';
 import { keptInvite } from './lib/invite';
 import { Accounts } from './pages/Accounts';
 import { Budgets } from './pages/Budgets';
@@ -52,11 +53,11 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Overview /> },
       { path: 'transactions', element: <Transactions /> },
-      ...(['invoice', 'bill'] as const).flatMap((type) => [
-        { path: `${type}s`, element: <Documents key={type} type={type} /> },
-        { path: `${type}s/new`, element: <DocumentEdit key={type} type={type} /> },
-        { path: `${type}s/:documentId`, element: <DocumentView type={type} /> },
-        { path: `${type}s/:documentId/edit`, element: <DocumentEdit key={type} type={type} /> },
+      ...(['invoice', 'bill', 'credit_note', 'vendor_credit'] as const).flatMap((type) => [
+        { path: WORDS[type].path, element: <Documents key={type} type={type} /> },
+        { path: `${WORDS[type].path}/new`, element: <DocumentEdit key={type} type={type} /> },
+        { path: `${WORDS[type].path}/:documentId`, element: <DocumentView type={type} /> },
+        { path: `${WORDS[type].path}/:documentId/edit`, element: <DocumentEdit key={type} type={type} /> },
       ]),
       { path: 'contacts', element: <Contacts /> },
       { path: 'more', element: <More /> },

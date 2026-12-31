@@ -82,11 +82,11 @@ export function Overview() {
       {business && (
         <div className="grid gap-4 sm:grid-cols-2">
           {([['Customers owe you', 'invoices', receivable], ['You owe vendors', 'bills', payable]] as const).map(([label, to, aged]) => {
-            const overdue = aged ? aged.total_minor - aged.buckets[0]! : 0;
+            const overdue = aged ? aged.buckets.slice(1).reduce((a, b) => a + b, 0) : 0;
             return (
               <Stat key={to} label={label} value={aged && money(aged.total_minor, currency)} note={overdue > 0
                 ? <Link to={`${to}?state=overdue`} className="text-destructive underline underline-offset-4">{money(overdue, currency)} overdue</Link>
-                : aged && <Link to={to} className="underline underline-offset-4">{aged.total_minor ? 'Nothing overdue' : 'All paid'}</Link>} />
+                : aged && <Link to={to} className="underline underline-offset-4">{aged.buckets[0] ? 'Nothing overdue' : 'All paid'}</Link>} />
             );
           })}
         </div>

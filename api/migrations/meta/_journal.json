@@ -43,6 +43,20 @@
       "when": 1798749468002,
       "tag": "0005_document_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798750471865,
+      "tag": "0006_credit_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798750472317,
+      "tag": "0007_credit_guards",
+      "breakpoints": true
     }
   ]
 }

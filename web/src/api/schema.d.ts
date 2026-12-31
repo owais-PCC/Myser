@@ -822,10 +822,58 @@ export interface paths {
         put?: never;
         /**
          * Cancel an issued invoice or bill (bookkeeper)
-         * @description Reverses its posting on the same date. The number stays used. Fails with `has_payments` until its payments are deleted. Repeating it changes nothing.
+         * @description Reverses its posting on the same date. The number stays used. Fails with `has_payments` until its payments and credits are removed. Repeating it changes nothing.
          */
         post: operations["voidDocument"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/documents/{documentId}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use a credit note on invoices, or a vendor credit on bills (bookkeeper)
+         * @description All must be issued and of the same contact. The ledger doesn't change, because the credit is already in it. To pay a credit back instead, record a payment for it.
+         */
+        post: operations["applyCredit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/documents/{documentId}/applications/{settledId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+                /** @description The invoice or bill it was used on. */
+                settledId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a credit off an invoice or bill (bookkeeper)
+         * @description Repeating it changes nothing.
+         */
+        delete: operations["removeCredit"];
         options?: never;
         head?: never;
         patch?: never;
@@ -843,7 +891,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Record money received for invoices or paid for bills (bookkeeper)
+         * Record money received for invoices, paid for bills, or a credit paid back (bookkeeper)
          * @description One payment can settle several documents of the same type and contact, fully or in part. It appears among the transactions with kind `payment` and is voided there.
          */
         post: operations["createPayment"];
@@ -1530,8 +1578,11 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
-        /** @enum {string} */
-        DocumentType: "invoice" | "bill";
+        /**
+         * @description A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+         * @enum {string}
+         */
+        DocumentType: "invoice" | "bill" | "credit_note" | "vendor_credit";
         ContactInput: {
             name: string;
             is_customer?: boolean;
@@ -1623,8 +1674,13 @@ export interface components {
             number?: string | null;
             /** Format: date */
             issue_date: string;
-            /** Format: date */
-            due_date: string;
+            /**
+             * Format: date
+             * @description Required for an invoice or bill. Credits don't have one.
+             */
+            due_date?: string;
+            /** @description The invoice or bill a credit is about. */
+            corrects_id?: string | null;
             /**
              * @description Whether the unit prices include tax.
              * @default false
@@ -1640,8 +1696,13 @@ export interface components {
             number?: string | null;
             /** Format: date */
             issue_date: string;
-            /** Format: date */
-            due_date: string;
+            /**
+             * Format: date
+             * @description Required for an invoice or bill. Credits don't have one.
+             */
+            due_date?: string;
+            /** @description The invoice or bill a credit is about. */
+            corrects_id?: string | null;
             /**
              * @description Whether the unit prices include tax.
              * @default false
@@ -1669,8 +1730,9 @@ export interface components {
             due_date: string;
             currency: components["schemas"]["Currency"];
             total_minor: components["schemas"]["SignedMinor"];
+            /** @description Paid or credited. For a credit */
             paid_minor: components["schemas"]["SignedMinor"];
-            /** @description Still to be paid. Zero for a draft or void one. */
+            /** @description Still to be paid, or left of a credit. Zero for a draft or void one. */
             due_minor: components["schemas"]["SignedMinor"];
         };
         Document: {
@@ -1690,8 +1752,9 @@ export interface components {
             due_date: string;
             currency: components["schemas"]["Currency"];
             total_minor: components["schemas"]["SignedMinor"];
+            /** @description Paid or credited. For a credit */
             paid_minor: components["schemas"]["SignedMinor"];
-            /** @description Still to be paid. Zero for a draft or void one. */
+            /** @description Still to be paid, or left of a credit. Zero for a draft or void one. */
             due_minor: components["schemas"]["SignedMinor"];
             revision: number;
             tax_inclusive: boolean;
@@ -1715,6 +1778,18 @@ export interface components {
                 account_id: components["schemas"]["Id"];
                 amount_minor: components["schemas"]["PositiveMinor"];
             }[];
+            /** @description On an invoice or bill, the credits used on it. On a credit, what it was used on. */
+            credits: {
+                document_id: components["schemas"]["Id"];
+                type: components["schemas"]["DocumentType"];
+                number: string | null;
+                /** Format: date */
+                date: string;
+                amount_minor: components["schemas"]["PositiveMinor"];
+            }[];
+            /** @description The invoice or bill a credit is about. */
+            corrects_id: string | null;
+            corrects_number: string | null;
             /** @description The journal entry */
             entry_id: string | null;
             created_by: string;
@@ -1825,11 +1900,15 @@ export interface components {
             contacts: {
                 contact_id: components["schemas"]["Id"];
                 name: string;
+                credit_minor: components["schemas"]["SignedMinor"];
                 buckets: components["schemas"]["SignedMinor"][];
                 total_minor: components["schemas"]["SignedMinor"];
             }[];
             /** @description Not due yet, then 1-30, 31-60, 61-90 and over 90 days late. */
             buckets: components["schemas"]["SignedMinor"][];
+            /** @description Credits not used or paid back yet. */
+            credit_minor: components["schemas"]["SignedMinor"];
+            /** @description The buckets minus the credits. */
             total_minor: components["schemas"]["SignedMinor"];
         };
         /** @description RFC 9457 problem details. */
@@ -2710,8 +2789,8 @@ export interface operations {
     getAgedReport: {
         parameters: {
             query: {
-                /** @description Invoices for what customers owe, bills for what is owed to vendors. */
-                type: components["schemas"]["DocumentType"];
+                /** @description Invoices for what customers owe, bills for what is owed to vendors. Credits are included. */
+                type: "invoice" | "bill";
                 /** @description The end of this day. */
                 date: string;
             };
@@ -3601,6 +3680,72 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    applyCredit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    documents: {
+                        document_id: components["schemas"]["Id"];
+                        amount_minor: components["schemas"]["PositiveMinor"];
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The credit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    removeCredit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+                /** @description The invoice or bill it was used on. */
+                settledId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not used there any more */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     createPayment: {

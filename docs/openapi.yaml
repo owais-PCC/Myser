@@ -14,7 +14,7 @@ info:
     Sign-in (Google, Apple, sign-out) is served by Better Auth under `/auth/*`
     and is not described here.
 
-    Not in v0: credit notes, invoices in other currencies, inventory, bank statement
+    Not in v0: invoices in other currencies, inventory, bank statement
     import, payee suggestions and receipt scanning.
   license:
     name: Proprietary
@@ -48,7 +48,7 @@ tags:
   - name: Tax
     description: The tax rates an entity uses.
   - name: Documents
-    description: Invoices and bills. A draft changes nothing in the ledger; issuing posts it. ADR-027.
+    description: Invoices, bills and credits. A draft changes nothing in the ledger; issuing posts it. ADR-027.
   - name: Receipts
     description: Images and PDFs attached to transactions.
   - name: Journal
@@ -571,7 +571,7 @@ paths:
       operationId: getAgedReport
       summary: What was unpaid at the end of a day, by how late it was
       parameters:
-        - { name: type, in: query, required: true, description: 'Invoices for what customers owe, bills for what is owed to vendors.', schema: { $ref: '#/components/schemas/DocumentType' } }
+        - { name: type, in: query, required: true, description: 'Invoices for what customers owe, bills for what is owed to vendors. Credits are included.', schema: { type: string, enum: [invoice, bill] } }
         - { name: date, in: query, required: true, description: 'The end of this day.', schema: { type: string, format: date } }
       responses:
         '200':
@@ -1106,7 +1106,7 @@ paths:
       summary: Cancel an issued invoice or bill (bookkeeper)
       description: >
         Reverses its posting on the same date. The number stays used. Fails with `has_payments` until
-        its payments are deleted. Repeating it changes nothing.
+        its payments and credits are removed. Repeating it changes nothing.
       responses:
         '200':
           description: OK
@@ -1116,12 +1116,55 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /entities/{entityId}/documents/{documentId}/applications:
+    parameters:
+      - $ref: '#/components/parameters/EntityId'
+      - $ref: '#/components/parameters/DocumentId'
+    post:
+      tags: [Documents]
+      operationId: applyCredit
+      summary: Use a credit note on invoices, or a vendor credit on bills (bookkeeper)
+      description: >
+        All must be issued and of the same contact. The ledger doesn't change, because the credit is
+        already in it. To pay a credit back instead, record a payment for it.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [documents], properties: { documents: { type: array, minItems: 1, maxItems: 50, items: { type: object, required: [document_id, amount_minor], properties: { document_id: { $ref: '#/components/schemas/Id' }, amount_minor: { $ref: '#/components/schemas/PositiveMinor' } } } } } } } }
+      responses:
+        '200':
+          description: The credit
+          content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /entities/{entityId}/documents/{documentId}/applications/{settledId}:
+    parameters:
+      - $ref: '#/components/parameters/EntityId'
+      - $ref: '#/components/parameters/DocumentId'
+      - { name: settledId, in: path, required: true, description: The invoice or bill it was used on., schema: { $ref: '#/components/schemas/Id' } }
+    delete:
+      tags: [Documents]
+      operationId: removeCredit
+      summary: Take a credit off an invoice or bill (bookkeeper)
+      description: Repeating it changes nothing.
+      responses:
+        '204':
+          description: Not used there any more
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /entities/{entityId}/payments:
     parameters: [{ $ref: '#/components/parameters/EntityId' }]
     post:
       tags: [Documents]
       operationId: createPayment
-      summary: Record money received for invoices or paid for bills (bookkeeper)
+      summary: Record money received for invoices, paid for bills, or a credit paid back (bookkeeper)
       description: >
         One payment can settle several documents of the same type and contact, fully or in part.
         It appears among the transactions with kind `payment` and is voided there.
@@ -1914,7 +1957,7 @@ components:
         created_by: { type: string }
         created_at: { type: string, format: date-time }
 
-    DocumentType: { type: string, enum: [invoice, bill] }
+    DocumentType: { type: string, enum: [invoice, bill, credit_note, vendor_credit], description: 'A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.' }
     ContactInput:
       type: object
       required: [name]
@@ -1999,25 +2042,27 @@ components:
         tax_rate_id: { type: string, nullable: true, description: Only for entities registered for tax. }
     DocumentInput:
       type: object
-      required: [type, contact_id, issue_date, due_date, lines]
+      required: [type, contact_id, issue_date, lines]
       properties:
         type: { $ref: '#/components/schemas/DocumentType' }
         contact_id: { $ref: '#/components/schemas/Id' }
         number: { type: string, nullable: true, maxLength: 50, description: 'Left out of an invoice, it is chosen on issuing. For a bill, the vendor''s own number.' }
         issue_date: { type: string, format: date }
-        due_date: { type: string, format: date }
+        due_date: { type: string, format: date, description: Required for an invoice or bill. Credits don't have one. }
+        corrects_id: { type: string, nullable: true, description: The invoice or bill a credit is about. }
         tax_inclusive: { type: boolean, default: false, description: Whether the unit prices include tax. }
         notes: { type: string, nullable: true, maxLength: 2000 }
         lines: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/DocumentLineInput' } }
     DocumentUpdate:
       type: object
-      required: [type, contact_id, issue_date, due_date, lines, revision]
+      required: [type, contact_id, issue_date, lines, revision]
       properties:
         type: { $ref: '#/components/schemas/DocumentType' }
         contact_id: { $ref: '#/components/schemas/Id' }
         number: { type: string, nullable: true, maxLength: 50, description: 'Left out of an invoice, it is chosen on issuing. For a bill, the vendor''s own number.' }
         issue_date: { type: string, format: date }
-        due_date: { type: string, format: date }
+        due_date: { type: string, format: date, description: Required for an invoice or bill. Credits don't have one. }
+        corrects_id: { type: string, nullable: true, description: The invoice or bill a credit is about. }
         tax_inclusive: { type: boolean, default: false, description: Whether the unit prices include tax. }
         notes: { type: string, nullable: true, maxLength: 2000 }
         lines: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/DocumentLineInput' } }
@@ -2036,11 +2081,11 @@ components:
         due_date: { type: string, format: date }
         currency: { $ref: '#/components/schemas/Currency' }
         total_minor: { $ref: '#/components/schemas/SignedMinor' }
-        paid_minor: { $ref: '#/components/schemas/SignedMinor' }
-        due_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: Still to be paid. Zero for a draft or void one. }
+        paid_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: Paid or credited. For a credit, used or paid back. }
+        due_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: 'Still to be paid, or left of a credit. Zero for a draft or void one.' }
     Document:
       type: object
-      required: [id, type, state, number, contact_id, contact_name, issue_date, due_date, currency, total_minor, paid_minor, due_minor, revision, tax_inclusive, subtotal_minor, tax_minor, notes, lines, payments, entry_id, created_by, created_at]
+      required: [id, type, state, number, contact_id, contact_name, issue_date, due_date, currency, total_minor, paid_minor, due_minor, revision, tax_inclusive, subtotal_minor, tax_minor, notes, lines, payments, credits, corrects_id, corrects_number, entry_id, created_by, created_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         type: { $ref: '#/components/schemas/DocumentType' }
@@ -2052,8 +2097,8 @@ components:
         due_date: { type: string, format: date }
         currency: { $ref: '#/components/schemas/Currency' }
         total_minor: { $ref: '#/components/schemas/SignedMinor' }
-        paid_minor: { $ref: '#/components/schemas/SignedMinor' }
-        due_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: Still to be paid. Zero for a draft or void one. }
+        paid_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: Paid or credited. For a credit, used or paid back. }
+        due_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: 'Still to be paid, or left of a credit. Zero for a draft or void one.' }
         revision: { type: integer }
         tax_inclusive: { type: boolean }
         subtotal_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: Without tax. }
@@ -2061,6 +2106,9 @@ components:
         notes: { type: string, nullable: true }
         lines: { type: array, items: { type: object, required: [description, quantity, unit_price, account_id, tax_rate_id, net_minor, tax_minor], properties: { description: { type: string }, quantity: { type: string }, unit_price: { type: string }, account_id: { $ref: '#/components/schemas/Id' }, tax_rate_id: { type: string, nullable: true }, net_minor: { $ref: '#/components/schemas/SignedMinor' }, tax_minor: { $ref: '#/components/schemas/SignedMinor' } } } }
         payments: { type: array, items: { type: object, required: [id, date, account_id, amount_minor], properties: { id: { $ref: '#/components/schemas/Id' }, date: { type: string, format: date }, account_id: { $ref: '#/components/schemas/Id' }, amount_minor: { $ref: '#/components/schemas/PositiveMinor' } } } }
+        credits: { type: array, description: 'On an invoice or bill, the credits used on it. On a credit, what it was used on.', items: { type: object, required: [document_id, type, number, date, amount_minor], properties: { document_id: { $ref: '#/components/schemas/Id' }, type: { $ref: '#/components/schemas/DocumentType' }, number: { type: string, nullable: true }, date: { type: string, format: date }, amount_minor: { $ref: '#/components/schemas/PositiveMinor' } } } }
+        corrects_id: { type: string, nullable: true, description: The invoice or bill a credit is about. }
+        corrects_number: { type: string, nullable: true }
         entry_id: { type: string, nullable: true, description: The journal entry, once issued. }
         created_by: { type: string }
         created_at: { type: string, format: date-time }
@@ -2103,13 +2151,14 @@ components:
         to_pay_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: Tax on sales minus tax on purchases. Negative means a refund. }
     AgedReport:
       type: object
-      required: [date, type, contacts, buckets, total_minor]
+      required: [date, type, contacts, buckets, credit_minor, total_minor]
       properties:
         date: { type: string, format: date }
         type: { $ref: '#/components/schemas/DocumentType' }
-        contacts: { type: array, items: { type: object, required: [contact_id, name, buckets, total_minor], properties: { contact_id: { $ref: '#/components/schemas/Id' }, name: { type: string }, buckets: { type: array, minItems: 5, maxItems: 5, items: { $ref: '#/components/schemas/SignedMinor' } }, total_minor: { $ref: '#/components/schemas/SignedMinor' } } } }
+        contacts: { type: array, items: { type: object, required: [contact_id, name, buckets, credit_minor, total_minor], properties: { contact_id: { $ref: '#/components/schemas/Id' }, name: { type: string }, credit_minor: { $ref: '#/components/schemas/SignedMinor' }, buckets: { type: array, minItems: 5, maxItems: 5, items: { $ref: '#/components/schemas/SignedMinor' } }, total_minor: { $ref: '#/components/schemas/SignedMinor' } } } }
         buckets: { type: array, minItems: 5, maxItems: 5, description: 'Not due yet, then 1-30, 31-60, 61-90 and over 90 days late.', items: { $ref: '#/components/schemas/SignedMinor' } }
-        total_minor: { $ref: '#/components/schemas/SignedMinor' }
+        credit_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: Credits not used or paid back yet. }
+        total_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: The buckets minus the credits. }
 
     Problem:
       type: object

@@ -36,6 +36,8 @@ export type BalanceSheet = S['BalanceSheet'];
 export type TrialBalance = S['TrialBalance'];
 export type TaxReport = S['TaxReport'];
 export type AgedReport = S['AgedReport'];
+/** Reports have a side for sales and one for purchases. */
+export type AgedType = AgedReport['type'];
 type Range = { from: string; to: string };
 type Page<T> = { data: T[]; next_cursor: string | null };
 
@@ -169,12 +171,15 @@ export const api = {
   deleteDraft: (id: string, doc: string): Promise<void> => write('DELETE', `/entities/${id}/documents/${doc}`),
   issueDocument: (id: string, doc: string, revision: number, key: string): Promise<Doc> => write('POST', `/entities/${id}/documents/${doc}/issue`, { revision }, key),
   voidDocument: (id: string, doc: string): Promise<Doc> => write('POST', `/entities/${id}/documents/${doc}/void`),
+  applyCredit: (id: string, credit: string, documents: PaymentInput['documents'], key: string): Promise<Doc> =>
+    write('POST', `/entities/${id}/documents/${credit}/applications`, { documents }, key),
+  removeCredit: (id: string, credit: string, doc: string): Promise<void> => write('DELETE', `/entities/${id}/documents/${credit}/applications/${doc}`),
   createPayment: (id: string, body: PaymentInput, key: string): Promise<Transaction> => write('POST', `/entities/${id}/payments`, body, key),
 
   balanceSheet: (id: string, date: string, signal?: AbortSignal): Promise<BalanceSheet> => get(`/entities/${id}/reports/balance-sheet${query({ date })}`, signal),
   trialBalance: (id: string, date: string, signal?: AbortSignal): Promise<TrialBalance> => get(`/entities/${id}/reports/trial-balance${query({ date })}`, signal),
   taxReport: (id: string, range: Range, signal?: AbortSignal): Promise<TaxReport> => get(`/entities/${id}/reports/tax${query(range)}`, signal),
-  aged: (id: string, type: DocumentType, date: string, signal?: AbortSignal): Promise<AgedReport> => get(`/entities/${id}/reports/aged${query({ type, date })}`, signal),
+  aged: (id: string, type: AgedType, date: string, signal?: AbortSignal): Promise<AgedReport> => get(`/entities/${id}/reports/aged${query({ type, date })}`, signal),
 
   uploadReceipt: (id: string, file: File): Promise<Receipt> => {
     const body = new FormData();

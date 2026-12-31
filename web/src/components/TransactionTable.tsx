@@ -9,6 +9,8 @@ import { PaymentDetails } from './Payment';
 import { TransactionDialog } from './TransactionDialog';
 import { CategoryIcon } from './ui/misc';
 
+const PAYMENTS = { invoice: 'Invoice payment', bill: 'Bill payment', credit_note: 'Refund paid', vendor_credit: 'Refund received' };
+
 export function TransactionTable({ transactions }: { transactions: Transaction[] }) {
   const { accounts } = useBooks();
   const [open, setOpen] = useState<Transaction>();
@@ -30,7 +32,7 @@ export function TransactionTable({ transactions }: { transactions: Transaction[]
         <tbody className="divide-y">
           {transactions.map((t) => {
             const category = byId.get(t.splits[0]?.category_id ?? '');
-            const what = t.kind === 'transfer' ? 'Transfer' : t.kind === 'payment' ? (t.documents[0]?.type === 'bill' ? 'Bill payment' : 'Invoice payment') : t.splits.length > 1 ? `${category?.name} +${t.splits.length - 1}` : category?.name;
+            const what = t.kind === 'transfer' ? 'Transfer' : t.kind === 'payment' ? PAYMENTS[t.documents[0]?.type ?? 'invoice'] : t.splits.length > 1 ? `${category?.name} +${t.splits.length - 1}` : category?.name;
             const where = t.kind === 'transfer' ? `${name(t.account_id)} → ${name(t.to_account_id)}` : name(t.account_id);
             return (
               <tr key={t.id} className="relative hover:bg-muted/60">

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { AgedReport, BalanceSheet, DocumentType, TaxReport, TrialBalance } from '@/api/client';
+import type { AgedReport, AgedType, BalanceSheet, TaxReport, TrialBalance } from '@/api/client';
 import { useAged, useBalanceSheet, useBooks, useTaxReport, useTrialBalance } from '@/api/queries';
 import { cn } from '@/lib/cn';
 import { Amount } from '@/lib/csv';
@@ -131,7 +131,7 @@ export function TaxOwedReport({ range }: { range: { from: string; to: string } }
             <tbody>{row(r.to_pay_minor < 0 ? 'Refund due to you' : 'To pay', [null, Math.abs(r.to_pay_minor)], 'font-semibold [&>*]:py-4')}</tbody>
           </Scroll>
           <Note>
-            Counts invoices and bills by their date, paid or not. Lines without a tax rate, and expenses added as plain transactions, aren’t included.
+            Counts invoices, bills and credits by their date, paid or not. Lines without a tax rate, and expenses added as plain transactions, aren’t included.
             Check with your accountant before you file.
           </Note>
         </>
@@ -142,23 +142,24 @@ export function TaxOwedReport({ range }: { range: { from: string; to: string } }
 
 const BUCKETS = ['Not due yet', '1–30 days late', '31–60 days late', '61–90 days late', 'Over 90 days late'];
 
-export function AgedDebtReport({ type, date }: { type: DocumentType; date: string }) {
+export function AgedDebtReport({ type, date }: { type: AgedType; date: string }) {
   const { entity, currency, amounts, row } = useTable();
   const result = useAged(entity.id, type, date);
+  const credits = (r: AgedReport) => r.credit_minor > 0;
   const title = type === 'invoice' ? 'Owed by customers' : 'Owed to vendors';
   return (
     <Report<AgedReport> title={title} subtitle={`Unpaid ${WORDS[type].many.toLowerCase()} at the end of ${showDate(date)}, in ${currency}`} result={result} csv={(r) => ({
       name: `${title.toLowerCase()} ${r.date}`,
-      rows: [[WORDS[type].contact, ...BUCKETS, 'Total'], ...r.contacts.map((c) => [c.name, ...amounts([...c.buckets, c.total_minor])]), ['Total', ...amounts([...r.buckets, r.total_minor])]],
+      rows: [[WORDS[type].contact, ...BUCKETS, 'Unused credit', 'Total'], ...r.contacts.map((c) => [c.name, ...amounts([...c.buckets, -c.credit_minor, c.total_minor])]), ['Total', ...amounts([...r.buckets, -r.credit_minor, r.total_minor])]],
     })}>
       {(r) => (!r.contacts.length ? <Empty title="Nothing was unpaid" /> : (
         <Scroll label={`${title} table`}>
-          <Head columns={[WORDS[type].contact, ...BUCKETS, 'Total']} />
+          <Head columns={[WORDS[type].contact, ...BUCKETS, ...(credits(r) ? ['Unused credit'] : []), 'Total']} />
           <tbody>
             {r.contacts.map((c) => row(<Link className="underline-offset-4 hover:underline" to={`../${WORDS[type].path}?state=unpaid&contact=${c.contact_id}`}>{c.name}</Link>,
-              [...c.buckets.map((v) => v || null), c.total_minor], undefined, c.contact_id))}
+              [...c.buckets.map((v) => v || null), ...(credits(r) ? [-c.credit_minor || null] : []), c.total_minor], undefined, c.contact_id))}
           </tbody>
-          <tbody className="border-t">{row('Total', [...r.buckets, r.total_minor], 'font-semibold [&>*]:py-4')}</tbody>
+          <tbody className="border-t">{row('Total', [...r.buckets, ...(credits(r) ? [-r.credit_minor] : []), r.total_minor], 'font-semibold [&>*]:py-4')}</tbody>
         </Scroll>
       ))}
     </Report>

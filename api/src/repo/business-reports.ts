@@ -1,8 +1,11 @@
-import { and, asc, eq, gte, isNotNull, lte, sql, sum as sqlSum } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, lte, sql, sum as sqlSum } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { Scope } from '../db/client.ts';
 import * as t from '../db/schema.ts';
-import type { DocumentType } from './documents.ts';
+
+/** Reports have a side for sales and one for purchases. Each includes its credits. */
+type Side = 'invoice' | 'bill';
+const CREDIT = { invoice: 'credit_note', bill: 'vendor_credit' } as const;
 
 const add = (a: number, b: number) => a + b;
 const total = (values: number[]) => values.reduce(add, 0);
@@ -69,7 +72,7 @@ export async function trialBalance(scope: Scope, date: string) {
   };
 }
 
-/** Tax on invoices and bills by issue date, whether or not they are paid. */
+/** Tax on invoices, bills and credits by issue date, whether or not they are paid. */
 export async function taxReport({ db, entity }: Scope, { from, to }: { from: string; to: string }) {
   const [l, e, original] = [t.journalLines, t.journalEntries, alias(t.journalEntries, 'original')];
   // A reversal counts on the side of what it cancels.
@@ -80,9 +83,9 @@ export async function taxReport({ db, entity }: Scope, { from, to }: { from: str
     .leftJoin(original, eq(original.id, e.reversesEntryId))
     .where(and(eq(l.entityId, entity.id), isNotNull(l.taxRateId), gte(l.entryDate, from), lte(l.entryDate, to)))
     .groupBy(t.taxRates.id, kind, l.taxRole).orderBy(asc(t.taxRates.createdAt), asc(t.taxRates.id));
-  const side = (of: DocumentType) => {
+  const side = (of: Side) => {
     const list = new Map<string, { tax_rate_id: string; name: string; rate_ppm: number; treatment: string; net_minor: number; tax_minor: number }>();
-    for (const r of rows.filter((r) => r.kind === of && r.amount)) {
+    for (const r of rows.filter((r) => (r.kind === of || r.kind === CREDIT[of]) && r.amount)) {
       const row = list.get(r.rate.id) ?? { tax_rate_id: r.rate.id, name: r.rate.name, rate_ppm: r.rate.ratePpm, treatment: r.rate.treatment, net_minor: 0, tax_minor: 0 };
       row[r.role === 'tax' ? 'tax_minor' : 'net_minor'] += of === 'invoice' ? flip(r.amount!) : r.amount!;
       list.set(r.rate.id, row);
@@ -97,23 +100,33 @@ export async function taxReport({ db, entity }: Scope, { from, to }: { from: str
 const DAY = 86_400_000;
 const LIMITS = [0, 30, 60, 90];
 
-/** What was unpaid at the end of a day, by how long it was overdue. Adds up to the matching ledger account. */
-export async function agedReport({ db, entity }: Scope, { type, date }: { type: DocumentType; date: string }) {
+/** What was unpaid at the end of a day, by how long it was overdue, and credits not used yet. Adds up to the matching ledger account. */
+export async function agedReport({ db, entity }: Scope, { type, date }: { type: Side; date: string }) {
   const d = t.documents;
-  const paid = sql<number>`(SELECT COALESCE(SUM(a.amount_minor), 0) FROM allocations a JOIN journal_entries p ON p.id = a.source_entry_id
-    WHERE a.document_id = documents.id AND p.entry_date <= ${date})`;
-  const rows = await db.select({ contactId: d.contactId, name: t.contacts.name, dueDate: d.dueDate, due: sql`${d.totalMinor} - ${paid}`.mapWith(Number) }).from(d)
+  // A payment counts from its own date, and a credit from the day both it and what it was used on exist.
+  const settled = sql<number>`(SELECT COALESCE(SUM(a.amount_minor), 0) FROM allocations a
+    JOIN journal_entries s ON s.id = a.source_entry_id JOIN documents o ON o.id = a.document_id
+    WHERE (a.document_id = documents.id OR a.source_entry_id = documents.entry_id) AND s.entry_date <= ${date} AND o.issue_date <= ${date})`;
+  const rows = await db.select({ type: d.type, contactId: d.contactId, name: t.contacts.name, dueDate: d.dueDate, due: sql`${d.totalMinor} - ${settled}`.mapWith(Number) }).from(d)
     .innerJoin(t.contacts, eq(t.contacts.id, d.contactId))
-    .where(and(eq(d.entityId, entity.id), eq(d.type, type), eq(d.status, 'issued'), lte(d.issueDate, date), sql`${paid} < ${d.totalMinor}`))
+    .where(and(eq(d.entityId, entity.id), inArray(d.type, [type, CREDIT[type]]), eq(d.status, 'issued'), lte(d.issueDate, date), sql`${settled} < ${d.totalMinor}`))
     .orderBy(asc(sql`${t.contacts.name} COLLATE NOCASE`), asc(d.contactId));
-  const contacts = new Map<string, { contact_id: string; name: string; buckets: number[]; total_minor: number }>();
+  const contacts = new Map<string, { contact_id: string; name: string; buckets: number[]; credit_minor: number; total_minor: number }>();
   for (const r of rows) {
-    const contact = contacts.get(r.contactId) ?? { contact_id: r.contactId, name: r.name, buckets: [0, 0, 0, 0, 0], total_minor: 0 };
-    const late = (Date.parse(date) - Date.parse(r.dueDate)) / DAY;
-    contact.buckets[LIMITS.filter((limit) => late > limit).length]! += r.due;
-    contact.total_minor += r.due;
+    const contact = contacts.get(r.contactId) ?? { contact_id: r.contactId, name: r.name, buckets: [0, 0, 0, 0, 0], credit_minor: 0, total_minor: 0 };
+    if (r.type === type) {
+      const late = (Date.parse(date) - Date.parse(r.dueDate)) / DAY;
+      contact.buckets[LIMITS.filter((limit) => late > limit).length]! += r.due;
+      contact.total_minor += r.due;
+    } else {
+      contact.credit_minor += r.due;
+      contact.total_minor -= r.due;
+    }
     contacts.set(r.contactId, contact);
   }
   const list = [...contacts.values()];
-  return { date, type, contacts: list, buckets: [0, 1, 2, 3, 4].map((i) => total(list.map((c) => c.buckets[i]!))), total_minor: total(list.map((c) => c.total_minor)) };
+  return {
+    date, type, contacts: list, buckets: [0, 1, 2, 3, 4].map((i) => total(list.map((c) => c.buckets[i]!))),
+    credit_minor: total(list.map((c) => c.credit_minor)), total_minor: total(list.map((c) => c.total_minor)),
+  };
 }

@@ -17,7 +17,7 @@ export function Layout({ me }: { me: Me }) {
   const accounts = useAccounts(entityId);
   const navigate = useNavigate();
   // An invoice or bill has its own buttons, which the round one would cover on a phone.
-  const onDocument = /\/(invoices|bills)\/./.test(useLocation().pathname);
+  const onDocument = /\/(invoices|bills)\/(?!credits$)./.test(useLocation().pathname);
   const [adding, setAdding] = useState(false);
   const canPost = entity !== undefined && entity.role !== 'viewer';
   const ready = canPost && accounts.data !== undefined;

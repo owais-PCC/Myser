@@ -1,9 +1,10 @@
-import { Copy, Pencil, Printer, X } from 'lucide-react';
+import { Copy, Pencil, Printer, Undo2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, ApiError, newKey, type Contact, type Doc, type DocumentType } from '@/api/client';
 import { useBooks, useContacts, useDocument, useTaxRates, useWrite } from '@/api/queries';
+import { RemoveCredit, UnusedCredit, UseCreditDialog } from '@/components/Credit';
 import { DocumentState } from '@/components/DocumentState';
 import { DeletePayment, PaymentDialog } from '@/components/Payment';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -24,7 +25,14 @@ export function DocumentView({ type }: { type: DocumentType }) {
   return <Card>{error ? <LoadError error={error} retry={() => void refetch()} /> : <div className="p-5"><Skeleton className="h-96" /></div>}</Card>;
 }
 
-type Asking = 'issue' | 'void' | 'delete' | 'pay' | { payment: string };
+const NEXT: Record<DocumentType, string> = {
+  invoice: 'Check this draft, then issue it. It gets its number then, and counts as income from its date.',
+  bill: 'Check this draft, then record it. It counts as an expense from its date.',
+  credit_note: 'Check this draft, then issue it. It lowers your income from its date. After that you can use it on invoices or pay it back.',
+  vendor_credit: 'Check this draft, then record it. It lowers your expenses from its date. After that you can use it on bills or record a refund.',
+};
+
+type Asking = 'issue' | 'void' | 'delete' | 'pay' | 'use' | { payment: string } | { credit: string; from: string };
 
 function View({ doc }: { doc: Doc }) {
   const { entity, accounts, canPost } = useBooks();
@@ -34,11 +42,13 @@ function View({ doc }: { doc: Doc }) {
   const list = `/e/${entity.id}/${words.path}`;
   const name = `${words.one}${doc.number ? ` ${doc.number}` : ''}`;
   const unpaid = doc.state === 'open' || doc.state === 'overdue';
+  const credit = Boolean(words.credits);
+  const live = doc.state !== 'draft' && doc.state !== 'void';
   const [asking, setAsking] = useState<Asking>();
   const [key] = useState(newKey);
   const close = () => setAsking(undefined);
   const done = (message: string) => () => { toast.success(message); close(); };
-  const issue = useWrite(entity.id, () => api.issueDocument(entity.id, doc.id, doc.revision, key), done(doc.type === 'invoice' ? 'Invoice issued' : 'Bill recorded'));
+  const issue = useWrite(entity.id, () => api.issueDocument(entity.id, doc.id, doc.revision, key), done(`${words.one} ${words.sale ? 'issued' : 'recorded'}`));
   const cancel = useWrite(entity.id, () => api.voidDocument(entity.id, doc.id), done('Voided'));
   const remove = useWrite(entity.id, () => api.deleteDraft(entity.id, doc.id), () => {
     toast.success('Draft deleted');
@@ -62,24 +72,28 @@ function View({ doc }: { doc: Doc }) {
             {canPost && doc.state === 'draft' && <><Button size="sm" variant="outline" onClick={() => setAsking('delete')}>Delete</Button>
               <Link to="edit" className={buttonVariants({ size: 'sm', variant: 'outline' })}><Pencil /> Edit</Link></>}
             {canPost && doc.state !== 'draft' && <Link to={`${list}/new?from=${doc.id}`} className={buttonVariants({ size: 'sm', variant: 'outline' })}><Copy /> Duplicate</Link>}
+            {canPost && live && words.credit && <Link to={`/e/${entity.id}/${WORDS[words.credit].path}/new?for=${doc.id}`} className={buttonVariants({ size: 'sm', variant: 'outline' })}><Undo2 /> Credit</Link>}
             {canPost && unpaid && doc.paid_minor === 0 && <Button size="sm" variant="outline" onClick={() => setAsking('void')}>Void</Button>}
-            {doc.type === 'invoice' && <Button size="sm" variant="outline" onClick={() => window.print()}><Printer /> Print or PDF</Button>}
+            {words.sale && <Button size="sm" variant="outline" onClick={() => window.print()}><Printer /> Print or PDF</Button>}
             {canPost && doc.state === 'draft' && <Button size="sm" onClick={() => setAsking('issue')}>{words.issue}</Button>}
-            {canPost && unpaid && <Button size="sm" onClick={() => setAsking('pay')}>Record payment</Button>}
+            {canPost && unpaid && !credit && <Button size="sm" onClick={() => setAsking('pay')}>Record payment</Button>}
+            {canPost && unpaid && credit && <><Button size="sm" variant="outline" onClick={() => setAsking('pay')}>Record refund</Button>
+              <Button size="sm" onClick={() => setAsking('use')}>Use on {WORDS[words.credits!].many.toLowerCase()}</Button></>}
           </>
         )}>
-          <span className="flex flex-wrap items-center gap-3">{name} <DocumentState state={doc.state} /></span>
+          <span className="flex flex-wrap items-center gap-3">{name} <DocumentState doc={doc} /></span>
         </Title>
       </div>
       {doc.state === 'draft' && canPost && (
         <p className="rounded-2xl bg-accent px-5 py-3 text-sm text-accent-foreground print:hidden">
-          {doc.type === 'invoice' ? 'Check this draft, then issue it. It gets its number then, and counts as income from its date.' : 'Check this draft, then record it. It counts as an expense from its date.'}
+          {NEXT[doc.type]}
         </p>
       )}
+      {canPost && unpaid && !credit && <UnusedCredit doc={doc} />}
       <Paper doc={doc} contact={contact} accountName={(id) => accounts.find((a) => a.id === id)?.name ?? ''} />
       {doc.payments.length > 0 && (
         <Card className="p-5 text-sm print:hidden">
-          <h2 className="font-semibold">Payments</h2>
+          <h2 className="font-semibold">{credit ? 'Refunds' : 'Payments'}</h2>
           <ul className="mt-2 divide-y">
             {doc.payments.map((p) => (
               <li key={p.id} className="flex min-h-11 items-center gap-3">
@@ -92,16 +106,33 @@ function View({ doc }: { doc: Doc }) {
         </Card>
       )}
 
+      {doc.credits.length > 0 && (
+        <Card className="p-5 text-sm print:hidden">
+          <h2 className="font-semibold">{credit ? 'Used on' : 'Credits'}</h2>
+          <ul className="mt-2 divide-y">
+            {doc.credits.map((c) => (
+              <li key={c.document_id} className="flex min-h-11 items-center gap-3">
+                <span className="min-w-0 flex-1"><Link to={`/e/${entity.id}/${WORDS[c.type].path}/${c.document_id}`} className="text-accent-foreground underline underline-offset-4">{c.number ?? WORDS[c.type].one}</Link> <span className="text-muted-foreground">· {showDate(c.date)}</span></span>
+                <span className="font-medium tabular-nums">{money(c.amount_minor, doc.currency)}</span>
+                {canPost && <Button size="icon" variant="ghost" aria-label={`Remove ${c.number ?? 'this credit'}`} onClick={() => setAsking(credit ? { credit: doc.id, from: c.document_id } : { credit: c.document_id, from: doc.id })}><X /></Button>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {asking === 'use' && <UseCreditDialog credit={doc} onClose={close} />}
+      {typeof asking === 'object' && 'credit' in asking && <RemoveCredit {...asking} onClose={close} />}
       {asking === 'pay' && <PaymentDialog doc={doc} onClose={close} />}
-      {typeof asking === 'object' && <DeletePayment id={asking.payment} onDone={close} onClose={close} />}
+      {typeof asking === 'object' && 'payment' in asking && <DeletePayment id={asking.payment} onDone={close} onClose={close} />}
       {asking === 'issue' && (
-        <Confirm title={doc.type === 'invoice' ? 'Issue this invoice?' : 'Record this bill?'} action={words.issue} primary busy={issue.isPending} error={issue.error} onConfirm={() => issue.mutate(undefined)} onClose={close}>
+        <Confirm title={`${words.sale ? 'Issue' : 'Record'} this ${words.lower}?`} action={words.issue} primary busy={issue.isPending} error={issue.error} onConfirm={() => issue.mutate(undefined)} onClose={close}>
           It can’t be changed afterwards. To correct it, you void it and make a new one from a copy.
         </Confirm>
       )}
       {asking === 'void' && (
         <Confirm title={`Void ${name}?`} action="Void" busy={cancel.isPending} error={cancel.error} onConfirm={() => cancel.mutate(undefined)} onClose={close}>
-          It stays in the list but no longer counts. {doc.type === 'invoice' && 'Its number isn’t used again.'}
+          It stays in the list but no longer counts. {words.sale && 'Its number isn’t used again.'}
         </Confirm>
       )}
       {asking === 'delete' && (
@@ -111,12 +142,16 @@ function View({ doc }: { doc: Doc }) {
   );
 }
 
-/** The invoice itself: the same on screen, on paper and in a PDF. */
+/** The invoice, bill or credit itself: the same on screen, on paper and in a PDF. */
 function Paper({ doc, contact, accountName }: { doc: Doc; contact?: Contact; accountName: (id: string) => string }) {
   const { entity } = useBooks();
   const rates = useTaxRates(entity.id).data?.data ?? [];
   const { currency } = doc;
-  const sale = doc.type === 'invoice';
+  const { sale, credits, one } = WORDS[doc.type];
+  const total = (list: { amount_minor: number }[]) => list.reduce((n, x) => n + x.amount_minor, 0);
+  const [paid, credited] = [total(doc.payments), total(doc.credits)];
+  // In Australia the official name of a credit note with GST is an adjustment note.
+  const title = !sale || !entity.tax_registered ? one : !credits ? 'Tax invoice' : entity.country === 'AU' ? 'Adjustment note (credit)' : one;
   const exact = (minor: number) => money(minor, currency, { exact: true });
   const taxed = doc.lines.some((l) => l.tax_rate_id);
   const rateName = (id: string) => rates.find((r) => r.id === id)?.name ?? 'Tax';
@@ -133,7 +168,7 @@ function Paper({ doc, contact, accountName }: { doc: Doc; contact?: Contact; acc
   );
   const them = (
     <div>
-      <p className="text-muted-foreground">{sale ? 'Bill to' : 'From'}</p>
+      <p className="text-muted-foreground">{!sale ? 'From' : credits ? 'To' : 'Bill to'}</p>
       <p className="font-medium wrap-anywhere">{doc.contact_name}</p>
       {contact?.address && <p className="whitespace-pre-line text-muted-foreground wrap-anywhere">{contact.address}</p>}
       {contact?.tax_number && <p className="text-muted-foreground">{taxNumber}: {contact.tax_number}</p>}
@@ -144,7 +179,7 @@ function Paper({ doc, contact, accountName }: { doc: Doc; contact?: Contact; acc
       <div className="flex flex-wrap items-start justify-between gap-6">
         {sale ? us : them}
         <p className="text-2xl font-semibold tracking-tight">
-          {sale && entity.tax_registered ? 'Tax invoice' : WORDS[doc.type].one}
+          {title}
           {(doc.state === 'draft' || doc.state === 'void') && <span className="hidden text-destructive print:inline"> ({doc.state})</span>}
         </p>
       </div>
@@ -153,7 +188,8 @@ function Paper({ doc, contact, accountName }: { doc: Doc; contact?: Contact; acc
         <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-1 [&_dd]:text-right [&_dt]:text-muted-foreground">
           <dt>Number</dt><dd>{doc.number ?? (sale ? 'On issuing' : 'None')}</dd>
           <dt>Date</dt><dd>{showDate(doc.issue_date)}</dd>
-          <dt>Due</dt><dd>{showDate(doc.due_date)}</dd>
+          {!credits && <><dt>Due</dt><dd>{showDate(doc.due_date)}</dd></>}
+          {credits && doc.corrects_id && <><dt>For {WORDS[credits].lower}</dt><dd><Link to={`/e/${entity.id}/${WORDS[credits].path}/${doc.corrects_id}`} className="underline underline-offset-4 print:no-underline">{doc.corrects_number ?? 'Open'}</Link></dd></>}
         </dl>
       </div>
       <table className="w-full">
@@ -188,8 +224,9 @@ function Paper({ doc, contact, accountName }: { doc: Doc; contact?: Contact; acc
           {taxed && <><dt className="text-muted-foreground">Subtotal without tax</dt><dd>{exact(doc.subtotal_minor)}</dd></>}
           {taxes.map((t) => <div key={t.id} className="contents"><dt className="text-muted-foreground">{rateName(t.id)}{t.ppm && !rateName(t.id).includes('%') ? ` (${percent(t.ppm)})` : ''}</dt><dd>{exact(t.tax)}</dd></div>)}
           <dt className="font-semibold">Total ({currency})</dt><dd className="font-semibold">{exact(doc.total_minor)}</dd>
-          {doc.paid_minor > 0 && <><dt className="text-muted-foreground">Paid</dt><dd>{exact(-doc.paid_minor)}</dd></>}
-          {(doc.state === 'open' || doc.state === 'overdue' || doc.state === 'paid') && <><dt className="border-t pt-2 text-base font-semibold">Amount due</dt><dd className="border-t pt-2 text-base font-semibold">{exact(doc.due_minor)}</dd></>}
+          {credited > 0 && <><dt className="text-muted-foreground">{credits ? `Used on ${WORDS[credits].many.toLowerCase()}` : 'Credited'}</dt><dd>{exact(-credited)}</dd></>}
+          {paid > 0 && <><dt className="text-muted-foreground">{credits ? 'Paid back' : 'Paid'}</dt><dd>{exact(-paid)}</dd></>}
+          {(doc.state === 'open' || doc.state === 'overdue' || doc.state === 'paid') && <><dt className="border-t pt-2 text-base font-semibold">{credits ? 'Credit left' : 'Amount due'}</dt><dd className="border-t pt-2 text-base font-semibold">{exact(doc.due_minor)}</dd></>}
         </dl>
       </div>
     </Card>

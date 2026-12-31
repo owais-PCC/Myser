@@ -4,18 +4,19 @@ import { toast } from 'sonner';
 import { api, newKey, type Doc, type Transaction } from '@/api/client';
 import { useBooks, useDocuments, useWrite } from '@/api/queries';
 import { showDate, today } from '@/lib/dates';
-import { WORDS } from '@/lib/documents';
+import { paysIn, WORDS } from '@/lib/documents';
 import { money, toMinor, toText } from '@/lib/money';
 import { AccountOptions, isWallet } from './AccountOptions';
 import { Button } from './ui/button';
 import { Confirm, Dialog } from './ui/dialog';
 import { FormError, Input, Select, Textarea } from './ui/form';
 
-/** Records money received for an invoice or paid for a bill, and for others of the same contact at once. */
+/** Records money received for an invoice, paid for a bill, or a credit paid back, and for others of the same contact at once. */
 export function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   const { entity, accounts } = useBooks();
   const { currency } = doc;
-  const sale = doc.type === 'invoice';
+  const incoming = paysIn(doc.type);
+  const credit = Boolean(WORDS[doc.type].credits);
   const wallets = accounts.filter((a) => isWallet(a) && !a.archived && a.currency === currency);
   const unpaid = useDocuments(entity.id, { type: doc.type, state: 'unpaid', contact_id: doc.contact_id, limit: 49 }).data?.pages[0]?.data ?? [];
   const docs = [doc, ...unpaid.filter((d) => d.id !== doc.id)];
@@ -29,7 +30,7 @@ export function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void 
   const total = docs.reduce((n, d) => n + (toMinor(amounts[d.id] ?? '', currency) ?? 0), 0);
   const save = useWrite(entity.id, (documents: { document_id: string; amount_minor: number }[]) =>
     api.createPayment(entity.id, { date, account_id: account, documents, notes: notes.trim() || undefined }, key), () => {
-    toast.success('Payment recorded');
+    toast.success(credit ? 'Refund recorded' : 'Payment recorded');
     onClose();
   });
   function submit() {
@@ -38,7 +39,7 @@ export function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void 
     const documents = paid.map((d) => {
       const amount_minor = toMinor(amounts[d.id]!, currency) ?? 0;
       if (amount_minor <= 0) found[d.id] = 'Enter an amount above zero';
-      else if (amount_minor > d.due_minor) found[d.id] = `Only ${money(d.due_minor, currency)} is due`;
+      else if (amount_minor > d.due_minor) found[d.id] = `Only ${money(d.due_minor, currency)} is ${credit ? 'left' : 'due'}`;
       return { document_id: d.id, amount_minor };
     });
     if (!paid.length) found[doc.id] = 'Enter an amount above zero';
@@ -49,18 +50,18 @@ export function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void 
     if (!Object.keys(found).length) save.mutate(documents);
   }
   return (
-    <Dialog title={sale ? 'Record money received' : 'Record money paid'} onClose={onClose} className="sm:max-w-md">
+    <Dialog title={credit ? 'Record a refund' : incoming ? 'Record money received' : 'Record money paid'} onClose={onClose} className="sm:max-w-md">
       <form noValidate className="grid gap-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         {docs.map((d, i) => (
           <div key={d.id} className="contents">
             {i === 1 && <p className="border-t pt-4 text-sm font-medium">Also for {doc.contact_name}, if this payment covers more</p>}
-            <Input label={`${d.number ?? WORDS[d.type].one} (${money(d.due_minor, currency)} due)`} value={amounts[d.id] ?? ''} inputMode="decimal" autoComplete="off" placeholder="0"
+            <Input label={`${d.number ?? WORDS[d.type].one} (${money(d.due_minor, currency)} ${credit ? 'left' : 'due'})`} value={amounts[d.id] ?? ''} inputMode="decimal" autoComplete="off" placeholder="0"
               autoFocus={i === 0} error={problems[d.id]} onChange={(e) => { setProblems({}); setAmounts((old) => ({ ...old, [d.id]: e.target.value })); }} />
           </div>
         ))}
         <div className="grid items-start gap-4 border-t pt-4 sm:grid-cols-2">
           <Input label="Date" type="date" value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
-          <Select label={sale ? 'Paid into' : 'Paid from'} value={account} error={problems.account} onChange={(e) => setAccount(e.target.value)}
+          <Select label={incoming ? 'Paid into' : 'Paid from'} value={account} error={problems.account} onChange={(e) => setAccount(e.target.value)}
             hint={wallets.length ? undefined : `Add an account in ${currency} first.`}>
             <option value="">Choose</option>
             <AccountOptions accounts={wallets} type="money" />
@@ -85,7 +86,7 @@ export function DeletePayment({ id, onDone, onClose }: { id: string; onDone: () 
   });
   return (
     <Confirm title="Delete this payment?" action="Delete" busy={remove.isPending} error={remove.error} onConfirm={() => remove.mutate(undefined)} onClose={onClose}>
-      What it paid is due again. The history keeps a record that it was deleted.
+      What it settled is open again. The history keeps a record that it was deleted.
     </Confirm>
   );
 }

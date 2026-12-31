@@ -38,8 +38,10 @@ export function Contacts() {
                       </p>
                     </div>
                     <div className="grid gap-1 text-right tabular-nums">
-                      {c.receivable_minor !== 0 && <Link className="underline-offset-4 hover:underline" to={`../invoices?state=unpaid&contact=${c.id}`}>Owes you <strong className="font-medium">{owes(c.receivable_minor)}</strong></Link>}
-                      {c.payable_minor !== 0 && <Link className="underline-offset-4 hover:underline" to={`../bills?state=unpaid&contact=${c.id}`}>You owe <strong className="font-medium">{owes(c.payable_minor)}</strong></Link>}
+                      {c.receivable_minor > 0 && <Link className="underline-offset-4 hover:underline" to={`../invoices?state=unpaid&contact=${c.id}`}>Owes you <strong className="font-medium">{owes(c.receivable_minor)}</strong></Link>}
+                      {c.receivable_minor < 0 && <Link className="underline-offset-4 hover:underline" to={`../invoices/credits?state=unpaid&contact=${c.id}`}>In credit <strong className="font-medium">{owes(-c.receivable_minor)}</strong></Link>}
+                      {c.payable_minor < 0 && <Link className="underline-offset-4 hover:underline" to={`../bills/credits?state=unpaid&contact=${c.id}`}>Owes you a credit of <strong className="font-medium">{owes(-c.payable_minor)}</strong></Link>}
+                      {c.payable_minor > 0 && <Link className="underline-offset-4 hover:underline" to={`../bills?state=unpaid&contact=${c.id}`}>You owe <strong className="font-medium">{owes(c.payable_minor)}</strong></Link>}
                     </div>
                   </li>
                 ))}

@@ -204,6 +204,7 @@ CREATE TABLE documents (
   total_minor    INTEGER NOT NULL DEFAULT 0,
   notes          TEXT,
   entry_id       TEXT UNIQUE,                    -- the posting; null while draft
+  corrects_id    TEXT REFERENCES documents(id),  -- the invoice or bill a credit is about
   revision       INTEGER NOT NULL DEFAULT 1,     -- goes up with every change, so none is lost
   created_by     TEXT NOT NULL,
   created_at     TEXT NOT NULL,
@@ -239,7 +240,7 @@ CREATE TABLE document_lines (
   FOREIGN KEY (entity_id, tax_rate_id) REFERENCES tax_rates(entity_id, id)
 );
 
--- Which payment (or credit note) settled which invoice or bill.
+-- Which payment or credit settled which invoice or bill, and which payment paid back which credit.
 CREATE TABLE allocations (
   entity_id    TEXT NOT NULL,
   source_entry_id TEXT NOT NULL,                 -- a payment or credit posting
@@ -250,7 +251,7 @@ CREATE TABLE allocations (
   FOREIGN KEY (entity_id, document_id)     REFERENCES documents(entity_id, id)
 );
 CREATE INDEX allocations_document ON allocations(document_id);
--- Triggers for these tables: api/migrations/0005_document_guards.sql.
+-- Triggers for these tables: api/migrations/0005_document_guards.sql and 0007_credit_guards.sql.
 
 -- ---------------------------------------------------------------- files
 

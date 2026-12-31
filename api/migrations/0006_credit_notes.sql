@@ -1,0 +1,1 @@
+ALTER TABLE `documents` ADD `corrects_id` text REFERENCES documents(id);

@@ -1,12 +1,26 @@
 import type { DocumentSummary, DocumentType } from '@/api/client';
 import { decimalsOf } from './money';
 
-export const WORDS = {
-  invoice: { one: 'Invoice', lower: 'invoice', many: 'Invoices', contact: 'Customer', issue: 'Issue invoice', path: 'invoices' },
-  bill: { one: 'Bill', lower: 'bill', many: 'Bills', contact: 'Vendor', issue: 'Record bill', path: 'bills' },
-} satisfies Record<DocumentType, object>;
+type Words = {
+  one: string; lower: string; many: string; contact: string; issue: string; path: string;
+  /** For our customer, not from our vendor. */
+  sale: boolean;
+  /** For a credit, what it can be used on. For an invoice or bill, its kind of credit. */
+  credits?: 'invoice' | 'bill'; credit?: 'credit_note' | 'vendor_credit';
+};
+export const WORDS: Record<DocumentType, Words> = {
+  invoice: { one: 'Invoice', lower: 'invoice', many: 'Invoices', contact: 'Customer', issue: 'Issue invoice', path: 'invoices', sale: true, credit: 'credit_note' },
+  bill: { one: 'Bill', lower: 'bill', many: 'Bills', contact: 'Vendor', issue: 'Record bill', path: 'bills', sale: false, credit: 'vendor_credit' },
+  credit_note: { one: 'Credit note', lower: 'credit note', many: 'Credit notes', contact: 'Customer', issue: 'Issue credit note', path: 'invoices/credits', sale: true, credits: 'invoice' },
+  vendor_credit: { one: 'Vendor credit', lower: 'vendor credit', many: 'Vendor credits', contact: 'Vendor', issue: 'Record credit', path: 'bills/credits', sale: false, credits: 'bill' },
+};
 
-export const STATES: Record<DocumentSummary['state'], string> = { draft: 'Draft', open: 'Unpaid', overdue: 'Overdue', paid: 'Paid', void: 'Void' };
+const STATES: Record<DocumentSummary['state'], string> = { draft: 'Draft', open: 'Unpaid', overdue: 'Overdue', paid: 'Paid', void: 'Void' };
+const CREDIT_STATES = { ...STATES, open: 'Available', paid: 'Used up' };
+export const stateLabel = ({ type, state }: Pick<DocumentSummary, 'type' | 'state'>) => (WORDS[type].credits ? CREDIT_STATES : STATES)[state];
+
+/** Whether paying it brings money in. Paying back a credit goes the other way. */
+export const paysIn = (type: DocumentType) => type === 'invoice' || type === 'vendor_credit';
 
 /** A quantity or price as the API takes it: "1,250.5" → "1250.5". Null if it isn't a number it accepts. */
 export function decimal(text: string, { wholeDigits, negative = false }: { wholeDigits: number; negative?: boolean }): string | null {

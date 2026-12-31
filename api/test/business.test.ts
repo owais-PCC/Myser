@@ -25,7 +25,7 @@ async function shop() {
     type, contact_id: type === 'invoice' ? customer : vendor, issue_date: '2026-10-01', due_date: '2026-10-15',
     lines: [{ description: 'Coffee', quantity: '1', unit_price: '100', account_id: id(type === 'invoice' ? 'Sales' : 'Rent'), tax_rate_id: gst }], ...more,
   });
-  const issue = async (body: Json) => {
+  const issue = async (body: Json): Promise<Json> => {
     const d = await me.ok('POST', `${at}/documents`, body);
     return me.ok('POST', `${at}/documents/${d.id}/issue`, { revision: d.revision });
   };
@@ -187,6 +187,115 @@ describe('invoices', () => {
   });
 });
 
+describe('credits', () => {
+  const use = (s: Json, credit: string, documents: [string, number][]) =>
+    me.call('POST', `${s.at}/documents/${credit}/applications`, { body: { documents: documents.map(([document_id, amount_minor]) => ({ document_id, amount_minor })) } });
+  const credit = (s: Json, unit_price: string, more: Json = {}) =>
+    s.issue(s.doc('invoice', { type: 'credit_note', due_date: undefined, lines: [{ ...s.doc('invoice').lines[0], unit_price }], ...more }));
+
+  test('a credit note takes back income and tax, and settles invoices', async () => {
+    const s = await shop();
+    const invoice = await s.issue(s.doc('invoice'));
+    const note = await credit(s, '40', { corrects_id: invoice.id, issue_date: '2026-10-05' });
+    expect(note).toMatchObject({ type: 'credit_note', number: 'CN-0001', state: 'open', due_date: '2026-10-05', total_minor: 4400, due_minor: 4400, corrects_id: invoice.id, corrects_number: 'INV-0001', credits: [] });
+    const entry = await me.ok('GET', `${s.at}/journal-entries/${note.entry_id}`);
+    expect([entry.kind, entry.lines.map((l: Json) => l.amount_minor)]).toEqual(['credit_note', [-4400, 4000, 400]]);
+    expect([await s.balance('Accounts receivable'), await s.balance('GST'), await s.balance('Sales')]).toEqual([6600, 600, 6000]);
+
+    expect((await use(s, note.id, [[invoice.id, 4401]])).body.errors[0].path).toBe('documents');
+    const used = (await use(s, note.id, [[invoice.id, 4000]])).body;
+    expect(used).toMatchObject({ state: 'open', due_minor: 400, credits: [{ document_id: invoice.id, type: 'invoice', number: 'INV-0001', amount_minor: 4000 }] });
+    expect(await s.get(invoice.id)).toMatchObject({ paid_minor: 4000, due_minor: 7000, payments: [], credits: [{ document_id: note.id, type: 'credit_note', number: 'CN-0001', amount_minor: 4000 }] });
+    expect((await use(s, note.id, [[invoice.id, 1]])).body.errors[0].path).toBe('documents.0.document_id');
+    expect(await s.balance('Accounts receivable')).toBe(6600);
+
+    const code = async (path: string) => (await me.call('POST', `${s.at}/documents/${path}/void`)).body.code;
+    expect([await code(invoice.id), await code(note.id)]).toEqual(['has_payments', 'has_payments']);
+    for (let i = 0; i < 2; i++) await me.ok('DELETE', `${s.at}/documents/${note.id}/applications/${invoice.id}`);
+    expect((await s.get(invoice.id)).due_minor).toBe(11000);
+    expect(await code(invoice.id)).toBe('has_payments'); // the credit note is still about it
+    await me.ok('POST', `${s.at}/documents/${note.id}/void`);
+    await me.ok('POST', `${s.at}/documents/${invoice.id}/void`);
+    expect([await s.balance('Accounts receivable'), await s.balance('GST'), await s.balance('Sales')]).toEqual([0, 0, 0]);
+  });
+
+  test('a paid invoice can be credited and the money paid back or used later', async () => {
+    const s = await shop();
+    const invoice = await s.issue(s.doc('invoice'));
+    await s.pay([[invoice.id, 11000]]);
+    const note = await credit(s, '100', { corrects_id: invoice.id });
+    expect((await use(s, note.id, [[invoice.id, 1]])).body.errors[0].path).toBe('documents.0.amount_minor');
+    const refund = (await s.pay([[note.id, 6000]])).body;
+    expect(refund).toMatchObject({ direction: 'out', total_minor: 6000, description: 'Refund for credit note CN-0001', documents: [{ type: 'credit_note' }] });
+    expect(await s.balance('Cash')).toBe(5000);
+    const later = await s.issue(s.doc('invoice', { issue_date: '2026-11-01', due_date: '2026-11-15' }));
+    expect((await use(s, note.id, [[later.id, 5001]])).body.errors[0].path).toBe('documents');
+    expect((await use(s, note.id, [[later.id, 5000]])).body).toMatchObject({ state: 'paid', due_minor: 0, paid_minor: 11000 });
+    expect((await s.pay([[note.id, 1]])).status).toBe(422);
+    expect((await s.pay([[later.id, 1], [note.id, 1]])).status).toBe(422);
+    const aged = async (date: string) => me.ok('GET', `${s.at}/reports/aged?type=invoice&date=${date}`);
+    expect(await aged('2026-10-31')).toMatchObject({ buckets: [0, 0, 0, 0, 0], credit_minor: 5000, total_minor: -5000 }); // before the later invoice
+    expect(await aged('2026-11-01')).toMatchObject({ buckets: [6000, 0, 0, 0, 0], credit_minor: 0, total_minor: 6000 });
+    const sheet = await me.ok('GET', `${s.at}/reports/balance-sheet?date=2026-10-31`);
+    const receivable = (await me.ok('GET', `${s.at}/accounts`)).data.find((r: Json) => r.subtype === 'receivable').id;
+    expect(sheet.assets.accounts.find((r: Json) => r.account_id === receivable).balance_minor).toBe(-5000);
+    expect((await me.ok('GET', `${s.at}/reports/tax?from=2026-10-01&to=2026-10-31`)).sales).toMatchObject({ net_minor: 0, tax_minor: 0 });
+    await me.ok('DELETE', `${s.at}/transactions/${refund.id}`);
+    expect((await s.get(note.id)).due_minor).toBe(6000);
+  });
+
+  test('a vendor credit lowers what is owed on bills', async () => {
+    const s = await shop();
+    const bill = await s.issue(s.doc('bill'));
+    const back = await s.issue(s.doc('bill', { type: 'vendor_credit', due_date: undefined }));
+    expect([back.number, await s.balance('Accounts payable'), await s.balance('Rent')]).toEqual([null, 0, 0]);
+    expect((await use(s, back.id, [[bill.id, 11000]])).body.state).toBe('paid');
+    expect((await s.get(bill.id)).state).toBe('paid');
+    expect((await s.pay([[back.id, 1]])).status).toBe(422);
+    const other = await s.issue(s.doc('bill', { type: 'vendor_credit', due_date: undefined }));
+    expect((await s.pay([[other.id, 11000]])).body.direction).toBe('in');
+  });
+
+  test('wrong uses are refused', async () => {
+    const s = await shop();
+    const [invoice, bill] = [await s.issue(s.doc('invoice')), await s.issue(s.doc('bill', { contact_id: s.customer }))];
+    const stranger = await s.issue(s.doc('invoice', { contact_id: s.vendor }));
+    const note = await credit(s, '10');
+    const path = async (reply: Promise<Json>) => (await reply).body.errors?.[0].path;
+    expect(await path(use(s, note.id, [[bill.id, 1]]))).toBe('documents.0.document_id');
+    expect(await path(use(s, note.id, [[stranger.id, 1]]))).toBe('documents.0.document_id');
+    expect(await path(use(s, note.id, [[invoice.id, 1], [invoice.id, 1]]))).toBe('documents.1.document_id');
+    expect((await use(s, invoice.id, [[note.id, 1]])).body.code).toBe('wrong_kind');
+    const draft = (more: Json) => path(me.call('POST', `${s.at}/documents`, { body: s.doc('invoice', { type: 'credit_note', ...more }) }));
+    expect(await draft({ corrects_id: bill.id })).toBe('corrects_id');
+    expect(await draft({ corrects_id: stranger.id })).toBe('corrects_id');
+    expect(await draft({ corrects_id: invoice.id, issue_date: '2026-09-30' })).toBe('issue_date');
+    expect(await path(me.call('POST', `${s.at}/documents`, { body: s.doc('invoice', { corrects_id: invoice.id }) }))).toBe('corrects_id');
+    expect(await path(me.call('POST', `${s.at}/documents`, { body: s.doc('invoice', { due_date: undefined }) }))).toBe('due_date');
+    expect((await me.ok('GET', `${s.at}/documents?type=credit_note&state=overdue`)).data).toEqual([]);
+    expect((await me.ok('GET', `${s.at}/documents?type=credit_note&state=unpaid`)).data).toHaveLength(1);
+  });
+
+  test('racing requests and direct writes cannot use a credit twice', async () => {
+    const s = await shop();
+    const [a, b] = [await s.issue(s.doc('invoice')), await s.issue(s.doc('invoice'))];
+    const note = await credit(s, '100');
+    const replies = await Promise.all([use(s, note.id, [[a.id, 11000]]), use(s, note.id, [[b.id, 11000]]), s.pay([[note.id, 11000]])]);
+    expect(replies.filter((r) => r.status < 300)).toHaveLength(1);
+    expect(replies.every((r) => [200, 201, 409, 422].includes(r.status))).toBe(true);
+    const other = await credit(s, '10');
+    const bill = await s.issue(s.doc('bill', { contact_id: s.customer }));
+    const refused = (document: string, amount: number) => expect(w.sql('INSERT INTO allocations (source_entry_id, document_id, entity_id, amount_minor) VALUES (?, ?, ?, ?)', other.entry_id, document, s.entity.id, amount)).rejects.toThrow();
+    await refused(bill.id, 1);
+    await refused(other.id, 1);
+    await s.pay([[other.id, 1000]]);
+    const open = [await s.get(a.id), await s.get(b.id)].find((d) => d.due_minor > 0);
+    if (open) await refused(open.id, 101);
+    await refused(note.id, 1);
+    await expect(w.sql("UPDATE documents SET corrects_id = ?, revision = revision + 1 WHERE id = ?", a.id, note.id)).rejects.toThrow();
+  });
+});
+
 describe('payments', () => {
   test('one can settle several bills of one vendor', async () => {
     const s = await shop();
@@ -308,6 +417,8 @@ test('a business with invoices can be deleted, and its currency is fixed', async
   expect((await me.call('PATCH', s.at, { body: { base_currency: 'NZD' } })).body.code).toBe('currency_fixed');
   await me.ok('POST', `${s.at}/documents/${d.id}/issue`, REVISION);
   await s.pay([[d.id, 100]]);
+  const note = await s.issue(s.doc('invoice', { type: 'credit_note', corrects_id: d.id }));
+  await me.ok('POST', `${s.at}/documents/${note.id}/applications`, { documents: [{ document_id: d.id, amount_minor: 500 }] });
   await me.ok('DELETE', s.at);
   await w.settle();
   for (const table of ['documents', 'document_lines', 'allocations', 'contacts', 'journal_entries', 'entities']) {

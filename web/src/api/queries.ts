@@ -1,6 +1,6 @@
 import { keepPreviousData, QueryCache, QueryClient, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, use } from 'react';
-import { api, ApiError, ConnectionError, type Account, type DocumentFilter, type DocumentType, type Entity, type Me, type TransactionFilter } from './client';
+import { api, ApiError, ConnectionError, type Account, type AgedType, type DocumentFilter, type Entity, type Me, type TransactionFilter } from './client';
 
 export const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({
@@ -74,7 +74,7 @@ export const useBalanceSheet = (id: string, date: string) => useQuery({ queryKey
 export const useTrialBalance = (id: string, date: string) => useQuery({ queryKey: inEntity(id, 'trial-balance', date), queryFn: ({ signal }) => api.trialBalance(id, date, signal) });
 export const useTaxReport = (id: string, range: { from: string; to: string }) =>
   useQuery({ queryKey: inEntity(id, 'tax', range), queryFn: ({ signal }) => api.taxReport(id, range, signal) });
-export const useAged = (id: string, type: DocumentType, date: string, enabled = true) =>
+export const useAged = (id: string, type: AgedType, date: string, enabled = true) =>
   useQuery({ queryKey: inEntity(id, 'aged', type, date), queryFn: ({ signal }) => api.aged(id, type, date, signal), enabled });
 
 /** A change to the open books. Everything shown about them is loaded again, whether it succeeded or not. */

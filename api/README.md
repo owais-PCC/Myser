@@ -30,7 +30,7 @@ npm run dev
 | `src/ledger/amounts.ts` | Amounts of invoice lines. The web app uses this file too. |
 | `src/db/client.ts` | Atomic batches (`commit`) and safe retries (`once`) |
 | `src/db/schema.ts` | Tables. After a change run `npm run db:generate` |
-| `migrations/0001_guards.sql`, `0005_document_guards.sql` | Triggers that protect the ledger, invoices and payments |
+| `migrations/0001_guards.sql`, `0005_document_guards.sql`, `0007_credit_guards.sql` | Triggers that protect the ledger, invoices, credits and payments |
 
 If a migration ever rebuilds `journal_entries`, `journal_lines`, `audit_log`, `documents`, `document_lines` or `allocations`, SQLite drops their triggers. Create them again in the same migration.
 

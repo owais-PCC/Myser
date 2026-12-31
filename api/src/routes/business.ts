@@ -29,13 +29,14 @@ const taxRateInput = z.strictObject({
 });
 const taxRateUpdate = z.strictObject({ name: field.text(50).min(1).optional(), archived: z.boolean().optional() }).refine(notEmpty, 'Nothing to change');
 
-const documentType = z.enum(['invoice', 'bill']);
+const documentType = z.enum(['invoice', 'bill', 'credit_note', 'vendor_credit']);
 const documentFields = {
   type: documentType,
   contact_id: field.id,
   number: field.text(50).nullable().optional(),
   issue_date: field.date,
-  due_date: field.date,
+  due_date: field.date.optional(),
+  corrects_id: field.id.nullable().optional(),
   tax_inclusive: z.boolean().default(false),
   notes: field.text(2000).nullable().optional(),
   lines: z.array(z.strictObject({
@@ -58,10 +59,11 @@ const documentQuery = z.object({
   limit: pageFields.limit,
 });
 
+const settled = z.array(z.strictObject({ document_id: field.id, amount_minor: field.minor })).min(1).max(50);
 const paymentInput = z.strictObject({
   date: field.date,
   account_id: field.id,
-  documents: z.array(z.strictObject({ document_id: field.id, amount_minor: field.minor })).min(1).max(50),
+  documents: settled,
   notes: field.text(2000).optional(),
 });
 
@@ -109,6 +111,16 @@ export const business = new Hono<AppEnv>()
   })
   .post('/documents/:id/void', async (c) => c.json(await documents.voidDocument(scopeFor(c, 'bookkeeper'), c.req.param('id'))))
 
+  .post('/documents/:id/applications', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    const [body, op] = await readWrite(c, z.strictObject({ documents: settled }));
+    return c.json(await documents.applyCredit(s, c.req.param('id'), body.documents, op));
+  })
+  .delete('/documents/:id/applications/:documentId', async (c) => {
+    await documents.removeCredit(scopeFor(c, 'bookkeeper'), c.req.param('id'), c.req.param('documentId'));
+    return c.body(null, 204);
+  })
+
   .post('/payments', async (c) => {
     const s = scopeFor(c, 'bookkeeper');
     return c.json(await documents.createPayment(s, ...(await readWrite(c, paymentInput))), 201);
@@ -117,4 +129,4 @@ export const business = new Hono<AppEnv>()
   .get('/reports/balance-sheet', async (c) => c.json(await balanceSheet(scopeFor(c, 'viewer'), readQuery(c, onDate).date)))
   .get('/reports/trial-balance', async (c) => c.json(await trialBalance(scopeFor(c, 'viewer'), readQuery(c, onDate).date)))
   .get('/reports/tax', async (c) => c.json(await taxReport(scopeFor(c, 'viewer'), readQuery(c, z.object({ from: field.date, to: field.date })))))
-  .get('/reports/aged', async (c) => c.json(await agedReport(scopeFor(c, 'viewer'), readQuery(c, z.object({ type: documentType, date: field.date })))));
+  .get('/reports/aged', async (c) => c.json(await agedReport(scopeFor(c, 'viewer'), readQuery(c, z.object({ type: z.enum(['invoice', 'bill']), date: field.date })))));

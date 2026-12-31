@@ -1,7 +1,7 @@
 // Source of truth for the tables that exist. Design notes: docs/ledger-data-model.md.
 // Integrity triggers cannot be expressed here; they are in migrations/0001_guards.sql.
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 const bool = (name: string) => integer(name, { mode: 'boolean' });
 const authTime = (name: string) => integer(name, { mode: 'timestamp_ms' });
@@ -262,6 +262,7 @@ export const documents = sqliteTable('documents', {
   totalMinor: integer('total_minor').notNull(),
   notes: text('notes'),
   entryId: text('entry_id').unique('documents_entry'), // the posting; null while a draft
+  correctsId: text('corrects_id').references((): AnySQLiteColumn => documents.id), // the invoice or bill a credit is about
   // Goes up by one with every change, so nobody overwrites or issues a version they haven't seen.
   revision: integer('revision').notNull().default(1),
   createdBy: text('created_by').notNull(),
