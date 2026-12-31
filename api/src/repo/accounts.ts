@@ -69,11 +69,14 @@ export async function getAccount(scope: Scope, id: string) {
   return toAccount(row, totals.get(id)?.amount ?? 0);
 }
 
+/** Always equal to what is still due on invoices and bills, so nothing else may post to them. */
+export const CONTROL: readonly string[] = ['receivable', 'payable'];
+
 /**
  * Loads accounts a request refers to and checks each can be posted to.
  * `uses` pairs an id with its place in the request, for the error message.
  */
-export async function usable({ db, entity }: Scope, uses: { id: string; path: string; types?: AccountType[] }[]): Promise<Map<string, AccountRow>> {
+export async function usable({ db, entity }: Scope, uses: { id: string; path: string; types?: AccountType[]; subtypes?: string[] }[]): Promise<Map<string, AccountRow>> {
   const ids = [...new Set(uses.map((u) => u.id))];
   const found = new Map<string, AccountRow>();
   for (const part of chunk(ids, MAX_IDS)) {
@@ -81,10 +84,14 @@ export async function usable({ db, entity }: Scope, uses: { id: string; path: st
       found.set(row.id, row);
     }
   }
-  for (const { id, path, types } of uses) {
+  for (const { id, path, types, subtypes } of uses) {
     const account = found.get(id);
     if (!account) throw invalid(path, 'No such account');
     if (types && !types.includes(account.type)) throw invalid(path, `Must be an account of type ${types.join(' or ')}`);
+    if (subtypes && !subtypes.includes(account.subtype)) throw invalid(path, `Cannot be used here: ${account.name}`);
+    if (CONTROL.includes(account.systemKey ?? '')) {
+      throw new ApiError('system_account', `${account.name} changes only through invoices, bills and their payments`);
+    }
     if (account.archivedAt) throw new ApiError('account_archived', `${account.name} is archived`);
   }
   return found;

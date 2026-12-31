@@ -7,6 +7,7 @@ import { ApiError, notFound } from './lib/errors.ts';
 import { openEntity } from './repo/entities.ts';
 import { runJobs } from './repo/jobs.ts';
 import { books } from './routes/books.ts';
+import { business } from './routes/business.ts';
 import { account, entity } from './routes/entities.ts';
 import type { AppEnv } from './routes/http.ts';
 
@@ -59,6 +60,7 @@ app.use('/v1/entities/:entityId/*', async (c, next) => {
 app.route('/v1', account);
 app.route('/v1/entities/:entityId', entity);
 app.route('/v1/entities/:entityId', books);
+app.route('/v1/entities/:entityId', business);
 
 export default {
   fetch: app.fetch,

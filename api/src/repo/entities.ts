@@ -2,7 +2,7 @@ import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { audit, commit, insertMany, once, type Db, type Entity, type Operation, type Role, type Scope, type Statement } from '../db/client.ts';
 import * as t from '../db/schema.ts';
 import type { Env } from '../env.ts';
-import { STARTER_CATEGORIES } from '../ledger/starter.ts';
+import { BUSINESS_CATEGORIES, STARTER_CATEGORIES } from '../ledger/starter.ts';
 import { ApiError, notFound } from '../lib/errors.ts';
 import { newId, nowIso, sha256 } from '../lib/util.ts';
 
@@ -18,6 +18,7 @@ const toEntity = (e: Entity, role: Role) => ({
   fiscal_year_start_month: e.fiscalYearStartMonth,
   tax_registered: e.taxRegistered,
   tax_number: e.taxNumber,
+  invoice_details: e.invoiceDetails,
   locked_through: e.lockedThrough,
   role,
   created_at: e.createdAt,
@@ -60,7 +61,7 @@ export async function createEntity(db: Db, userId: string, input: EntityCreate, 
       { ...common, id: newId(), type: 'equity', subtype: 'other', systemKey: 'opening_balances', name: 'Opening balances' },
       { ...common, id: newId(), type: 'equity', subtype: 'other', systemKey: 'balance_adjustments', name: 'Balance adjustments' },
       ...(input.starter_categories
-        ? STARTER_CATEGORIES.map((c, i) => ({ ...common, ...c, id: newId(), subtype: 'category', sortOrder: i }))
+        ? (input.kind === 'business' ? BUSINESS_CATEGORIES : STARTER_CATEGORIES).map((c, i) => ({ ...common, ...c, id: newId(), subtype: 'category', sortOrder: i }))
         : []),
     ];
     return {
@@ -82,13 +83,14 @@ export async function createEntity(db: Db, userId: string, input: EntityCreate, 
 
 export type EntityUpdate = {
   name?: string; base_currency?: string; timezone?: string; fiscal_year_start_month?: number;
-  tax_registered?: boolean; tax_number?: string | null; locked_through?: string | null;
+  tax_registered?: boolean; tax_number?: string | null; invoice_details?: string | null; locked_through?: string | null;
 };
 
 export async function updateEntity(scope: Scope, input: EntityUpdate) {
   const { db, entity, userId, role } = scope;
   const currency = input.base_currency !== entity.baseCurrency ? input.base_currency : undefined;
-  const unused = sql`NOT EXISTS (SELECT 1 FROM ${t.journalEntries} WHERE ${t.journalEntries.entityId} = ${entity.id})`;
+  const unused = sql`NOT EXISTS (SELECT 1 FROM ${t.journalEntries} WHERE ${t.journalEntries.entityId} = ${entity.id})
+    AND NOT EXISTS (SELECT 1 FROM ${t.documents} WHERE ${t.documents.entityId} = ${entity.id})`;
   const set = {
     name: input.name,
     baseCurrency: currency,
@@ -96,13 +98,15 @@ export async function updateEntity(scope: Scope, input: EntityUpdate) {
     fiscalYearStartMonth: input.fiscal_year_start_month,
     taxRegistered: input.tax_registered,
     taxNumber: input.tax_number,
+    invoiceDetails: input.invoice_details,
     lockedThrough: input.locked_through,
     updatedAt: nowIso(),
   };
   if (currency) {
     const [posted] = await db.select({ id: t.journalEntries.id }).from(t.journalEntries)
       .where(eq(t.journalEntries.entityId, entity.id)).limit(1);
-    if (posted) throw new ApiError('currency_fixed', 'The currency cannot change once something has been posted');
+    const [written] = await db.select({ id: t.documents.id }).from(t.documents).where(eq(t.documents.entityId, entity.id)).limit(1);
+    if (posted || written) throw new ApiError('currency_fixed', 'The currency cannot change once something has been recorded');
   }
   const statements: Statement[] = [
     db.update(t.entities).set(set).where(and(eq(t.entities.id, entity.id), currency ? unused : undefined)),
@@ -306,7 +310,7 @@ export async function purge(env: Pick<Env, 'FILES'>, db: Db, entityId: string): 
     await env.FILES.delete(objects.map((o) => o.key));
   }
   const tables = [
-    t.recurringOccurrences, t.recurringRules, t.attachments, t.entryItems, t.journalLines, t.journalEntries, t.files, t.budgets, t.accounts, t.contacts,
+    t.allocations, t.documentLines, t.documents, t.recurringOccurrences, t.recurringRules, t.attachments, t.entryItems, t.journalLines, t.journalEntries, t.files, t.budgets, t.accounts, t.contacts,
     t.taxRates, t.entityInvites, t.entityMembers, t.operations, t.auditLog,
   ];
   await commit(db, [

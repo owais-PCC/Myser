@@ -14,7 +14,7 @@ export type NewLine = Pick<LineRow, 'accountId' | 'amountMinor' | 'baseMinor'> &
   Partial<Pick<LineRow, 'enteredMinor' | 'contactId' | 'taxRateId' | 'taxRole' | 'description'>>;
 
 export type NewEntry = Pick<EntryRow, 'kind' | 'entryDate'> &
-  Partial<Pick<EntryRow, 'payee' | 'description' | 'notes' | 'notedTaxMinor' | 'reversesEntryId' | 'replacesEntryId'>> & {
+  Partial<Pick<EntryRow, 'payee' | 'contactId' | 'description' | 'notes' | 'notedTaxMinor' | 'reversesEntryId' | 'replacesEntryId'>> & {
     id: string;
     lines: NewLine[];
   };

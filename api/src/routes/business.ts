@@ -1,0 +1,120 @@
+// Contacts, tax rates, invoices, bills, payments and the business reports of one entity.
+import { Hono } from 'hono';
+import * as z from 'zod';
+import { agedReport, balanceSheet, taxReport, trialBalance } from '../repo/business-reports.ts';
+import * as contacts from '../repo/contacts.ts';
+import * as documents from '../repo/documents.ts';
+import * as tax from '../repo/tax.ts';
+import { field, pageFields, readBody, readQuery, readWrite, scopeFor, type AppEnv } from './http.ts';
+
+const notEmpty = (value: object) => Object.keys(value).length > 0;
+
+const contactFields = {
+  is_customer: z.boolean().optional(),
+  is_vendor: z.boolean().optional(),
+  email: z.email().max(254).nullable().optional(),
+  phone: field.text(50).nullable().optional(),
+  address: field.text(500).nullable().optional(),
+  tax_number: field.text(50).nullable().optional(),
+  payment_terms_days: z.int().min(0).max(365).nullable().optional(),
+  notes: field.text(2000).nullable().optional(),
+};
+const contactInput = z.strictObject({ name: field.name, ...contactFields });
+const contactUpdate = z.strictObject({ name: field.name.optional(), ...contactFields, archived: z.boolean().optional() }).refine(notEmpty, 'Nothing to change');
+
+const taxRateInput = z.strictObject({
+  name: field.text(50).min(1),
+  rate_ppm: z.int().min(0).max(1_000_000),
+  treatment: z.enum(['taxable', 'zero_rated', 'exempt']),
+});
+const taxRateUpdate = z.strictObject({ name: field.text(50).min(1).optional(), archived: z.boolean().optional() }).refine(notEmpty, 'Nothing to change');
+
+const documentType = z.enum(['invoice', 'bill']);
+const documentFields = {
+  type: documentType,
+  contact_id: field.id,
+  number: field.text(50).nullable().optional(),
+  issue_date: field.date,
+  due_date: field.date,
+  tax_inclusive: z.boolean().default(false),
+  notes: field.text(2000).nullable().optional(),
+  lines: z.array(z.strictObject({
+    description: field.text(500).min(1),
+    quantity: z.string().regex(/^[0-9]{1,9}(\.[0-9]{1,6})?$/, 'Must be a decimal number as text').default('1'),
+    unit_price: z.string().regex(/^-?[0-9]{1,12}(\.[0-9]{1,6})?$/, 'Must be a decimal number as text'),
+    account_id: field.id,
+    tax_rate_id: field.id.nullable().optional(),
+  })).min(1).max(50),
+};
+const revision = z.int().min(1);
+const documentInput = z.strictObject(documentFields);
+const documentUpdate = z.strictObject({ ...documentFields, revision });
+const documentQuery = z.object({
+  type: documentType,
+  state: z.enum(documents.DOCUMENT_FILTERS).optional(),
+  contact_id: field.id.optional(),
+  q: field.text(100).optional(),
+  cursor: pageFields.cursor,
+  limit: pageFields.limit,
+});
+
+const paymentInput = z.strictObject({
+  date: field.date,
+  account_id: field.id,
+  documents: z.array(z.strictObject({ document_id: field.id, amount_minor: field.minor })).min(1).max(50),
+  notes: field.text(2000).optional(),
+});
+
+const onDate = z.object({ date: field.date });
+
+export const business = new Hono<AppEnv>()
+  .get('/contacts', async (c) => c.json({ data: await contacts.listContacts(scopeFor(c, 'viewer')) }))
+  .post('/contacts', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await contacts.createContact(s, ...(await readWrite(c, contactInput))), 201);
+  })
+  .patch('/contacts/:id', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await contacts.updateContact(s, c.req.param('id'), await readBody(c, contactUpdate)));
+  })
+
+  .get('/tax-rates', async (c) => c.json(await tax.listTaxRates(scopeFor(c, 'viewer'))))
+  .post('/tax-rates', async (c) => {
+    const s = scopeFor(c, 'admin');
+    return c.json(await tax.createTaxRate(s, ...(await readWrite(c, taxRateInput))), 201);
+  })
+  .patch('/tax-rates/:id', async (c) => {
+    const s = scopeFor(c, 'admin');
+    return c.json(await tax.updateTaxRate(s, c.req.param('id'), await readBody(c, taxRateUpdate)));
+  })
+
+  .get('/documents', async (c) => c.json(await documents.listDocuments(scopeFor(c, 'viewer'), readQuery(c, documentQuery))))
+  .post('/documents', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await documents.createDocument(s, ...(await readWrite(c, documentInput))), 201);
+  })
+  .get('/documents/:id', async (c) => c.json(await documents.getDocument(scopeFor(c, 'viewer'), c.req.param('id'))))
+  .put('/documents/:id', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await documents.updateDocument(s, c.req.param('id'), await readBody(c, documentUpdate)));
+  })
+  .delete('/documents/:id', async (c) => {
+    await documents.deleteDraft(scopeFor(c, 'bookkeeper'), c.req.param('id'));
+    return c.body(null, 204);
+  })
+  .post('/documents/:id/issue', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    const [body, op] = await readWrite(c, z.strictObject({ revision }));
+    return c.json(await documents.issueDocument(s, c.req.param('id'), body.revision, op));
+  })
+  .post('/documents/:id/void', async (c) => c.json(await documents.voidDocument(scopeFor(c, 'bookkeeper'), c.req.param('id'))))
+
+  .post('/payments', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await documents.createPayment(s, ...(await readWrite(c, paymentInput))), 201);
+  })
+
+  .get('/reports/balance-sheet', async (c) => c.json(await balanceSheet(scopeFor(c, 'viewer'), readQuery(c, onDate).date)))
+  .get('/reports/trial-balance', async (c) => c.json(await trialBalance(scopeFor(c, 'viewer'), readQuery(c, onDate).date)))
+  .get('/reports/tax', async (c) => c.json(await taxReport(scopeFor(c, 'viewer'), readQuery(c, z.object({ from: field.date, to: field.date })))))
+  .get('/reports/aged', async (c) => c.json(await agedReport(scopeFor(c, 'viewer'), readQuery(c, z.object({ type: documentType, date: field.date })))));

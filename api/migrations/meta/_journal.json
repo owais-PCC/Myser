@@ -29,6 +29,20 @@
       "when": 1798744389295,
       "tag": "0003_recurring",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798749467586,
+      "tag": "0004_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798749468002,
+      "tag": "0005_document_guards",
+      "breakpoints": true
     }
   ]
 }

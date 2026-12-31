@@ -1,6 +1,6 @@
 // Reading and replacing journal entries; shared by transactions and the raw journal.
 import { and, asc, desc, eq, exists, gte, inArray, lt, lte, or, type SQL } from 'drizzle-orm';
-import { audit, commit, MAX_IDS, type Db, type Scope } from '../db/client.ts';
+import { audit, commit, MAX_IDS, type Db, type Scope, type Statement } from '../db/client.ts';
 import * as t from '../db/schema.ts';
 import { reverse } from '../ledger/posting.ts';
 import { alreadyReplaced, invalid } from '../lib/errors.ts';
@@ -79,11 +79,11 @@ export async function pageOfEntries({ db, entity }: Scope, q: PageQuery, ...filt
 }
 
 /** Voids an entry. Succeeds without doing anything if it is already voided. */
-export async function voidEntry(scope: Scope, entry: Entry): Promise<void> {
+export async function voidEntry(scope: Scope, entry: Entry, also: Statement[] = []): Promise<void> {
   if (entry.replacedById) throw alreadyReplaced();
   if (entry.reversedById) return;
   try {
-    await commit(scope.db, [...reverse(scope, newId(), entry, entry.lines), audit(scope, 'entry.void', entry.id)]);
+    await commit(scope.db, [...also, ...reverse(scope, newId(), entry, entry.lines), audit(scope, 'entry.void', entry.id)]);
   } catch (error) {
     // Someone voided or corrected it a moment ago: treat it as if we had seen that first.
     const now = await findEntry(scope, entry.id);

@@ -28,6 +28,7 @@ const entityUpdate = z.strictObject({
   fiscal_year_start_month: month.optional(),
   tax_registered: z.boolean().optional(),
   tax_number: field.text(50).nullable().optional(),
+  invoice_details: field.text(1000).nullable().optional(),
   locked_through: field.date.nullable().optional(),
 }).refine(notEmpty, 'Nothing to change');
 

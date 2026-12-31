@@ -26,3 +26,26 @@ export const STARTER_CATEGORIES = [
   { type: 'income', name: 'Gifts & Refunds', color: '#FD79A8', icon: '🎁' },
   { type: 'income', name: 'Other Income', color: '#74B9FF', icon: '➕' },
 ] as const;
+
+export const BUSINESS_CATEGORIES = [
+  { type: 'income', name: 'Sales', color: '#047857', icon: '🛍️' },
+  { type: 'income', name: 'Services', color: '#4ECDC4', icon: '💼' },
+  { type: 'income', name: 'Other Income', color: '#74B9FF', icon: '➕' },
+  { type: 'expense', name: 'Cost of Goods Sold', color: '#4834D4', icon: '📦' },
+  { type: 'expense', name: 'Salaries & Wages', color: '#686DE0', icon: '👥' },
+  { type: 'expense', name: 'Rent', color: '#7ED6DF', icon: '🏢' },
+  { type: 'expense', name: 'Utilities', color: '#FD79A8', icon: '💡' },
+  { type: 'expense', name: 'Phone & Internet', color: '#A29BFE', icon: '📶' },
+  { type: 'expense', name: 'Software', color: '#22A6B3', icon: '💻' },
+  { type: 'expense', name: 'Marketing', color: '#F0932B', icon: '📣' },
+  { type: 'expense', name: 'Office Supplies', color: '#FDCB6E', icon: '📎' },
+  { type: 'expense', name: 'Equipment & Repairs', color: '#E17055', icon: '🔧' },
+  { type: 'expense', name: 'Fuel & Transport', color: '#74B9FF', icon: '⛽' },
+  { type: 'expense', name: 'Delivery', color: '#FAB1A0', icon: '🚚' },
+  { type: 'expense', name: 'Travel & Meals', color: '#FF6B6B', icon: '✈️' },
+  { type: 'expense', name: 'Insurance', color: '#81ECEC', icon: '🛡️' },
+  { type: 'expense', name: 'Professional Fees', color: '#E056FD', icon: '⚖️' },
+  { type: 'expense', name: 'Bank & Payment Fees', color: '#EB4D4B', icon: '🏦' },
+  { type: 'expense', name: 'Taxes & Licences', color: '#E66767', icon: '🏛️' },
+  { type: 'expense', name: 'Other', color: '#B2BEC3', icon: '📁' },
+] as const;

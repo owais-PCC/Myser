@@ -14,8 +14,8 @@ import * as transactions from '../repo/transactions.ts';
 import { field, pageFields, readBody, readOperation, readQuery, readWrite, scopeFor, type AppEnv } from './http.ts';
 
 const accountType = z.enum(['asset', 'liability', 'equity', 'income', 'expense']);
-const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 const notEmpty = (value: object) => Object.keys(value).length > 0;
+const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 
 const accountCreate = z.strictObject({
   type: accountType,
@@ -123,7 +123,7 @@ const budget = z.strictObject({ month, account_id: field.id.nullable(), amount_m
 const accountQuery = z.object({ type: z.array(accountType).optional(), include_archived: z.enum(['true', 'false']).default('false') });
 const transactionQuery = z.object({
   ...pageFields,
-  kind: z.array(z.enum(['expense', 'income', 'transfer'])).optional(),
+  kind: z.array(z.enum(['expense', 'income', 'transfer', 'payment'])).optional(),
   q: field.text(100).optional(),
 });
 

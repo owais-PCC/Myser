@@ -354,6 +354,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/entities/{entityId}/reports/balance-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** What the business has and owes at the end of a day */
+        get: operations["getBalanceSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/reports/trial-balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Every account as a debit or a credit
+         * @description Income and expense accounts count from the start of the financial year.
+         */
+        get: operations["getTrialBalance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/reports/tax": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Tax on invoices and bills
+         * @description By issue date, whether or not they are paid.
+         */
+        get: operations["getTaxReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/reports/aged": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** What was unpaid at the end of a day, by how late it was */
+        get: operations["getAgedReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/entities/{entityId}/recurring": {
         parameters: {
             query?: never;
@@ -460,7 +542,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List expenses, income and transfers together
+         * List expenses, income, transfers and payments together
          * @description Newest first. Leaves out replaced and voided records.
          */
         get: operations["listTransactions"];
@@ -566,6 +648,205 @@ export interface paths {
          * @description Same behaviour as replacing a transaction.
          */
         post: operations["replaceTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** All customers and vendors, by name */
+        get: operations["listContacts"];
+        put?: never;
+        /** Add a customer or vendor (bookkeeper) */
+        post: operations["createContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/contacts/{contactId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                contactId: components["parameters"]["ContactId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change or archive a contact (bookkeeper) */
+        patch: operations["updateContact"];
+        trace?: never;
+    };
+    "/entities/{entityId}/tax-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** The rates in use, and common ones for the country */
+        get: operations["listTaxRates"];
+        put?: never;
+        /** Add a tax rate (admin) */
+        post: operations["createTaxRate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/tax-rates/{taxRateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                taxRateId: components["parameters"]["TaxRateId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename or archive a tax rate (admin)
+         * @description The percentage never changes, so past invoices stay right. Archive the rate and add a new one.
+         */
+        patch: operations["updateTaxRate"];
+        trace?: never;
+    };
+    "/entities/{entityId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List invoices or bills
+         * @description Newest issue date first.
+         */
+        get: operations["listDocuments"];
+        put?: never;
+        /** Save a draft invoice or bill (bookkeeper) */
+        post: operations["createDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** Get an invoice or bill */
+        get: operations["getDocument"];
+        /**
+         * Replace a draft (bookkeeper)
+         * @description Fails with `changed_meanwhile` if `revision` is not the latest, and with `wrong_kind` once it is issued.
+         */
+        put: operations["updateDocument"];
+        post?: never;
+        /** Delete a draft (bookkeeper) */
+        delete: operations["deleteDraft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/documents/{documentId}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a draft (bookkeeper)
+         * @description Posts it on its issue date, after which it can no longer change. An invoice without a number gets the one after the invoice issued last. `revision` is the version the user is looking at.
+         */
+        post: operations["issueDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/documents/{documentId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an issued invoice or bill (bookkeeper)
+         * @description Reverses its posting on the same date. The number stays used. Fails with `has_payments` until its payments are deleted. Repeating it changes nothing.
+         */
+        post: operations["voidDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record money received for invoices or paid for bills (bookkeeper)
+         * @description One payment can settle several documents of the same type and contact, fully or in part. It appears among the transactions with kind `payment` and is voided there.
+         */
+        post: operations["createPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -741,7 +1022,7 @@ export interface components {
         /** @enum {string} */
         AccountType: "asset" | "liability" | "equity" | "income" | "expense";
         /** @enum {string} */
-        TransactionKind: "expense" | "income" | "transfer";
+        TransactionKind: "expense" | "income" | "transfer" | "payment";
         Me: {
             id: string;
             /** Format: email */
@@ -770,6 +1051,7 @@ export interface components {
             fiscal_year_start_month?: number;
             tax_registered?: boolean;
             tax_number?: string | null;
+            invoice_details?: string | null;
             /**
              * Format: date
              * @description Null unlocks the books.
@@ -787,6 +1069,8 @@ export interface components {
             fiscal_year_start_month: number;
             tax_registered: boolean;
             tax_number: string | null;
+            /** @description Printed on invoices: address, phone, how to pay. */
+            invoice_details: string | null;
             /**
              * Format: date
              * @description Nothing can be posted on or before this date.
@@ -1145,6 +1429,11 @@ export interface components {
         Transaction: {
             id: components["schemas"]["Id"];
             kind: components["schemas"]["TransactionKind"];
+            /**
+             * @description Whether money came in, went out, or moved between own accounts.
+             * @enum {string}
+             */
+            direction: "in" | "out" | "between";
             /** @enum {string} */
             state: "active" | "replaced" | "voided";
             /** Format: date */
@@ -1161,7 +1450,7 @@ export interface components {
              * @description Transfers only, in the receiving account's currency.
              */
             received_minor: number | null;
-            /** @description Empty for a transfer. */
+            /** @description Empty for a transfer or payment. */
             splits: components["schemas"]["Split"][];
             payee: string | null;
             description: string | null;
@@ -1170,6 +1459,15 @@ export interface components {
             receipt_tax_minor: number | null;
             items: components["schemas"]["ReceiptItem"][];
             receipts: components["schemas"]["Receipt"][];
+            /** @description Payments only. */
+            contact_id: string | null;
+            /** @description For a payment, the invoices or bills it settled. */
+            documents: {
+                document_id: components["schemas"]["Id"];
+                type: components["schemas"]["DocumentType"];
+                number: string | null;
+                amount_minor: components["schemas"]["PositiveMinor"];
+            }[];
             /** @description The recurring entry that made this. */
             recurring_id: string | null;
             /** @description The record this one corrected. */
@@ -1232,11 +1530,313 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /** @enum {string} */
+        DocumentType: "invoice" | "bill";
+        ContactInput: {
+            name: string;
+            is_customer?: boolean;
+            is_vendor?: boolean;
+            /** Format: email */
+            email?: string | null;
+            phone?: string | null;
+            address?: string | null;
+            tax_number?: string | null;
+            /** @description Days until an invoice is due. */
+            payment_terms_days?: number | null;
+            notes?: string | null;
+        };
+        ContactUpdate: {
+            name?: string;
+            is_customer?: boolean;
+            is_vendor?: boolean;
+            /** Format: email */
+            email?: string | null;
+            phone?: string | null;
+            address?: string | null;
+            tax_number?: string | null;
+            /** @description Days until an invoice is due. */
+            payment_terms_days?: number | null;
+            notes?: string | null;
+            archived?: boolean;
+        };
+        Contact: {
+            id: components["schemas"]["Id"];
+            name: string;
+            is_customer: boolean;
+            is_vendor: boolean;
+            /** Format: email */
+            email: string | null;
+            phone: string | null;
+            address: string | null;
+            tax_number: string | null;
+            /** @description Days until an invoice is due. */
+            payment_terms_days: number | null;
+            notes: string | null;
+            archived: boolean;
+            /** @description What they still owe on invoices. */
+            receivable_minor: components["schemas"]["SignedMinor"];
+            /** @description What is still owed to them on bills. */
+            payable_minor: components["schemas"]["SignedMinor"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        TaxRateInput: {
+            name: string;
+            /** @description Parts per million: 10% is 100000. Zero unless taxable. */
+            rate_ppm: number;
+            /** @enum {string} */
+            treatment: "taxable" | "zero_rated" | "exempt";
+        };
+        TaxRateUpdate: {
+            name?: string;
+            archived?: boolean;
+        };
+        TaxRate: {
+            id: components["schemas"]["Id"];
+            name: string;
+            /** @description Parts per million: 10% is 100000. Zero unless taxable. */
+            rate_ppm: number;
+            /** @enum {string} */
+            treatment: "taxable" | "zero_rated" | "exempt";
+            archived: boolean;
+        };
+        TaxRates: {
+            data: components["schemas"]["TaxRate"][];
+            /** @description Common rates for the country that are not added yet. */
+            suggestions: components["schemas"]["TaxRateInput"][];
+        };
+        DocumentLineInput: {
+            description: string;
+            /** @default 1 */
+            quantity: string;
+            /** @description In whole currency units, for example 99.50. Negative for a discount. */
+            unit_price: string;
+            /** @description An income category for an invoice. An expense category or an asset for a bill. */
+            account_id: components["schemas"]["Id"];
+            /** @description Only for entities registered for tax. */
+            tax_rate_id?: string | null;
+        };
+        DocumentInput: {
+            type: components["schemas"]["DocumentType"];
+            contact_id: components["schemas"]["Id"];
+            /** @description Left out of an invoice, it is chosen on issuing. For a bill, the vendor's own number. */
+            number?: string | null;
+            /** Format: date */
+            issue_date: string;
+            /** Format: date */
+            due_date: string;
+            /**
+             * @description Whether the unit prices include tax.
+             * @default false
+             */
+            tax_inclusive: boolean;
+            notes?: string | null;
+            lines: components["schemas"]["DocumentLineInput"][];
+        };
+        DocumentUpdate: {
+            type: components["schemas"]["DocumentType"];
+            contact_id: components["schemas"]["Id"];
+            /** @description Left out of an invoice, it is chosen on issuing. For a bill, the vendor's own number. */
+            number?: string | null;
+            /** Format: date */
+            issue_date: string;
+            /** Format: date */
+            due_date: string;
+            /**
+             * @description Whether the unit prices include tax.
+             * @default false
+             */
+            tax_inclusive: boolean;
+            notes?: string | null;
+            lines: components["schemas"]["DocumentLineInput"][];
+            /** @description From the version that was changed. */
+            revision: number;
+        };
+        DocumentSummary: {
+            id: components["schemas"]["Id"];
+            type: components["schemas"]["DocumentType"];
+            /**
+             * @description Calculated from the payments and the due date.
+             * @enum {string}
+             */
+            state: "draft" | "open" | "overdue" | "paid" | "void";
+            number: string | null;
+            contact_id: components["schemas"]["Id"];
+            contact_name: string;
+            /** Format: date */
+            issue_date: string;
+            /** Format: date */
+            due_date: string;
+            currency: components["schemas"]["Currency"];
+            total_minor: components["schemas"]["SignedMinor"];
+            paid_minor: components["schemas"]["SignedMinor"];
+            /** @description Still to be paid. Zero for a draft or void one. */
+            due_minor: components["schemas"]["SignedMinor"];
+        };
+        Document: {
+            id: components["schemas"]["Id"];
+            type: components["schemas"]["DocumentType"];
+            /**
+             * @description Calculated from the payments and the due date.
+             * @enum {string}
+             */
+            state: "draft" | "open" | "overdue" | "paid" | "void";
+            number: string | null;
+            contact_id: components["schemas"]["Id"];
+            contact_name: string;
+            /** Format: date */
+            issue_date: string;
+            /** Format: date */
+            due_date: string;
+            currency: components["schemas"]["Currency"];
+            total_minor: components["schemas"]["SignedMinor"];
+            paid_minor: components["schemas"]["SignedMinor"];
+            /** @description Still to be paid. Zero for a draft or void one. */
+            due_minor: components["schemas"]["SignedMinor"];
+            revision: number;
+            tax_inclusive: boolean;
+            /** @description Without tax. */
+            subtotal_minor: components["schemas"]["SignedMinor"];
+            tax_minor: components["schemas"]["SignedMinor"];
+            notes: string | null;
+            lines: {
+                description: string;
+                quantity: string;
+                unit_price: string;
+                account_id: components["schemas"]["Id"];
+                tax_rate_id: string | null;
+                net_minor: components["schemas"]["SignedMinor"];
+                tax_minor: components["schemas"]["SignedMinor"];
+            }[];
+            payments: {
+                id: components["schemas"]["Id"];
+                /** Format: date */
+                date: string;
+                account_id: components["schemas"]["Id"];
+                amount_minor: components["schemas"]["PositiveMinor"];
+            }[];
+            /** @description The journal entry */
+            entry_id: string | null;
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        PaymentInput: {
+            /** Format: date */
+            date: string;
+            /** @description Where the money came in or went out. Must be in the entity's currency. */
+            account_id: components["schemas"]["Id"];
+            documents: {
+                document_id: components["schemas"]["Id"];
+                amount_minor: components["schemas"]["PositiveMinor"];
+            }[];
+            notes?: string;
+        };
+        /** @description Assets always equal liabilities plus equity. */
+        BalanceSheet: {
+            /** Format: date */
+            date: string;
+            /**
+             * Format: date
+             * @description Start of the financial year.
+             */
+            year_from: string;
+            assets: {
+                accounts: {
+                    account_id: components["schemas"]["Id"];
+                    balance_minor: components["schemas"]["SignedMinor"];
+                }[];
+                total_minor: components["schemas"]["SignedMinor"];
+            };
+            liabilities: {
+                accounts: {
+                    account_id: components["schemas"]["Id"];
+                    balance_minor: components["schemas"]["SignedMinor"];
+                }[];
+                total_minor: components["schemas"]["SignedMinor"];
+            };
+            equity: {
+                accounts: {
+                    account_id: components["schemas"]["Id"];
+                    balance_minor: components["schemas"]["SignedMinor"];
+                }[];
+                earlier_profit_minor: components["schemas"]["SignedMinor"];
+                year_profit_minor: components["schemas"]["SignedMinor"];
+                total_minor: components["schemas"]["SignedMinor"];
+            };
+        };
+        TrialBalance: {
+            /** Format: date */
+            date: string;
+            /** Format: date */
+            year_from: string;
+            accounts: {
+                account_id: components["schemas"]["Id"];
+                type: components["schemas"]["AccountType"];
+                debit_minor: components["schemas"]["SignedMinor"];
+                credit_minor: components["schemas"]["SignedMinor"];
+            }[];
+            /** @description Profit from earlier financial years. */
+            earlier_profit: {
+                debit_minor: components["schemas"]["SignedMinor"];
+                credit_minor: components["schemas"]["SignedMinor"];
+            };
+            debit_minor: components["schemas"]["SignedMinor"];
+            credit_minor: components["schemas"]["SignedMinor"];
+        };
+        TaxReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            sales: {
+                rates: {
+                    tax_rate_id: components["schemas"]["Id"];
+                    name: string;
+                    rate_ppm: number;
+                    /** @enum {string} */
+                    treatment: "taxable" | "zero_rated" | "exempt";
+                    net_minor: components["schemas"]["SignedMinor"];
+                    tax_minor: components["schemas"]["SignedMinor"];
+                }[];
+                net_minor: components["schemas"]["SignedMinor"];
+                tax_minor: components["schemas"]["SignedMinor"];
+            };
+            purchases: {
+                rates: {
+                    tax_rate_id: components["schemas"]["Id"];
+                    name: string;
+                    rate_ppm: number;
+                    /** @enum {string} */
+                    treatment: "taxable" | "zero_rated" | "exempt";
+                    net_minor: components["schemas"]["SignedMinor"];
+                    tax_minor: components["schemas"]["SignedMinor"];
+                }[];
+                net_minor: components["schemas"]["SignedMinor"];
+                tax_minor: components["schemas"]["SignedMinor"];
+            };
+            /** @description Tax on sales minus tax on purchases. Negative means a refund. */
+            to_pay_minor: components["schemas"]["SignedMinor"];
+        };
+        AgedReport: {
+            /** Format: date */
+            date: string;
+            type: components["schemas"]["DocumentType"];
+            contacts: {
+                contact_id: components["schemas"]["Id"];
+                name: string;
+                buckets: components["schemas"]["SignedMinor"][];
+                total_minor: components["schemas"]["SignedMinor"];
+            }[];
+            /** @description Not due yet, then 1-30, 31-60, 61-90 and over 90 days late. */
+            buckets: components["schemas"]["SignedMinor"][];
+            total_minor: components["schemas"]["SignedMinor"];
+        };
         /** @description RFC 9457 problem details. */
         Problem: {
             title: string;
             status: number;
-            /** @description Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, currency_fixed, code_taken, sole_owner, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal. */
+            /** @description Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal. */
             code: string;
             detail?: string;
             errors?: {
@@ -1310,6 +1910,9 @@ export interface components {
         DueDate: string;
         ReceiptId: components["schemas"]["Id"];
         EntryId: components["schemas"]["Id"];
+        ContactId: components["schemas"]["Id"];
+        TaxRateId: components["schemas"]["Id"];
+        DocumentId: components["schemas"]["Id"];
         /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
         IdempotencyKey: string;
         /** @description First date included. */
@@ -2018,6 +2621,122 @@ export interface operations {
             422: components["responses"]["Invalid"];
         };
     };
+    getBalanceSheet: {
+        parameters: {
+            query: {
+                /** @description The end of this day. */
+                date: string;
+            };
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceSheet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getTrialBalance: {
+        parameters: {
+            query: {
+                /** @description The end of this day. */
+                date: string;
+            };
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialBalance"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getTaxReport: {
+        parameters: {
+            query: {
+                /** @description First date included. */
+                from: string;
+                /** @description Last date included. */
+                to: string;
+            };
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getAgedReport: {
+        parameters: {
+            query: {
+                /** @description Invoices for what customers owe, bills for what is owed to vendors. */
+                type: components["schemas"]["DocumentType"];
+                /** @description The end of this day. */
+                date: string;
+            };
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgedReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
     listRecurring: {
         parameters: {
             query?: never;
@@ -2468,6 +3187,441 @@ export interface operations {
         };
         responses: {
             /** @description The replacement */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transaction"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    listContacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Contact"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    updateContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                contactId: components["parameters"]["ContactId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    listTaxRates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxRates"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createTaxRate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxRateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxRate"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    updateTaxRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                taxRateId: components["parameters"]["TaxRateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxRateUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxRate"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    listDocuments: {
+        parameters: {
+            query: {
+                /** @description Which kind. */
+                type: components["schemas"]["DocumentType"];
+                /** @description `unpaid` includes overdue ones. */
+                state?: "draft" | "unpaid" | "overdue" | "paid" | "void";
+                contact_id?: components["schemas"]["Id"];
+                /** @description Text in the number or the contact. */
+                q?: string;
+                /** @description `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DocumentSummary"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    createDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    deleteDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    issueDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    voidDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    createPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
             201: {
                 headers: {
                     [name: string]: unknown;

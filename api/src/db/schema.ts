@@ -66,6 +66,8 @@ export const entities = sqliteTable('entities', {
   fiscalYearStartMonth: integer('fiscal_year_start_month').notNull().default(7),
   taxRegistered: bool('tax_registered').notNull().default(false),
   taxNumber: text('tax_number'),
+  // Printed on invoices: address, phone, how to pay.
+  invoiceDetails: text('invoice_details'),
   lockedThrough: text('locked_through'),
   status: text('status', { enum: ['active', 'purging'] }).notNull().default('active'),
   createdAt: text('created_at').notNull(),
@@ -240,6 +242,76 @@ export const entryItems = sqliteTable('entry_items', {
   unique('entry_items_position').on(t.entryId, t.position),
   foreignKey({ columns: [t.entityId, t.entryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
   foreignKey({ columns: [t.entityId, t.accountId], foreignColumns: [accounts.entityId, accounts.id] }),
+]);
+
+// ---------------------------------------------------------------- invoices, bills, payments
+
+export const documents = sqliteTable('documents', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  type: text('type', { enum: ['invoice', 'bill', 'credit_note', 'vendor_credit'] }).notNull(),
+  status: text('status', { enum: ['draft', 'issued', 'void'] }).notNull().default('draft'),
+  number: text('number'), // ours for sales, the vendor's own (if any) for purchases
+  contactId: text('contact_id').notNull(),
+  issueDate: text('issue_date').notNull(),
+  dueDate: text('due_date').notNull(),
+  currency: text('currency').notNull(),
+  taxInclusive: bool('tax_inclusive').notNull(),
+  subtotalMinor: integer('subtotal_minor').notNull(),
+  taxMinor: integer('tax_minor').notNull(),
+  totalMinor: integer('total_minor').notNull(),
+  notes: text('notes'),
+  entryId: text('entry_id').unique('documents_entry'), // the posting; null while a draft
+  // Goes up by one with every change, so nobody overwrites or issues a version they haven't seen.
+  revision: integer('revision').notNull().default(1),
+  createdBy: text('created_by').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => [
+  unique('documents_entity_id').on(t.entityId, t.id),
+  uniqueIndex('documents_sales_number').on(t.entityId, t.type, t.number).where(sql`${t.type} IN ('invoice', 'credit_note')`),
+  uniqueIndex('documents_vendor_number').on(t.entityId, t.type, t.contactId, t.number).where(sql`${t.type} IN ('bill', 'vendor_credit') AND ${t.status} <> 'void'`),
+  index('documents_date').on(t.entityId, t.type, t.issueDate, t.id),
+  foreignKey({ columns: [t.entityId, t.contactId], foreignColumns: [contacts.entityId, contacts.id] }),
+  foreignKey({ columns: [t.entityId, t.entryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
+  check('documents_type', sql`${t.type} IN ('invoice', 'bill', 'credit_note', 'vendor_credit')`),
+  check('documents_status', sql`${t.status} IN ('draft', 'issued', 'void')`),
+  check('documents_total', sql`${t.totalMinor} = ${t.subtotalMinor} + ${t.taxMinor}`),
+  check('documents_due', sql`${t.dueDate} >= ${t.issueDate}`),
+  check('documents_issued', sql`${t.status} = 'draft' OR (${t.entryId} IS NOT NULL AND ${t.totalMinor} > 0 AND (${t.number} IS NOT NULL OR ${t.type} IN ('bill', 'vendor_credit')))`),
+]);
+
+export const documentLines = sqliteTable('document_lines', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull(),
+  documentId: text('document_id').notNull(),
+  position: integer('position').notNull(),
+  description: text('description').notNull(),
+  quantity: text('quantity').notNull(), // decimal text
+  unitPrice: text('unit_price').notNull(), // decimal text, in whole currency units
+  accountId: text('account_id').notNull(),
+  taxRateId: text('tax_rate_id'),
+  netMinor: integer('net_minor').notNull(), // authoritative, rounded once by the server
+  taxMinor: integer('tax_minor').notNull(),
+}, (t) => [
+  unique('document_lines_position').on(t.documentId, t.position),
+  foreignKey({ columns: [t.entityId, t.documentId], foreignColumns: [documents.entityId, documents.id] }),
+  foreignKey({ columns: [t.entityId, t.accountId], foreignColumns: [accounts.entityId, accounts.id] }),
+  foreignKey({ columns: [t.entityId, t.taxRateId], foreignColumns: [taxRates.entityId, taxRates.id] }),
+]);
+
+/** Which payment settled how much of which invoice or bill. */
+export const allocations = sqliteTable('allocations', {
+  sourceEntryId: text('source_entry_id').notNull(),
+  documentId: text('document_id').notNull(),
+  entityId: text('entity_id').notNull(),
+  amountMinor: integer('amount_minor').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.sourceEntryId, t.documentId] }),
+  index('allocations_document').on(t.documentId),
+  foreignKey({ columns: [t.entityId, t.sourceEntryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
+  foreignKey({ columns: [t.entityId, t.documentId], foreignColumns: [documents.entityId, documents.id] }),
+  check('allocations_amount', sql`${t.amountMinor} > 0`),
 ]);
 
 // ---------------------------------------------------------------- files

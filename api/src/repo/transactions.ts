@@ -10,9 +10,9 @@ import { usable } from './accounts.ts';
 import { findEntry, forIds, pageOfEntries, voidEntry, type Entry, type PageQuery } from './entries.ts';
 import { attach, checkReceipts, receiptsOf } from './receipts.ts';
 
-export type TransactionKind = 'expense' | 'income' | 'transfer';
-const KINDS: readonly string[] = ['expense', 'income', 'transfer'];
-const isTransaction = (e: Entry): e is Entry & { kind: TransactionKind } => KINDS.includes(e.kind);
+export type TransactionKind = 'expense' | 'income' | 'transfer' | 'payment';
+const KINDS: TransactionKind[] = ['expense', 'income', 'transfer', 'payment'];
+const isTransaction = (e: Entry): e is Entry & { kind: TransactionKind } => (KINDS as string[]).includes(e.kind);
 
 type Item = { name: string; category_id: string; quantity: string; unit_price?: string | null; total_minor: number };
 type Texts = { description?: string; notes?: string; receipt_ids?: string[] };
@@ -28,7 +28,8 @@ export type TransferInput = Texts & {
 };
 
 // Line order is fixed. Expense and income: line 0 is the wallet, the rest are the splits.
-// Transfer: line 0 is the sender, line 1 the receiver. toTransactions() relies on this.
+// Transfer: line 0 is the sender, line 1 the receiver. Payment (made in documents.ts): line 0 is the wallet.
+// toTransactions() relies on this.
 
 type Draft = Omit<NewEntry, 'id'> & { items?: Item[] };
 
@@ -184,22 +185,28 @@ async function getEntry(scope: Scope, id: string) {
 async function toTransactions({ db }: Scope, entries: Entry[]) {
   const ids = entries.map((e) => e.id);
   const currencyIds = [...new Set(entries.map((e) => e.lines[0]!.accountId))];
-  const [items, receipts, currencies, repeats] = await Promise.all([
+  const [items, receipts, currencies, repeats, settled] = await Promise.all([
     forIds(ids, (part) => db.select().from(t.entryItems).where(inArray(t.entryItems.entryId, part)).orderBy(asc(t.entryItems.position))),
     receiptsOf(db, ids),
     forIds(currencyIds, (part) => db.select({ id: t.accounts.id, currency: t.accounts.currency }).from(t.accounts).where(inArray(t.accounts.id, part))),
     forIds(ids, (part) => db.select({ entryId: t.recurringOccurrences.entryId, ruleId: t.recurringOccurrences.ruleId }).from(t.recurringOccurrences)
       .where(inArray(t.recurringOccurrences.entryId, part))),
+    forIds(entries.filter((e) => e.kind === 'payment').map((e) => e.id), (part) =>
+      db.select({ entryId: t.allocations.sourceEntryId, id: t.documents.id, type: t.documents.type, number: t.documents.number, amount: t.allocations.amountMinor })
+        .from(t.allocations).innerJoin(t.documents, eq(t.documents.id, t.allocations.documentId))
+        .where(inArray(t.allocations.sourceEntryId, part)).orderBy(asc(t.documents.issueDate), asc(t.documents.id))),
   ]);
   const ruleOf = new Map(repeats.map((r) => [r.entryId, r.ruleId]));
   const currencyOf = new Map(currencies.map((a) => [a.id, a.currency]));
   return entries.filter(isTransaction).map((e) => {
     const [first, ...rest] = e.lines as [Entry['lines'][number], ...Entry['lines']];
     const transfer = e.kind === 'transfer';
+    const split = e.kind === 'income' || e.kind === 'expense';
     return {
       id: e.id,
       kind: e.kind,
       state: e.replacedById ? 'replaced' : e.reversedById ? 'voided' : 'active',
+      direction: transfer ? 'between' : first.amountMinor > 0 ? 'in' : 'out',
       date: e.entryDate,
       account_id: first.accountId,
       currency: currencyOf.get(first.accountId)!,
@@ -207,7 +214,7 @@ async function toTransactions({ db }: Scope, entries: Entry[]) {
       base_total_minor: Math.abs(first.baseMinor),
       to_account_id: transfer ? rest[0]!.accountId : null,
       received_minor: transfer ? rest[0]!.amountMinor : null,
-      splits: transfer ? [] : rest.map((l) => ({
+      splits: !split ? [] : rest.map((l) => ({
         category_id: l.accountId, amount_minor: l.enteredMinor ?? Math.abs(l.amountMinor), description: l.description,
       })),
       payee: e.payee,
@@ -218,6 +225,8 @@ async function toTransactions({ db }: Scope, entries: Entry[]) {
         name: i.name, category_id: i.accountId, quantity: i.quantity, unit_price: i.unitPrice, total_minor: i.totalMinor,
       })),
       receipts: receipts.filter((r) => r.entryId === e.id).map((r) => r.receipt),
+      contact_id: e.contactId,
+      documents: settled.filter((s) => s.entryId === e.id).map((s) => ({ document_id: s.id, type: s.type, number: s.number, amount_minor: s.amount })),
       recurring_id: ruleOf.get(e.id) ?? null,
       replaces_id: e.replacesEntryId,
       replaced_by_id: e.replacedById,
@@ -239,7 +248,7 @@ export async function listTransactions(scope: Scope, q: PageQuery & { kind?: Tra
   const matches = (column: typeof e.payee | typeof e.description | typeof e.notes) => sql`${like(column, pattern!)} ESCAPE '\\'`;
   const { entries, next_cursor } = await pageOfEntries(
     scope, q,
-    inArray(e.kind, q.kind?.length ? q.kind : ['expense', 'income', 'transfer']),
+    inArray(e.kind, q.kind?.length ? q.kind : KINDS),
     notExists(db.select({ id: reversal.id }).from(reversal).where(eq(reversal.reversesEntryId, e.id))),
     pattern ? or(matches(e.payee), matches(e.description), matches(e.notes)) : undefined,
   );
@@ -266,4 +275,8 @@ export async function updateDetails(scope: Scope, id: string, input: DetailsInpu
   return getTransaction(scope, id);
 }
 
-export const voidTransaction = async (scope: Scope, id: string) => voidEntry(scope, await getEntry(scope, id));
+export async function voidTransaction(scope: Scope, id: string) {
+  const entry = await getEntry(scope, id);
+  // Without the payment, what it settled is due again.
+  await voidEntry(scope, entry, entry.kind === 'payment' ? [scope.db.delete(t.allocations).where(eq(t.allocations.sourceEntryId, id))] : []);
+}

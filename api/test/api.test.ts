@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { authFor } from '../src/auth.ts';
 import worker, { app } from '../src/index.ts';
 import { runJobs } from '../src/repo/jobs.ts';
-import { exercised, openBooks, operations, start, type World } from './harness.ts';
+import { exercised, isBusiness, openBooks, operations, start, type World } from './harness.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -342,7 +342,7 @@ test('browsers may use every method in the contract', async () => {
   expect([...new Set(operations.map((o) => o.method))].filter((m) => !allowed.includes(m))).toEqual([]);
 });
 
-test('every operation in the contract was exercised', () => {
-  const mine = operations.map((o) => o.id).filter((id) => !exercised.has(id));
+test('every other operation in the contract was exercised', () => {
+  const mine = operations.filter((o) => !isBusiness(o)).map((o) => o.id).filter((id) => !exercised.has(id));
   expect(mine).toEqual([]);
 });
