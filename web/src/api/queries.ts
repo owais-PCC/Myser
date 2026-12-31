@@ -33,6 +33,8 @@ export const useNetWorth = (id: string, range: { from: string; to: string }) =>
 export const useBudgets = (id: string, month: string) =>
   useQuery({ queryKey: inEntity(id, 'budgets', month), queryFn: ({ signal }) => api.budgets(id, month, signal) });
 
+export const useRecurring = (id: string) => useQuery({ queryKey: inEntity(id, 'recurring'), queryFn: ({ signal }) => api.recurring(id, signal) });
+
 export const useTransactions = (id: string, filter: TransactionFilter) =>
   useInfiniteQuery({
     queryKey: inEntity(id, 'transactions', filter),

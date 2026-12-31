@@ -3,7 +3,7 @@ import { cn } from '@/lib/cn';
 import { Button } from './button';
 
 export const Card = ({ className, ...props }: ComponentProps<'section'>) => (
-  <section className={cn('rounded-2xl border bg-card', className)} {...props} />
+  <section className={cn('min-w-0 rounded-2xl border bg-card', className)} {...props} />
 );
 
 export const Skeleton = ({ className }: { className?: string }) => <div className={cn('animate-pulse rounded-lg bg-muted', className)} />;

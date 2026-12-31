@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useBooks, useBudgets, useSummary, useTransactions } from '@/api/queries';
+import { useBooks, useBudgets, useRecurring, useSummary, useTransactions } from '@/api/queries';
 import { MonthNav, useMonth } from '@/components/MonthNav';
 import { MonthsChart } from '@/components/MonthsChart';
 import { SetBalanceDialog } from '@/components/AccountDialogs';
 import { TransactionTable } from '@/components/TransactionTable';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CategoryIcon, Empty, LoadError, Skeleton, Title } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { addMonths, monthRange, showMonth } from '@/lib/dates';
@@ -32,6 +32,8 @@ export function Overview() {
   const trend = useSummary(entity.id, { from: `${addMonths(month, -5)}-01`, to: range.to });
   const recent = useTransactions(entity.id, { ...range, limit: 5 });
   const limit = useBudgets(entity.id, month).data?.overall;
+  const recurring = useRecurring(entity.id).data ?? [];
+  const waiting = canPost ? recurring.reduce((n, r) => n + r.waiting.length, 0) : 0;
   const [settingBalance, setSettingBalance] = useState(false);
 
   const s = summary.data;
@@ -50,6 +52,12 @@ export function Overview() {
     <div className="grid gap-4">
       <Title actions={<MonthNav last={thisMonth} />}>Overview</Title>
 
+      {waiting > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-3 text-sm text-accent-foreground">
+          <p>{waiting === 1 ? '1 recurring entry is' : `${waiting} recurring entries are`} waiting for you.</p>
+          <Link to="recurring" className={buttonVariants({ size: 'sm' })}>Review</Link>
+        </div>
+      )}
       {unconfirmed && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-3 text-sm text-accent-foreground">
           <p>Tell Myserly how much {unconfirmed.type === 'liability' ? 'you owe on' : 'is in'} <strong>{unconfirmed.name}</strong> so your net worth is right.</p>
@@ -60,7 +68,7 @@ export function Overview() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Spent" value={s && money(s.spending_minor, currency)} note={limit ? (
-          <Link to={`../budgets?month=${month}`} className={cn('underline underline-offset-4', limit.remaining_minor < 0 && 'text-destructive')}>
+          <Link to={`budgets?month=${month}`} className={cn('underline underline-offset-4', limit.remaining_minor < 0 && 'text-destructive')}>
             {money(Math.abs(limit.remaining_minor), currency)} {limit.remaining_minor < 0 ? 'over your limit' : 'left of your limit'}
           </Link>
         ) : before && `${money(before.spending_minor, currency)} in ${showMonth(before.month)}`} />
@@ -77,7 +85,7 @@ export function Overview() {
                 const category = accounts.find((a) => a.id === c.account_id);
                 return (
                   <li key={c.account_id}>
-                    <Link to={`../transactions?from=${range.from}&to=${range.to}&account=${c.account_id}`} className="flex items-center gap-3 rounded-lg p-2 hover:bg-muted">
+                    <Link to={`transactions?from=${range.from}&to=${range.to}&account=${c.account_id}`} className="flex items-center gap-3 rounded-lg p-2 hover:bg-muted">
                       <CategoryIcon icon={category?.icon ?? null} color={category?.color ?? null} />
                       <span className="grid min-w-0 flex-1 gap-1.5 text-sm">
                         <span className="flex justify-between gap-3"><span className="truncate">{category?.name}</span>
@@ -95,7 +103,7 @@ export function Overview() {
           )}
         </Card>
         <Card>
-          <Heading link={<Link to="../reports" className="text-accent-foreground underline-offset-4 hover:underline">See as a table</Link>}>Last six months</Heading>
+          <Heading link={<Link to="reports" className="text-accent-foreground underline-offset-4 hover:underline">See as a table</Link>}>Last six months</Heading>
           <div className="p-5">
             {trend.data ? <MonthsChart months={trend.data.months} currency={currency} /> : <Skeleton className="h-60" />}
           </div>
@@ -103,7 +111,7 @@ export function Overview() {
       </div>
 
       <Card className="overflow-hidden">
-        <Heading link={<Link to="../transactions" className="text-accent-foreground underline-offset-4 hover:underline">See all</Link>}>Latest this month</Heading>
+        <Heading link={<Link to="transactions" className="text-accent-foreground underline-offset-4 hover:underline">See all</Link>}>Latest this month</Heading>
         <div className="mt-3">
           {!rows ? <div className="p-5"><Skeleton className="h-32" /></div> : rows.length ? <TransactionTable transactions={rows} />
             : <Empty title="Nothing recorded yet">{canPost && 'Use “Add” to record your first expense or income.'}</Empty>}

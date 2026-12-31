@@ -4,14 +4,16 @@ import { journalEntries } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { listPurging, purge } from './entities.ts';
 import { deleteAbandoned } from './receipts.ts';
+import { runRecurring } from './recurring.ts';
 
-/** Hourly: finish deletions, drop abandoned receipts, and check that no entry is half posted. */
+/** Hourly: add recurring entries that are due, finish deletions, drop abandoned receipts, and check that no entry is half posted. */
 export async function runJobs(env: Env): Promise<void> {
   const db = connect(env.DB);
   const results = await Promise.allSettled([
     (async () => {
       for (const id of await listPurging(db)) await purge(env, db, id);
     })(),
+    runRecurring(db),
     deleteAbandoned(db, env.FILES),
     (async () => {
       const [row] = await db.select({ n: count() }).from(journalEntries).where(eq(journalEntries.status, 'pending'));

@@ -1,11 +1,13 @@
 import { Paperclip, Plus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { api, newKey, type Receipt, type Transaction, type TransactionInput } from '@/api/client';
+import { api, newKey, type Receipt, type RecurringInput, type RecurringRule, type Transaction, type TransactionInput } from '@/api/client';
 import { useBooks, useWrite } from '@/api/queries';
 import { cn } from '@/lib/cn';
-import { today } from '@/lib/dates';
+import { showDate, today } from '@/lib/dates';
 import { money, toMinor, toText } from '@/lib/money';
+import { every, planned, REPEATS } from '@/lib/recurring';
 import { AccountOptions } from './AccountOptions';
 import { Button } from './ui/button';
 import { Confirm, Dialog } from './ui/dialog';
@@ -18,34 +20,54 @@ type SplitRow = { key: number; category: string; amount: string; description: st
 const KINDS: { value: Kind; label: string }[] = [
   { value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }, { value: 'transfer', label: 'Transfer' },
 ];
+/** What a recurring entry keeps: its dates are its own, and receipts belong to one transaction. */
+function withoutDate<T extends { date: string; receipt_ids?: string[] }>({ date: _, receipt_ids: __, ...rest }: T) {
+  return rest;
+}
 const LAST_ACCOUNT = 'myser.last-account';
 
-/** Adds a transaction, or shows and edits an existing one. */
-export function TransactionDialog({ transaction: old, onClose }: { transaction?: Transaction; onClose: () => void }) {
+type Props = {
+  /** An existing transaction to show or edit. */
+  transaction?: Transaction;
+  /** A recurring entry to edit, or with `due`, the waiting date of it to record. */
+  rule?: RecurringRule;
+  due?: string;
+  /** Start with a repeat chosen. */
+  repeating?: boolean;
+  onClose: () => void;
+};
+
+/** Adds a transaction, once or repeating, or shows and edits an existing one. */
+export function TransactionDialog({ transaction: old, rule, due, repeating, onClose }: Props) {
   const { entity, accounts, canPost } = useBooks();
   const base = entity.base_currency;
   const wallets = accounts.filter((a) => (a.type === 'asset' || a.type === 'liability') && !a.archived);
   const remembered = localStorage.getItem(`${LAST_ACCOUNT}.${entity.id}`);
   const firstWallet = wallets.find((a) => a.id === remembered)?.id ?? wallets[0]?.id ?? '';
   const currencyOf = (id: string) => accounts.find((a) => a.id === id)?.currency ?? base;
+  const start = old ?? (rule && planned(rule, due ?? rule.start_date, accounts));
+  const editingRule = rule !== undefined && due === undefined;
   const text = (minor: number | null | undefined, currency: string) => (minor == null ? '' : toText(minor, currency));
 
-  const [kind, setKind] = useState<Kind>(old?.kind ?? 'expense');
-  const [date, setDate] = useState(old?.date ?? today(entity.timezone));
-  const [account, setAccount] = useState(old?.account_id ?? firstWallet);
-  const [to, setTo] = useState(old?.to_account_id ?? '');
-  const [payee, setPayee] = useState(old?.payee ?? '');
-  const [notes, setNotes] = useState(old?.notes ?? '');
-  const [amount, setAmount] = useState(old?.kind === 'transfer' ? text(old.total_minor, old.currency) : '');
-  const [received, setReceived] = useState(old?.to_account_id ? text(old.received_minor, currencyOf(old.to_account_id)) : '');
-  const [baseTotal, setBaseTotal] = useState(text(old?.base_total_minor, base));
+  const [kind, setKind] = useState<Kind>(start?.kind ?? 'expense');
+  const [date, setDate] = useState(start?.date ?? today(entity.timezone));
+  const [account, setAccount] = useState(start?.account_id ?? firstWallet);
+  const [to, setTo] = useState(start?.to_account_id ?? '');
+  const [payee, setPayee] = useState(start?.payee ?? '');
+  const [notes, setNotes] = useState(start?.notes ?? '');
+  const [amount, setAmount] = useState(start?.kind === 'transfer' ? text(start.total_minor, start.currency) : '');
+  const [received, setReceived] = useState(start?.to_account_id ? text(start.received_minor, currencyOf(start.to_account_id)) : '');
+  const [baseTotal, setBaseTotal] = useState(text(start?.base_total_minor, base));
   const [receipts, setReceipts] = useState<Receipt[]>(old?.receipts ?? []);
   const nextKey = useRef(1);
   const blank = (): SplitRow => ({ key: nextKey.current++, category: '', amount: '', description: null });
   const [splits, setSplits] = useState<SplitRow[]>(() =>
-    old?.splits.length
-      ? old.splits.map((s) => ({ key: nextKey.current++, category: s.category_id, amount: text(s.amount_minor, old.currency), description: s.description ?? null }))
+    start?.splits.length
+      ? start.splits.map((s) => ({ key: nextKey.current++, category: s.category_id, amount: text(s.amount_minor, start.currency), description: s.description ?? null }))
       : [blank()]);
+  const [repeat, setRepeat] = useState(rule && !due ? `${rule.frequency}:${rule.interval}` : repeating ? 'monthly:1' : '');
+  const [endDate, setEndDate] = useState(rule?.end_date ?? '');
+  const [auto, setAuto] = useState(rule?.auto_post ?? true);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [voiding, setVoiding] = useState(false);
   // The same key for every attempt to save this form, so a retry can never record it twice.
@@ -59,18 +81,26 @@ export function TransactionDialog({ transaction: old, onClose }: { transaction?:
   const needsReceived = transfer && to !== '' && toCurrency !== currency;
   const needsBase = transfer ? to !== '' && currency !== base && toCurrency !== base : currency !== base;
 
+  // The server refuses to add these by itself, because the exchange rate differs each time.
+  const foreign = currency !== base || (transfer && to !== '' && toCurrency !== base);
+
   const done = (message: string) => () => {
     toast.success(message);
     onClose();
   };
   const save = useWrite(entity.id, (run: () => Promise<unknown>) => run(), done(old ? 'Changes saved' : 'Saved'));
   const remove = useWrite(entity.id, () => api.voidTransaction(entity.id, old!.id), done('Deleted'));
+  const saveRule = useWrite(entity.id, (run: () => Promise<RecurringRule>) => run(), (saved) => {
+    toast.success(editingRule ? 'Changes saved' : saved.next_date ? `Saved. The next date is ${showDate(saved.next_date)}.` : 'Saved');
+    onClose();
+  });
+  const removeRule = useWrite(entity.id, () => api.deleteRecurring(entity.id, rule!.id), done('Deleted'));
   const upload = useWrite(entity.id, (file: File) => api.uploadReceipt(entity.id, file), (receipt) => {
     setReceipts((list) => [...list, receipt]);
     if (receipt.duplicate_of_id) toast.warning('You have uploaded this receipt before. Check that the purchase isn’t recorded twice.');
   });
 
-  function submit() {
+  function submit(paused = rule?.paused ?? false) {
     const found: Record<string, string> = {};
     const read = (name: string, value: string, unit: string): number => {
       const minor = toMinor(value, unit);
@@ -78,11 +108,13 @@ export function TransactionDialog({ transaction: old, onClose }: { transaction?:
       return minor ?? 0;
     };
     if (!date) found.date = 'Choose a date';
+    if (repeat && endDate && endDate < date) found.end = 'Must not be before the first date';
     if (!account) found.account = 'Choose an account';
     const receipt_ids = receipts.map((r) => r.id);
     const baseMinor = needsBase ? read('base', baseTotal, base) : undefined;
-    const texts = { notes: notes.trim() || undefined, description: old?.description ?? undefined, receipt_ids };
+    const texts = { notes: notes.trim() || undefined, description: start?.description ?? undefined, receipt_ids };
     let run: () => Promise<unknown>;
+    let entry: Pick<RecurringInput, 'transaction' | 'transfer'>;
 
     if (transfer) {
       const minor = read('amount', amount, currency);
@@ -92,7 +124,9 @@ export function TransactionDialog({ transaction: old, onClose }: { transaction?:
       const body = { date, from_account_id: account, to_account_id: to, amount_minor: minor, received_minor: receivedMinor, base_total_minor: baseMinor, ...texts };
       const sameMoney = old && old.date === date && old.account_id === account && old.to_account_id === to && old.total_minor === minor
         && old.received_minor === (receivedMinor ?? minor) && (baseMinor === undefined || old.base_total_minor === baseMinor);
-      run = !old ? () => api.createTransfer(entity.id, body, idempotencyKey)
+      entry = { transfer: withoutDate(body) };
+      run = rule ? () => api.confirmDate(entity.id, rule.id, due!, { transfer: body }, idempotencyKey)
+        : !old ? () => api.createTransfer(entity.id, body, idempotencyKey)
         : sameMoney ? () => api.updateDetails(entity.id, old.id, { notes: notes.trim() || null, receipt_ids })
           : () => api.replaceTransfer(entity.id, old.id, body, idempotencyKey);
     } else {
@@ -109,14 +143,21 @@ export function TransactionDialog({ transaction: old, onClose }: { transaction?:
       const sameMoney = old && old.kind === kind && old.date === date && old.account_id === account
         && (baseMinor === undefined || old.base_total_minor === baseMinor)
         && old.splits.length === rows.length && old.splits.every((s, i) => s.category_id === rows[i]!.category_id && s.amount_minor === rows[i]!.amount_minor);
-      run = !old ? () => api.createTransaction(entity.id, body, idempotencyKey)
+      entry = { transaction: withoutDate({ ...body, receipt_tax_minor: undefined, items: undefined }) };
+      run = rule ? () => api.confirmDate(entity.id, rule.id, due!, { transaction: body }, idempotencyKey)
+        : !old ? () => api.createTransaction(entity.id, body, idempotencyKey)
         : sameMoney ? () => api.updateDetails(entity.id, old.id, { payee: payee.trim() || null, notes: notes.trim() || null, receipt_ids })
           : () => api.replaceTransaction(entity.id, old.id, body, idempotencyKey);
     }
     setProblems(found);
     if (Object.keys(found).length) return;
     localStorage.setItem(`${LAST_ACCOUNT}.${entity.id}`, account);
-    save.mutate(run);
+    if (!repeat) return save.mutate(run);
+    const [frequency, interval] = repeat.split(':') as [RecurringInput['frequency'], string];
+    const body: RecurringInput = {
+      ...entry, frequency, interval: Number(interval), start_date: date, end_date: endDate || null, auto_post: auto && !foreign, paused,
+    };
+    saveRule.mutate(() => (editingRule ? api.updateRecurring(entity.id, rule.id, body) : api.createRecurring(entity.id, body, idempotencyKey)));
   }
 
   const change = (key: number, patch: Partial<SplitRow>) => setSplits((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -129,6 +170,14 @@ export function TransactionDialog({ transaction: old, onClose }: { transaction?:
 
   const amountProps = { inputMode: 'decimal', autoComplete: 'off', placeholder: '0' } as const;
 
+  if (voiding && editingRule) {
+    return (
+      <Confirm title="Stop repeating this?" action="Delete" busy={removeRule.isPending} error={removeRule.error}
+        onConfirm={() => removeRule.mutate(undefined)} onClose={() => setVoiding(false)}>
+        No more will be added, and dates still waiting for you are removed. Transactions it already added stay.
+      </Confirm>
+    );
+  }
   if (voiding) {
     return (
       <Confirm title="Delete this transaction?" action="Delete" busy={remove.isPending} error={remove.error}
@@ -138,10 +187,15 @@ export function TransactionDialog({ transaction: old, onClose }: { transaction?:
     );
   }
 
+  const title = editingRule ? (canPost ? 'Edit recurring entry' : 'Recurring entry') : old ? (canPost ? 'Edit transaction' : 'Transaction')
+    : due ? `Add: ${showDate(due)}` : 'Add transaction';
+  const saving = repeat ? saveRule : save;
+  const now = today(entity.timezone);
+
   return (
-    <Dialog title={old ? (canPost ? 'Edit transaction' : 'Transaction') : 'Add transaction'} onClose={onClose}>
+    <Dialog title={title} onClose={onClose}>
       <form noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <fieldset disabled={!canPost || save.isPending} className="grid gap-4">
+        <fieldset disabled={!canPost || saving.isPending} className="grid gap-4">
           {(!old || old.kind !== 'transfer') && (
             <Segments label="Type" value={kind} onChange={switchKind} options={old ? KINDS.slice(0, 2) : KINDS} />
           )}
@@ -200,8 +254,33 @@ export function TransactionDialog({ transaction: old, onClose }: { transaction?:
             <Input label={`Worth in ${base}`} value={baseTotal} onChange={(e) => setBaseTotal(e.target.value)} error={problems.base}
               hint={`What the total was worth in ${base}, for example from your bank statement.`} {...amountProps} />
           )}
-          <Input label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} error={problems.date} />
+          <Input label={repeat ? 'First date' : 'Date'} type="date" value={date} onChange={(e) => setDate(e.target.value)} error={problems.date}
+            hint={repeat && !editingRule && date && date < now ? 'The dates from then until today are included.' : undefined} />
+          {!old && !due && (
+            <Select label="Repeat" value={repeat} onChange={(e) => setRepeat(e.target.value)} disabled={receipts.length > 0}
+              hint={receipts.length ? 'Remove the receipt first. A repeating entry can’t have one, but you can add it to each transaction later.' : undefined}>
+              {!editingRule && <option value="">Doesn’t repeat</option>}
+              {[...new Set([...REPEATS, ...(repeat ? [repeat] : [])])].map((r) => <option key={r} value={r}>{every(r)}</option>)}
+            </Select>
+          )}
+          {repeat && (
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              <Select label="On each date" value={auto && !foreign ? 'auto' : 'ask'} disabled={foreign} onChange={(e) => setAuto(e.target.value === 'auto')}
+                hint={foreign ? 'You’ll be asked each time, because the exchange rate changes.' : undefined}>
+                <option value="auto">Add it automatically</option>
+                <option value="ask">Ask me first</option>
+              </Select>
+              <Input label="Last date (optional)" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} error={problems.end} />
+            </div>
+          )}
           <Textarea label="Notes" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
+
+          {editingRule && canPost && <p className="text-sm text-muted-foreground">Changes apply to dates still to come or waiting. Transactions already added stay as they are.</p>}
+          {old?.recurring_id && (
+            <p className="text-sm text-muted-foreground">
+              Added by a <Link to={`/e/${entity.id}/recurring`} onClick={onClose} className="text-accent-foreground underline underline-offset-4">recurring entry</Link>. Changes here are for this date only.
+            </p>
+          )}
 
           {old && old.items.length > 0 && (
             <details className="text-sm">
@@ -216,7 +295,7 @@ export function TransactionDialog({ transaction: old, onClose }: { transaction?:
           )}
         </fieldset>
 
-        <div className="mt-4 grid gap-2">
+        {!repeat && <div className="mt-4 grid gap-2">
           {receipts.map((r) => (
             <div key={r.id} className="flex items-center gap-2 rounded-lg border pl-3 text-sm">
               <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -238,14 +317,17 @@ export function TransactionDialog({ transaction: old, onClose }: { transaction?:
             </label>
           )}
           <FormError error={upload.error} />
-        </div>
+        </div>}
 
         {canPost && (
           <div className="mt-5 grid gap-3">
-            <FormError error={save.error} />
+            <FormError error={saving.error} />
             <div className="flex justify-between gap-2">
-              {old ? <Button variant="destructive" onClick={() => setVoiding(true)}>Delete</Button> : <span />}
-              <Button type="submit" busy={save.isPending} disabled={upload.isPending}>{save.error ? 'Try again' : 'Save'}</Button>
+              {old || editingRule ? <Button variant="destructive" onClick={() => setVoiding(true)}>Delete</Button> : <span />}
+              <span className="flex gap-2">
+                {editingRule && <Button variant="outline" disabled={saving.isPending} onClick={() => submit(!rule.paused)}>{rule.paused ? 'Resume' : 'Pause'}</Button>}
+                <Button type="submit" busy={saving.isPending} disabled={upload.isPending}>{saving.error ? 'Try again' : 'Save'}</Button>
+              </span>
             </div>
           </div>
         )}

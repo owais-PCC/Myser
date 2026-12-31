@@ -32,7 +32,10 @@ export type TransferInput = Texts & {
 
 type Draft = Omit<NewEntry, 'id'> & { items?: Item[] };
 
-async function draftTransaction(scope: Scope, input: TransactionInput): Promise<Draft> {
+/** `foreign`: an account in it isn't in the entity's currency. */
+type Drafted = { draft: Draft; foreign: boolean };
+
+async function draftTransaction(scope: Scope, input: TransactionInput): Promise<Drafted> {
   const base = scope.entity.baseCurrency;
   const found = await usable(scope, [
     { id: input.account_id, path: 'account_id', types: ['asset', 'liability'] },
@@ -53,27 +56,30 @@ async function draftTransaction(scope: Scope, input: TransactionInput): Promise<
 
   const direction = input.kind === 'expense' ? 1 : -1;
   return {
-    kind: input.kind,
-    entryDate: input.date,
-    payee: input.payee,
-    description: input.description,
-    notes: input.notes,
-    notedTaxMinor: input.receipt_tax_minor,
-    items: input.items,
-    lines: [
-      { accountId: input.account_id, amountMinor: -direction * total, baseMinor: -direction * baseTotal },
-      ...input.splits.map((s, i) => ({
-        accountId: s.category_id,
-        amountMinor: direction * baseAmounts[i]!,
-        baseMinor: direction * baseAmounts[i]!,
-        enteredMinor: foreign ? s.amount_minor : null,
-        description: s.description,
-      })),
-    ],
+    foreign,
+    draft: {
+      kind: input.kind,
+      entryDate: input.date,
+      payee: input.payee,
+      description: input.description,
+      notes: input.notes,
+      notedTaxMinor: input.receipt_tax_minor,
+      items: input.items,
+      lines: [
+        { accountId: input.account_id, amountMinor: -direction * total, baseMinor: -direction * baseTotal },
+        ...input.splits.map((s, i) => ({
+          accountId: s.category_id,
+          amountMinor: direction * baseAmounts[i]!,
+          baseMinor: direction * baseAmounts[i]!,
+          enteredMinor: foreign ? s.amount_minor : null,
+          description: s.description,
+        })),
+      ],
+    },
   };
 }
 
-async function draftTransfer(scope: Scope, input: TransferInput): Promise<Draft> {
+async function draftTransfer(scope: Scope, input: TransferInput): Promise<Drafted> {
   if (input.from_account_id === input.to_account_id) throw invalid('to_account_id', 'Must be a different account');
   const base = scope.entity.baseCurrency;
   const found = await usable(scope, [
@@ -94,18 +100,24 @@ async function draftTransfer(scope: Scope, input: TransferInput): Promise<Draft>
     throw invalid('base_total_minor', `Must equal the ${base} amount of this transfer`);
   }
   return {
-    kind: 'transfer',
-    entryDate: input.date,
-    description: input.description,
-    notes: input.notes,
-    lines: [
-      { accountId: input.from_account_id, amountMinor: -input.amount_minor, baseMinor: -value },
-      { accountId: input.to_account_id, amountMinor: received, baseMinor: value },
-    ],
+    foreign: from !== base || to !== base,
+    draft: {
+      kind: 'transfer',
+      entryDate: input.date,
+      description: input.description,
+      notes: input.notes,
+      lines: [
+        { accountId: input.from_account_id, amountMinor: -input.amount_minor, baseMinor: -value },
+        { accountId: input.to_account_id, amountMinor: received, baseMinor: value },
+      ],
+    },
   };
 }
 
-function postDraft(scope: Scope, id: string, { items, ...entry }: Draft, receiptIds: string[]): Statement[] {
+export const draftEntry = (scope: Scope, input: { transaction?: TransactionInput; transfer?: TransferInput }) =>
+  (input.transaction ? draftTransaction(scope, input.transaction) : draftTransfer(scope, input.transfer!));
+
+export function postDraft(scope: Scope, id: string, { items, ...entry }: Draft, receiptIds: string[]): Statement[] {
   const { db, entity } = scope;
   return [
     ...post(scope, { ...entry, id }),
@@ -117,9 +129,9 @@ function postDraft(scope: Scope, id: string, { items, ...entry }: Draft, receipt
   ];
 }
 
-async function create(scope: Scope, op: Operation, receiptIds: string[] | undefined, draft: () => Promise<Draft>) {
+async function create(scope: Scope, op: Operation, receiptIds: string[] | undefined, draft: () => Promise<Drafted>) {
   const id = await once(scope, op, async () => {
-    const [entry] = await Promise.all([draft(), checkReceipts(scope, receiptIds ?? [])]);
+    const [{ draft: entry }] = await Promise.all([draft(), checkReceipts(scope, receiptIds ?? [])]);
     const id = newId();
     return {
       id,
@@ -130,12 +142,12 @@ async function create(scope: Scope, op: Operation, receiptIds: string[] | undefi
   return getTransaction(scope, id);
 }
 
-async function replace(scope: Scope, oldId: string, kinds: TransactionKind[], op: Operation, receiptIds: string[] | undefined, draft: () => Promise<Draft>) {
+async function replace(scope: Scope, oldId: string, kinds: TransactionKind[], op: Operation, receiptIds: string[] | undefined, draft: () => Promise<Drafted>) {
   const id = await once(scope, op, async () => {
     const old = await getEntry(scope, oldId);
     if (!kinds.includes(old.kind)) throw new ApiError('wrong_kind', `This record is a ${old.kind}`);
     if (old.reversedById) throw alreadyReplaced();
-    const [entry] = await Promise.all([draft(), checkReceipts(scope, receiptIds ?? [])]);
+    const [{ draft: entry }] = await Promise.all([draft(), checkReceipts(scope, receiptIds ?? [])]);
     const receipts = receiptIds ?? (await receiptsOf(scope.db, [oldId])).map((r) => r.receipt.id);
     const id = newId();
     return {
@@ -146,6 +158,7 @@ async function replace(scope: Scope, oldId: string, kinds: TransactionKind[], op
         // Receipts follow the correction.
         scope.db.delete(t.attachments).where(eq(t.attachments.entryId, oldId)),
         ...postDraft(scope, id, { ...entry, replacesEntryId: oldId }, receipts),
+        scope.db.update(t.recurringOccurrences).set({ entryId: id }).where(eq(t.recurringOccurrences.entryId, oldId)),
         audit(scope, 'entry.replace', oldId, { after: { replaced_by_id: id } }),
       ],
     };
@@ -171,11 +184,14 @@ async function getEntry(scope: Scope, id: string) {
 async function toTransactions({ db }: Scope, entries: Entry[]) {
   const ids = entries.map((e) => e.id);
   const currencyIds = [...new Set(entries.map((e) => e.lines[0]!.accountId))];
-  const [items, receipts, currencies] = await Promise.all([
+  const [items, receipts, currencies, repeats] = await Promise.all([
     forIds(ids, (part) => db.select().from(t.entryItems).where(inArray(t.entryItems.entryId, part)).orderBy(asc(t.entryItems.position))),
     receiptsOf(db, ids),
     forIds(currencyIds, (part) => db.select({ id: t.accounts.id, currency: t.accounts.currency }).from(t.accounts).where(inArray(t.accounts.id, part))),
+    forIds(ids, (part) => db.select({ entryId: t.recurringOccurrences.entryId, ruleId: t.recurringOccurrences.ruleId }).from(t.recurringOccurrences)
+      .where(inArray(t.recurringOccurrences.entryId, part))),
   ]);
+  const ruleOf = new Map(repeats.map((r) => [r.entryId, r.ruleId]));
   const currencyOf = new Map(currencies.map((a) => [a.id, a.currency]));
   return entries.filter(isTransaction).map((e) => {
     const [first, ...rest] = e.lines as [Entry['lines'][number], ...Entry['lines']];
@@ -202,6 +218,7 @@ async function toTransactions({ db }: Scope, entries: Entry[]) {
         name: i.name, category_id: i.accountId, quantity: i.quantity, unit_price: i.unitPrice, total_minor: i.totalMinor,
       })),
       receipts: receipts.filter((r) => r.entryId === e.id).map((r) => r.receipt),
+      recurring_id: ruleOf.get(e.id) ?? null,
       replaces_id: e.replacesEntryId,
       replaced_by_id: e.replacedById,
       created_by: e.createdBy,

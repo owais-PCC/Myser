@@ -31,8 +31,9 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [019](#adr-019) | Backend layout and tests | 2026-12-31 | Accepted |
 | [020](#adr-020) | How the web app is built | 2026-12-31 | Accepted |
 | [021](#adr-021) | Email sign-in only on localhost | 2026-12-31 | Accepted |
-| [022](#adr-022) | How budgets work | 2026-12-31 | Proposed |
-| [023](#adr-023) | Personal reports and exports | 2026-12-31 | Proposed |
+| [022](#adr-022) | How budgets work | 2026-12-31 | Accepted |
+| [023](#adr-023) | Personal reports and exports | 2026-12-31 | Accepted |
+| [024](#adr-024) | How recurring entries work | 2026-12-31 | Proposed |
 
 ---
 
@@ -220,7 +221,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-022"></a>
 ## ADR-022: How budgets work
-2026-12-31 · Proposed (built)
+2026-12-31 · Accepted
 
 **Decision.**
 - A budget is an amount per month from a chosen month onward, until a later month has its own. Changing or removing it leaves earlier months as they were.
@@ -232,7 +233,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-023"></a>
 ## ADR-023: Personal reports and exports
-2026-12-31 · Proposed (built)
+2026-12-31 · Accepted
 
 **Decision.**
 - The first two reports are income and spending by category and month, and net worth at each month's end. The server calculates every total and comparison.
@@ -241,3 +242,20 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** Printing gives the same result as the screen without a second layout to maintain. The beta needed a separate report generator. Trial balance, balance sheet and other business reports come with business mode.
 **Consequences.** Emailing reports on a schedule would need PDFs made on the server.
+
+<a id="adr-024"></a>
+## ADR-024: How recurring entries work
+2026-12-31 · Proposed (built)
+
+**Decision.**
+- A rule holds the transaction or transfer to repeat, a frequency (every N days, weeks, months or years), a first date and an optional last date. Every date is counted from the first one, so nothing drifts.
+- The server adds entries, once an hour, when the day starts in the entity's timezone. A rule either adds them by itself or lets each date wait for the user, who can add it, change it first or skip it.
+- What can't be added by itself, for example because an account is archived or the books are locked, waits for the user with the reason. It is never dropped.
+- Entries that involve another currency always wait, because the exchange rate has to be entered.
+- A first date in the past fills in what was missed, up to 31 entries. Changing the schedule or resuming after a pause continues from today and fills in nothing.
+- Each date is recorded at most once. The occurrence is written in the same batch as the entry, and its primary key refuses a second one.
+- Changing or deleting a rule leaves the entries it made. Correcting or deleting one of those entries leaves the rule.
+- Bookkeepers and above can manage rules. A rule belongs to the books, so it goes on when the person who made it leaves.
+
+**Why.** The beta only caught up when the app was opened, and its dates moved a day early in Pakistan and Australia. On the server it works without any device being on.
+**Consequences.** One hourly run handles at most 60 rules, because D1 limits the queries of one run. That is about 1,400 a day. Before there are thousands of users, this needs Cloudflare Queues.

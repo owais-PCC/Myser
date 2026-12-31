@@ -11,6 +11,7 @@ import './index.css';
 import { Accounts } from './pages/Accounts';
 import { Budgets } from './pages/Budgets';
 import { Overview } from './pages/Overview';
+import { Recurring } from './pages/Recurring';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
 import { SignIn } from './pages/SignIn';
@@ -43,6 +44,7 @@ const router = createBrowserRouter([
       { index: true, element: <Overview /> },
       { path: 'transactions', element: <Transactions /> },
       { path: 'budgets', element: <Budgets /> },
+      { path: 'recurring', element: <Recurring /> },
       { path: 'reports', element: <Reports /> },
       { path: 'accounts', element: <Accounts /> },
       { path: 'settings', element: <Settings /> },

@@ -6,6 +6,7 @@ const STATUS = {
   not_found: 404,
   period_locked: 409,
   already_replaced: 409,
+  already_handled: 409,
   wrong_kind: 409,
   account_archived: 409,
   system_account: 409,
@@ -46,6 +47,7 @@ export function fromDatabase(error: unknown): unknown {
   if (text.includes('period is locked')) return new ApiError('period_locked', 'The books are locked for this date');
   if (/journal_entries\.(reverses|replaces)_entry_id/.test(text)) return alreadyReplaced();
   if (text.includes('accounts.code')) return new ApiError('code_taken', 'Another account already uses this code');
+  if (/UNIQUE.*recurring_occurrences/.test(text)) return new ApiError('already_handled', 'This date was already added or skipped');
   return error;
 }
 

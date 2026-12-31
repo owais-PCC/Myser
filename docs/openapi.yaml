@@ -14,7 +14,7 @@ info:
     Sign-in (Google, Apple, sign-out) is served by Better Auth under `/auth/*`
     and is not described here.
 
-    Not in v0: recurring rules, business reports, contacts, invoices and bills,
+    Not in v0: business reports, contacts, invoices and bills,
     tax rates, payee suggestions and receipt scanning.
   license:
     name: Proprietary
@@ -35,6 +35,8 @@ tags:
     description: Wallets, banks, cards and loans, and also categories (type income or expense).
   - name: Budgets
     description: Optional monthly limits, overall and per category.
+  - name: Recurring
+    description: Transactions and transfers that repeat.
   - name: Reports
     description: Calculated from the ledger. All amounts are in the entity's currency.
   - name: Transactions
@@ -476,6 +478,133 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
 
+  /entities/{entityId}/recurring:
+    parameters: [{ $ref: '#/components/parameters/EntityId' }]
+    get:
+      tags: [Recurring]
+      operationId: listRecurring
+      summary: Recurring entries, and the dates waiting for the user
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/RecurringRule' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Recurring]
+      operationId: createRecurring
+      summary: Repeat a transaction or transfer (bookkeeper)
+      description: >
+        Dates from `start_date` through today are handled at once, at most 31 of them.
+        Later ones within about an hour after the day starts in the entity's timezone.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RecurringInput' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/RecurringRule' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /entities/{entityId}/recurring/{recurringId}:
+    parameters:
+      - $ref: '#/components/parameters/EntityId'
+      - $ref: '#/components/parameters/RecurringId'
+    get:
+      tags: [Recurring]
+      operationId: getRecurring
+      summary: Get one recurring entry
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/RecurringRule' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Recurring]
+      operationId: updateRecurring
+      summary: Change, pause or resume (bookkeeper)
+      description: >
+        Send everything. Entries already made stay as they are. After a new schedule or a
+        pause it continues from today; dates that went by are not filled in. Dates still
+        waiting use the new amounts.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RecurringInput' } } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/RecurringRule' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Recurring]
+      operationId: deleteRecurring
+      summary: Stop repeating (bookkeeper)
+      description: Dates still waiting are removed. Entries already made stay.
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /entities/{entityId}/recurring/{recurringId}/dates/{dueDate}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/EntityId'
+      - $ref: '#/components/parameters/RecurringId'
+      - $ref: '#/components/parameters/DueDate'
+    post:
+      tags: [Recurring]
+      operationId: confirmRecurringDate
+      summary: Record a waiting date (bookkeeper)
+      description: >
+        An empty object records it as planned. Send `transaction` or `transfer` to record it
+        with changes, such as the real amount of a bill. Fails with `already_handled` if it was
+        added or skipped before.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RecurringConfirm' } } }
+      responses:
+        '201':
+          description: Recorded
+          content: { application/json: { schema: { $ref: '#/components/schemas/Transaction' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /entities/{entityId}/recurring/{recurringId}/dates/{dueDate}/skip:
+    parameters:
+      - $ref: '#/components/parameters/EntityId'
+      - $ref: '#/components/parameters/RecurringId'
+      - $ref: '#/components/parameters/DueDate'
+    post:
+      tags: [Recurring]
+      operationId: skipRecurringDate
+      summary: Don't record a waiting date (bookkeeper)
+      responses:
+        '204': { description: Skipped }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /entities/{entityId}/transactions:
     parameters: [{ $ref: '#/components/parameters/EntityId' }]
     get:
@@ -806,6 +935,8 @@ components:
     EntityId: { name: entityId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     AccountId: { name: accountId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     TransactionId: { name: transactionId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    RecurringId: { name: recurringId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    DueDate: { name: dueDate, in: path, required: true, schema: { type: string, format: date } }
     ReceiptId: { name: receiptId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     EntryId: { name: entryId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     IdempotencyKey:
@@ -1195,6 +1326,101 @@ components:
         description: { type: string, maxLength: 500 }
         notes: { type: string, maxLength: 2000 }
         receipt_ids: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/Id' } }
+    RecurringTransaction:
+      type: object
+      required: [kind, account_id, splits]
+      properties:
+        kind: { type: string, enum: [expense, income] }
+        account_id:
+          allOf: [{ $ref: '#/components/schemas/Id' }]
+          description: The wallet, bank or card that paid or received the money.
+        splits:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: One per category, in the account's currency. The total is their sum.
+          items: { $ref: '#/components/schemas/Split' }
+        base_total_minor:
+          allOf: [{ $ref: '#/components/schemas/PositiveMinor' }]
+          description: >
+            The total in the entity's currency. Required when the account uses another currency.
+            The server divides it across the splits.
+        payee: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 500 }
+        notes: { type: string, maxLength: 2000 }
+    RecurringTransfer:
+      type: object
+      required: [from_account_id, to_account_id, amount_minor]
+      properties:
+        from_account_id: { $ref: '#/components/schemas/Id' }
+        to_account_id: { $ref: '#/components/schemas/Id' }
+        amount_minor:
+          allOf: [{ $ref: '#/components/schemas/PositiveMinor' }]
+          description: Amount sent, in the sending account's currency.
+        received_minor:
+          allOf: [{ $ref: '#/components/schemas/PositiveMinor' }]
+          description: Amount received, in the receiving account's currency. Required when the currencies differ.
+        base_total_minor:
+          allOf: [{ $ref: '#/components/schemas/PositiveMinor' }]
+          description: Value in the entity's currency. Required when neither account uses it.
+        description: { type: string, maxLength: 500 }
+        notes: { type: string, maxLength: 2000 }
+    RecurringInput:
+      type: object
+      description: Has either `transaction` or `transfer`.
+      required: [frequency, start_date, auto_post]
+      properties:
+        transaction: { $ref: '#/components/schemas/RecurringTransaction' }
+        transfer: { $ref: '#/components/schemas/RecurringTransfer' }
+        frequency: { type: string, enum: [daily, weekly, monthly, yearly] }
+        interval: { type: integer, minimum: 1, maximum: 99, default: 1, description: 2 with monthly means every second month. }
+        start_date:
+          type: string
+          format: date
+          description: The first date. Every later one is counted from it, so the 31st falls on the last day of shorter months.
+        end_date: { type: string, format: date, nullable: true, description: No dates after this one. }
+        auto_post:
+          type: boolean
+          description: >
+            True records each date by itself. False lets it wait for the user. Must be false when
+            an account isn't in the entity's currency.
+        paused: { type: boolean, default: false }
+    RecurringRule:
+      type: object
+      description: Has either `transaction` or `transfer`.
+      required: [id, frequency, interval, start_date, end_date, auto_post, paused, next_date, waiting]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        transaction: { $ref: '#/components/schemas/RecurringTransaction' }
+        transfer: { $ref: '#/components/schemas/RecurringTransfer' }
+        frequency: { type: string, enum: [daily, weekly, monthly, yearly] }
+        interval: { type: integer, minimum: 1, maximum: 99, default: 1, description: 2 with monthly means every second month. }
+        start_date:
+          type: string
+          format: date
+          description: The first date. Every later one is counted from it, so the 31st falls on the last day of shorter months.
+        end_date: { type: string, format: date, nullable: true, description: No dates after this one. }
+        auto_post:
+          type: boolean
+          description: >
+            True records each date by itself. False lets it wait for the user. Must be false when
+            an account isn't in the entity's currency.
+        paused: { type: boolean, default: false }
+        next_date: { type: string, format: date, nullable: true, description: Null when it has ended. }
+        waiting:
+          type: array
+          description: Dates that came and need the user, oldest first.
+          items:
+            type: object
+            required: [due_date, problem]
+            properties:
+              due_date: { type: string, format: date }
+              problem: { type: string, nullable: true, description: Why it couldn't be recorded by itself. }
+    RecurringConfirm:
+      type: object
+      properties:
+        transaction: { $ref: '#/components/schemas/TransactionInput' }
+        transfer: { $ref: '#/components/schemas/TransferInput' }
     TransactionDetails:
       type: object
       minProperties: 1
@@ -1205,7 +1431,7 @@ components:
         receipt_ids: { type: array, maxItems: 20, description: The full new list., items: { $ref: '#/components/schemas/Id' } }
     Transaction:
       type: object
-      required: [id, kind, state, date, account_id, currency, total_minor, base_total_minor, to_account_id, received_minor, splits, payee, description, notes, receipt_tax_minor, items, receipts, replaces_id, replaced_by_id, created_by, created_at]
+      required: [id, kind, state, date, account_id, currency, total_minor, base_total_minor, to_account_id, received_minor, splits, payee, description, notes, receipt_tax_minor, items, receipts, recurring_id, replaces_id, replaced_by_id, created_by, created_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         kind: { $ref: '#/components/schemas/TransactionKind' }
@@ -1229,6 +1455,7 @@ components:
         receipt_tax_minor: { type: integer, format: int64, nullable: true }
         items: { type: array, items: { $ref: '#/components/schemas/ReceiptItem' } }
         receipts: { type: array, items: { $ref: '#/components/schemas/Receipt' } }
+        recurring_id: { type: string, nullable: true, description: The recurring entry that made this. }
         replaces_id: { type: string, nullable: true, description: The record this one corrected. }
         replaced_by_id: { type: string, nullable: true, description: The record that corrected this one. }
         created_by: { type: string }
@@ -1307,7 +1534,7 @@ components:
           type: string
           description: >
             Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid,
-            unbalanced, period_locked, already_replaced, wrong_kind, account_archived, system_account,
+            unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account,
             currency_fixed, code_taken, sole_owner, already_member, email_mismatch, invite_expired,
             idempotency_mismatch, too_large, internal.
         detail: { type: string }

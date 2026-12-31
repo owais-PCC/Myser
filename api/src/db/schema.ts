@@ -289,6 +289,46 @@ export const budgets = sqliteTable('budgets', {
   check('budgets_amount', sql`${t.amountMinor} >= 0`),
 ]);
 
+/** An entry that repeats. Due dates are always counted from start_date. */
+export const recurringRules = sqliteTable('recurring_rules', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  template: text('template', { mode: 'json' }).notNull(), // the create request without its date
+  frequency: text('frequency', { enum: ['daily', 'weekly', 'monthly', 'yearly'] }).notNull(),
+  intervalCount: integer('interval_count').notNull(),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date'),
+  nextDate: text('next_date'), // null: finished
+  autoPost: bool('auto_post').notNull(),
+  pausedAt: text('paused_at'),
+  createdBy: text('created_by').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => [
+  unique('recurring_rules_entity_id').on(t.entityId, t.id),
+  index('recurring_rules_due').on(t.nextDate).where(sql`${t.pausedAt} IS NULL`),
+  check('recurring_rules_frequency', sql`${t.frequency} IN ('daily', 'weekly', 'monthly', 'yearly')`),
+  check('recurring_rules_interval', sql`${t.intervalCount} > 0`),
+]);
+
+/** One due date of a rule. The primary key is what stops the same date being recorded twice. */
+export const recurringOccurrences = sqliteTable('recurring_occurrences', {
+  ruleId: text('rule_id').notNull(),
+  dueDate: text('due_date').notNull(),
+  entityId: text('entity_id').notNull(),
+  status: text('status', { enum: ['waiting', 'created', 'skipped'] }).notNull(),
+  entryId: text('entry_id'), // follows corrections
+  problem: text('problem'), // why it couldn't be recorded by itself
+}, (t) => [
+  primaryKey({ columns: [t.ruleId, t.dueDate] }),
+  index('recurring_occurrences_entity').on(t.entityId, t.status),
+  index('recurring_occurrences_entry').on(t.entryId),
+  foreignKey({ columns: [t.entityId, t.ruleId], foreignColumns: [recurringRules.entityId, recurringRules.id] }),
+  foreignKey({ columns: [t.entityId, t.entryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
+  check('recurring_occurrences_status', sql`${t.status} IN ('waiting', 'created', 'skipped')`),
+  check('recurring_occurrences_entry', sql`(${t.status} = 'created') = (${t.entryId} IS NOT NULL)`),
+]);
+
 // ---------------------------------------------------------------- control
 
 export const operations = sqliteTable('operations', {

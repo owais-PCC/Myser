@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ChartColumn, Gauge, House, Plus, Settings, WalletCards } from 'lucide-react';
+import { ArrowLeftRight, ChartColumn, Gauge, House, Plus, Repeat, Settings, WalletCards } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import type { Me } from '@/api/client';
@@ -13,11 +13,14 @@ import { LoadError, Skeleton } from './ui/misc';
 const PAGES = [
   { to: '.', label: 'Overview', icon: House, end: true },
   { to: 'transactions', label: 'Transactions', icon: ArrowLeftRight, end: false },
+  { to: 'recurring', label: 'Recurring', icon: Repeat, end: false },
   { to: 'budgets', label: 'Budgets', icon: Gauge, end: false },
   { to: 'reports', label: 'Reports', icon: ChartColumn, end: false },
   { to: 'accounts', label: 'Accounts', icon: WalletCards, end: false },
   { to: 'settings', label: 'Settings', icon: Settings, end: false },
 ];
+// Settings is in the phone's header, and Recurring is reached from Transactions.
+const PHONE_PAGES = PAGES.filter((p) => p.to !== 'recurring' && p.to !== 'settings');
 
 export function Layout({ me }: { me: Me }) {
   const { entityId = '' } = useParams();
@@ -89,7 +92,7 @@ export function Layout({ me }: { me: Me }) {
           className="fixed right-4 z-20 bottom-[calc(5rem+env(safe-area-inset-bottom))] size-14 rounded-2xl shadow-lg md:hidden print:hidden [&_svg]:size-6"><Plus /></Button>
       )}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 gap-0.5 border-t bg-card p-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] md:hidden print:hidden">
-        {links('grid justify-items-center gap-1 rounded-lg py-2 text-[0.6875rem] font-medium max-[360px]:text-[0.625rem] max-[360px]:tracking-tight', PAGES.slice(0, 5))}
+        {links('grid justify-items-center gap-1 rounded-lg py-2 text-[0.6875rem] font-medium max-[360px]:text-[0.625rem] max-[360px]:tracking-tight', PHONE_PAGES)}
       </nav>
       {adding && books && <BooksContext value={books}><TransactionDialog onClose={() => setAdding(false)} /></BooksContext>}
     </div>

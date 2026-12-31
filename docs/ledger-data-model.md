@@ -107,9 +107,10 @@ Amounts are in minor units (paisa, cents).
 - No `account_id` means the overall monthly limit.
 
 ### Recurring
-- Due dates are counted from `anchor_date`, not from the previous date. A bill on the 31st falls on 28 February, then 31 March.
+- Due dates are counted from `start_date`, not from the previous date. A bill on the 31st falls on 28 February, then 31 March.
 - With `auto_post` off, an occurrence waits for the user to confirm it.
-- The `(rule_id, due_date)` key prevents double posting.
+- The `(rule_id, due_date)` key prevents double posting. Each occurrence is written together with its entry.
+- An occurrence that can't be posted waits for the user, with the reason in `problem`.
 
 ### Roles
 

@@ -334,6 +334,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/entities/{entityId}/recurring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** Recurring entries, and the dates waiting for the user */
+        get: operations["listRecurring"];
+        put?: never;
+        /**
+         * Repeat a transaction or transfer (bookkeeper)
+         * @description Dates from `start_date` through today are handled at once, at most 31 of them. Later ones within about an hour after the day starts in the entity's timezone.
+         */
+        post: operations["createRecurring"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/recurring/{recurringId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                recurringId: components["parameters"]["RecurringId"];
+            };
+            cookie?: never;
+        };
+        /** Get one recurring entry */
+        get: operations["getRecurring"];
+        /**
+         * Change, pause or resume (bookkeeper)
+         * @description Send everything. Entries already made stay as they are. After a new schedule or a pause it continues from today; dates that went by are not filled in. Dates still waiting use the new amounts.
+         */
+        put: operations["updateRecurring"];
+        post?: never;
+        /**
+         * Stop repeating (bookkeeper)
+         * @description Dates still waiting are removed. Entries already made stay.
+         */
+        delete: operations["deleteRecurring"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/recurring/{recurringId}/dates/{dueDate}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                recurringId: components["parameters"]["RecurringId"];
+                dueDate: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a waiting date (bookkeeper)
+         * @description An empty object records it as planned. Send `transaction` or `transfer` to record it with changes, such as the real amount of a bill. Fails with `already_handled` if it was added or skipped before.
+         */
+        post: operations["confirmRecurringDate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/recurring/{recurringId}/dates/{dueDate}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                recurringId: components["parameters"]["RecurringId"];
+                dueDate: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Don't record a waiting date (bookkeeper) */
+        post: operations["skipRecurringDate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/entities/{entityId}/transactions": {
         parameters: {
             query?: never;
@@ -918,6 +1014,100 @@ export interface components {
             notes?: string;
             receipt_ids?: components["schemas"]["Id"][];
         };
+        RecurringTransaction: {
+            /** @enum {string} */
+            kind: "expense" | "income";
+            /** @description The wallet, bank or card that paid or received the money. */
+            account_id: components["schemas"]["Id"];
+            /** @description One per category, in the account's currency. The total is their sum. */
+            splits: components["schemas"]["Split"][];
+            /** @description The total in the entity's currency. Required when the account uses another currency. The server divides it across the splits. */
+            base_total_minor?: components["schemas"]["PositiveMinor"];
+            payee?: string;
+            description?: string;
+            notes?: string;
+        };
+        RecurringTransfer: {
+            from_account_id: components["schemas"]["Id"];
+            to_account_id: components["schemas"]["Id"];
+            /** @description Amount sent, in the sending account's currency. */
+            amount_minor: components["schemas"]["PositiveMinor"];
+            /** @description Amount received, in the receiving account's currency. Required when the currencies differ. */
+            received_minor?: components["schemas"]["PositiveMinor"];
+            /** @description Value in the entity's currency. Required when neither account uses it. */
+            base_total_minor?: components["schemas"]["PositiveMinor"];
+            description?: string;
+            notes?: string;
+        };
+        /** @description Has either `transaction` or `transfer`. */
+        RecurringInput: {
+            transaction?: components["schemas"]["RecurringTransaction"];
+            transfer?: components["schemas"]["RecurringTransfer"];
+            /** @enum {string} */
+            frequency: "daily" | "weekly" | "monthly" | "yearly";
+            /**
+             * @description 2 with monthly means every second month.
+             * @default 1
+             */
+            interval: number;
+            /**
+             * Format: date
+             * @description The first date. Every later one is counted from it, so the 31st falls on the last day of shorter months.
+             */
+            start_date: string;
+            /**
+             * Format: date
+             * @description No dates after this one.
+             */
+            end_date?: string | null;
+            /** @description True records each date by itself. False lets it wait for the user. Must be false when an account isn't in the entity's currency. */
+            auto_post: boolean;
+            /** @default false */
+            paused: boolean;
+        };
+        /** @description Has either `transaction` or `transfer`. */
+        RecurringRule: {
+            id: components["schemas"]["Id"];
+            transaction?: components["schemas"]["RecurringTransaction"];
+            transfer?: components["schemas"]["RecurringTransfer"];
+            /** @enum {string} */
+            frequency: "daily" | "weekly" | "monthly" | "yearly";
+            /**
+             * @description 2 with monthly means every second month.
+             * @default 1
+             */
+            interval: number;
+            /**
+             * Format: date
+             * @description The first date. Every later one is counted from it, so the 31st falls on the last day of shorter months.
+             */
+            start_date: string;
+            /**
+             * Format: date
+             * @description No dates after this one.
+             */
+            end_date: string | null;
+            /** @description True records each date by itself. False lets it wait for the user. Must be false when an account isn't in the entity's currency. */
+            auto_post: boolean;
+            /** @default false */
+            paused: boolean;
+            /**
+             * Format: date
+             * @description Null when it has ended.
+             */
+            next_date: string | null;
+            /** @description Dates that came and need the user, oldest first. */
+            waiting: {
+                /** Format: date */
+                due_date: string;
+                /** @description Why it couldn't be recorded by itself. */
+                problem: string | null;
+            }[];
+        };
+        RecurringConfirm: {
+            transaction?: components["schemas"]["TransactionInput"];
+            transfer?: components["schemas"]["TransferInput"];
+        };
         TransactionDetails: {
             payee?: string | null;
             description?: string | null;
@@ -953,6 +1143,8 @@ export interface components {
             receipt_tax_minor: number | null;
             items: components["schemas"]["ReceiptItem"][];
             receipts: components["schemas"]["Receipt"][];
+            /** @description The recurring entry that made this. */
+            recurring_id: string | null;
             /** @description The record this one corrected. */
             replaces_id: string | null;
             /** @description The record that corrected this one. */
@@ -1017,7 +1209,7 @@ export interface components {
         Problem: {
             title: string;
             status: number;
-            /** @description Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, wrong_kind, account_archived, system_account, currency_fixed, code_taken, sole_owner, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal. */
+            /** @description Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, currency_fixed, code_taken, sole_owner, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal. */
             code: string;
             detail?: string;
             errors?: {
@@ -1087,6 +1279,8 @@ export interface components {
         EntityId: components["schemas"]["Id"];
         AccountId: components["schemas"]["Id"];
         TransactionId: components["schemas"]["Id"];
+        RecurringId: components["schemas"]["Id"];
+        DueDate: string;
         ReceiptId: components["schemas"]["Id"];
         EntryId: components["schemas"]["Id"];
         /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
@@ -1765,6 +1959,209 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
+        };
+    };
+    listRecurring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RecurringRule"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createRecurring: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringRule"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getRecurring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                recurringId: components["parameters"]["RecurringId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringRule"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateRecurring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                recurringId: components["parameters"]["RecurringId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringRule"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    deleteRecurring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                recurringId: components["parameters"]["RecurringId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    confirmRecurringDate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                recurringId: components["parameters"]["RecurringId"];
+                dueDate: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringConfirm"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transaction"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    skipRecurringDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                recurringId: components["parameters"]["RecurringId"];
+                dueDate: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Skipped */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listTransactions: {

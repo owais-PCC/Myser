@@ -16,6 +16,8 @@ export type Budgets = S['Budgets'];
 export type BudgetInput = S['BudgetInput'];
 export type IncomeAndSpending = S['IncomeAndSpending'];
 export type NetWorth = S['NetWorth'];
+export type RecurringRule = S['RecurringRule'];
+export type RecurringInput = S['RecurringInput'];
 type Range = { from: string; to: string };
 type Page<T> = { data: T[]; next_cursor: string | null };
 
@@ -98,6 +100,14 @@ export const api = {
   budgets: (id: string, month: string, signal?: AbortSignal): Promise<Budgets> => get(`/entities/${id}/budgets${query({ month })}`, signal),
   /** Repeating this changes nothing, so it needs no key. */
   setBudget: (id: string, body: BudgetInput): Promise<Budgets> => write('PUT', `/entities/${id}/budgets`, body),
+
+  recurring: async (id: string, signal?: AbortSignal): Promise<RecurringRule[]> => (await get(`/entities/${id}/recurring`, signal)).data,
+  createRecurring: (id: string, body: RecurringInput, key: string): Promise<RecurringRule> => write('POST', `/entities/${id}/recurring`, body, key),
+  updateRecurring: (id: string, rule: string, body: RecurringInput): Promise<RecurringRule> => write('PUT', `/entities/${id}/recurring/${rule}`, body),
+  deleteRecurring: (id: string, rule: string): Promise<void> => write('DELETE', `/entities/${id}/recurring/${rule}`),
+  confirmDate: (id: string, rule: string, date: string, body: S['RecurringConfirm'], key: string): Promise<Transaction> =>
+    write('POST', `/entities/${id}/recurring/${rule}/dates/${date}/confirm`, body, key),
+  skipDate: (id: string, rule: string, date: string): Promise<void> => write('POST', `/entities/${id}/recurring/${rule}/dates/${date}/skip`),
 
   transactions: (id: string, filter: TransactionFilter, cursor: string | undefined, signal?: AbortSignal): Promise<Page<Transaction>> =>
     get(`/entities/${id}/transactions${query({ ...filter, cursor })}`, signal),

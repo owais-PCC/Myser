@@ -1,13 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { Download, Repeat } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { useBooks, useTransactions } from '@/api/queries';
 import { AccountOptions } from '@/components/AccountOptions';
 import { TransactionTable } from '@/components/TransactionTable';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/form';
+import { cn } from '@/lib/cn';
 import { Card, Empty, LoadError, Skeleton, Title } from '@/components/ui/misc';
 import { allTransactions, download, toCsv, transactionRows } from '@/lib/csv';
 
@@ -47,11 +48,12 @@ export function Transactions() {
 
   return (
     <div className="grid gap-4">
-      <Title actions={(
+      <Title actions={(<>
+        <Link to="../recurring" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'md:hidden')}><Repeat /> Recurring</Link>
         <Button variant="outline" size="sm" busy={save.isPending} disabled={!rows?.length} onClick={() => save.mutate()}>
           <Download /> {filtered ? 'Download these' : 'Download all'}
         </Button>
-      )}>Transactions</Title>
+      </>)}>Transactions</Title>
       <Card className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-5">
         <Input label="Search" type="search" value={typed} maxLength={100} onChange={(e) => setTyped(e.target.value)} placeholder="Payee or notes" className="max-lg:col-span-2" />
         <Select label="Type" value={value('kind')} onChange={(e) => set('kind', e.target.value)}>

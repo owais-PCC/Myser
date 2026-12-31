@@ -126,6 +126,10 @@ describe('entities', () => {
     expect(await status(viewer, 'GET', '/transactions')).toBe(200);
     expect(await status(viewer, 'POST', '/transactions', spend(b))).toBe(403);
     expect(await status(keeper, 'POST', '/transactions', spend(b))).toBe(201);
+    const { date, ...repeat } = spend(b);
+    const rule = { transaction: repeat, frequency: 'monthly', start_date: '2999-01-01', auto_post: true };
+    expect(await status(viewer, 'POST', '/recurring', rule)).toBe(403);
+    expect(await status(keeper, 'POST', '/recurring', rule)).toBe(201);
     const budget = { month: '2026-12', account_id: null, amount_minor: 5 };
     expect(await status(viewer, 'PUT', '/budgets', budget)).toBe(403);
     expect(await status(keeper, 'PUT', '/budgets', budget)).toBe(200);
@@ -252,13 +256,15 @@ describe('receipts', () => {
 });
 
 describe('deletion', () => {
-  const TABLES = ['budgets', 'attachments', 'entry_items', 'journal_lines', 'journal_entries', 'files', 'accounts', 'entity_members', 'entity_invites', 'operations', 'audit_log'];
+  const TABLES = ['recurring_rules', 'recurring_occurrences', 'budgets', 'attachments', 'entry_items', 'journal_lines', 'journal_entries', 'files', 'accounts', 'entity_members', 'entity_invites', 'operations', 'audit_log'];
   const fill = async (me: Awaited<ReturnType<World['signUp']>>, name: string) => {
     const b = await openBooks(me, { name });
     const r = await me.ok('POST', `${b.at}/receipts`, undefined, upload(png(name)));
     const tx = await me.ok('POST', `${b.at}/transactions`, spend(b, { receipt_ids: [r.id], items: [{ name: 'i', category_id: b.food, total_minor: 100 }] }));
     await me.ok('POST', `${b.at}/transactions/${tx.id}/replace`, spend(b));
     await me.ok('POST', `${b.at}/invites`, { email: 'a@example.com', role: 'viewer' });
+    const { date, ...rent } = spend(b);
+    await me.ok('POST', `${b.at}/recurring`, { transaction: rent, frequency: 'yearly', start_date: date, auto_post: true });
     await me.ok('PUT', `${b.at}/budgets`, { month: '2026-12', account_id: b.food, amount_minor: 1 });
     return b;
   };
@@ -295,7 +301,8 @@ describe('deletion', () => {
     await w.settle();
     expect((await me.call('GET', '/me')).status).toBe(401);
     expect(await left(own.entity.id)).toBe(0);
-    expect((await partner.ok('GET', `${shared.at}/transactions`)).data).toHaveLength(2);
+    // The one from fill(), the one its recurring rule added, and the one just made by the person who left.
+    expect((await partner.ok('GET', `${shared.at}/transactions`)).data).toHaveLength(3);
   });
 });
 

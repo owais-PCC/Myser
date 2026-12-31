@@ -1,4 +1,4 @@
-// Accounts, summary, budgets, reports, transactions, transfers, receipts and the journal of one entity.
+// Accounts, summary, budgets, reports, recurring, transactions, transfers, receipts and the journal of one entity.
 import { Hono } from 'hono';
 import * as z from 'zod';
 import { ApiError, invalid } from '../lib/errors.ts';
@@ -7,6 +7,7 @@ import * as accounts from '../repo/accounts.ts';
 import { getBudgets, setBudget } from '../repo/budgets.ts';
 import * as journal from '../repo/journal.ts';
 import * as receipts from '../repo/receipts.ts';
+import * as recurring from '../repo/recurring.ts';
 import { incomeAndSpending, netWorth } from '../repo/reports.ts';
 import { getSummary } from '../repo/summary.ts';
 import * as transactions from '../repo/transactions.ts';
@@ -83,6 +84,19 @@ const transferInput = z.strictObject({
   ...texts,
 });
 
+const recurringInput = z.strictObject({
+  transaction: transactionInput.omit({ date: true, receipt_ids: true, items: true, receipt_tax_minor: true }).optional(),
+  transfer: transferInput.omit({ date: true, receipt_ids: true }).optional(),
+  frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
+  interval: z.int().min(1).max(99).default(1),
+  start_date: field.date,
+  end_date: field.date.nullable().default(null),
+  auto_post: z.boolean(),
+  paused: z.boolean().default(false),
+}).refine((v) => (v.transaction === undefined) !== (v.transfer === undefined), 'Send either transaction or transfer');
+const confirmInput = z.strictObject({ transaction: transactionInput.optional(), transfer: transferInput.optional() })
+  .refine((v) => !(v.transaction && v.transfer), 'Send either transaction or transfer');
+
 const details = z.strictObject({
   payee: field.text(200).nullable().optional(),
   description: field.text(500).nullable().optional(),
@@ -143,6 +157,31 @@ export const books = new Hono<AppEnv>()
   .put('/budgets', async (c) => {
     const s = scopeFor(c, 'bookkeeper');
     return c.json(await setBudget(s, await readBody(c, budget)));
+  })
+
+  // recurring
+  .get('/recurring', async (c) => c.json({ data: await recurring.listRecurring(scopeFor(c, 'viewer')) }))
+  .post('/recurring', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await recurring.createRecurring(s, ...(await readWrite(c, recurringInput))), 201);
+  })
+  .get('/recurring/:id', async (c) => c.json(await recurring.getRecurring(scopeFor(c, 'viewer'), c.req.param('id'))))
+  .put('/recurring/:id', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await recurring.updateRecurring(s, c.req.param('id'), await readBody(c, recurringInput)));
+  })
+  .delete('/recurring/:id', async (c) => {
+    await recurring.deleteRecurring(scopeFor(c, 'bookkeeper'), c.req.param('id'));
+    return c.body(null, 204);
+  })
+  .post('/recurring/:id/dates/:date/confirm', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    const [body, op] = await readWrite(c, confirmInput);
+    return c.json(await recurring.confirmOccurrence(s, c.req.param('id'), c.req.param('date'), body, op), 201);
+  })
+  .post('/recurring/:id/dates/:date/skip', async (c) => {
+    await recurring.skipOccurrence(scopeFor(c, 'bookkeeper'), c.req.param('id'), c.req.param('date'));
+    return c.body(null, 204);
   })
 
   // transactions and transfers
