@@ -4,7 +4,7 @@ One Cloudflare Worker serves the web app and the API at `https://myser-test.tezz
 
 Never put a token or secret in the repository or in a chat.
 
-**Status, 2026-12-31:** online. The Cloudflare account, database, storage and `BETTER_AUTH_SECRET` are done. The Google keys are still missing, so nobody can sign in yet.
+**Status, 2026-12-31:** online. The Cloudflare account, database, storage and `BETTER_AUTH_SECRET` are done. The Google keys are set too. Nobody has completed a real sign-in yet.
 
 ## Once: Cloudflare
 
@@ -60,7 +60,7 @@ npx wrangler secret put GOOGLE_CLIENT_ID --env test
 npx wrangler secret put GOOGLE_CLIENT_SECRET --env test
 ```
 
-Or add them in the Cloudflare dashboard: **Workers & Pages**, `myser-test`, **Settings**, **Variables and Secrets**, with type **Secret**. Never replace `BETTER_AUTH_SECRET`: everyone would be signed out.
+Or add them in the Cloudflare dashboard: **Workers & Pages**, `myser-test`, **Settings**, **Variables and Secrets**, with type **Secret**, not Text: the next deploy deletes anything added as Text. Never replace `BETTER_AUTH_SECRET`: everyone would be signed out.
 
 ## Every time: deploy
 
