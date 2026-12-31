@@ -1,32 +1,23 @@
-import { ArrowLeftRight, ChartColumn, Gauge, House, Plus, Repeat, Settings, WalletCards } from 'lucide-react';
+import { Plus, Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import type { Me } from '@/api/client';
 import { BooksContext, useAccounts, type Books } from '@/api/queries';
 import { cn } from '@/lib/cn';
 import { Brand } from './Brand';
+import { pagesFor, phonePagesFor } from './pages';
 import { TransactionDialog } from './TransactionDialog';
 import { Button, buttonVariants } from './ui/button';
 import { Select } from './ui/form';
 import { LoadError, Skeleton } from './ui/misc';
-
-const PAGES = [
-  { to: '.', label: 'Overview', icon: House, end: true },
-  { to: 'transactions', label: 'Transactions', icon: ArrowLeftRight, end: false },
-  { to: 'recurring', label: 'Recurring', icon: Repeat, end: false },
-  { to: 'budgets', label: 'Budgets', icon: Gauge, end: false },
-  { to: 'reports', label: 'Reports', icon: ChartColumn, end: false },
-  { to: 'accounts', label: 'Accounts', icon: WalletCards, end: false },
-  { to: 'settings', label: 'Settings', icon: Settings, end: false },
-];
-// Settings is in the phone's header, and Recurring is reached from Transactions.
-const PHONE_PAGES = PAGES.filter((p) => p.to !== 'recurring' && p.to !== 'settings');
 
 export function Layout({ me }: { me: Me }) {
   const { entityId = '' } = useParams();
   const entity = me.entities.find((e) => e.id === entityId);
   const accounts = useAccounts(entityId);
   const navigate = useNavigate();
+  // An invoice or bill has its own buttons, which the round one would cover on a phone.
+  const onDocument = /\/(invoices|bills)\/./.test(useLocation().pathname);
   const [adding, setAdding] = useState(false);
   const canPost = entity !== undefined && entity.role !== 'viewer';
   const ready = canPost && accounts.data !== undefined;
@@ -58,7 +49,7 @@ export function Layout({ me }: { me: Me }) {
       <option value="new">New set of books…</option>
     </Select>
   );
-  const links = (className: string, pages = PAGES) => pages.map(({ to, label, icon: Icon, end }) => (
+  const links = (className: string, pages = pagesFor(entity)) => pages.map(({ to, label, icon: Icon, end }) => (
     <NavLink key={to} to={to} end={end} className={({ isActive }) => cn(className, isActive ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted')}>
       <Icon className="size-5 md:size-4" aria-hidden />{label}
     </NavLink>
@@ -87,12 +78,12 @@ export function Layout({ me }: { me: Me }) {
             : <div className="grid gap-4"><Skeleton className="h-10 w-48" /><Skeleton className="h-28" /><Skeleton className="h-64" /></div>}
       </main>
 
-      {canPost && (
+      {canPost && !onDocument && (
         <Button size="icon" disabled={!ready} aria-label="Add transaction" onClick={() => setAdding(true)}
           className="fixed right-4 z-20 bottom-[calc(5rem+env(safe-area-inset-bottom))] size-14 rounded-2xl shadow-lg md:hidden print:hidden [&_svg]:size-6"><Plus /></Button>
       )}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 gap-0.5 border-t bg-card p-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] md:hidden print:hidden">
-        {links('grid justify-items-center gap-1 rounded-lg py-2 text-[0.6875rem] font-medium max-[360px]:text-[0.625rem] max-[360px]:tracking-tight', PHONE_PAGES)}
+        {links('grid justify-items-center gap-1 rounded-lg py-2 text-[0.6875rem] font-medium max-[360px]:text-[0.625rem] max-[360px]:tracking-tight', phonePagesFor(entity))}
       </nav>
       {adding && books && <BooksContext value={books}><TransactionDialog onClose={() => setAdding(false)} /></BooksContext>}
     </div>

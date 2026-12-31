@@ -11,7 +11,12 @@ import './index.css';
 import { keptInvite } from './lib/invite';
 import { Accounts } from './pages/Accounts';
 import { Budgets } from './pages/Budgets';
+import { Contacts } from './pages/Contacts';
+import { DocumentEdit } from './pages/DocumentEdit';
+import { Documents } from './pages/Documents';
+import { DocumentView } from './pages/DocumentView';
 import { Invite, InviteLink } from './pages/Invite';
+import { More } from './pages/More';
 import { Overview } from './pages/Overview';
 import { Recurring } from './pages/Recurring';
 import { Reports } from './pages/Reports';
@@ -47,6 +52,14 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Overview /> },
       { path: 'transactions', element: <Transactions /> },
+      ...(['invoice', 'bill'] as const).flatMap((type) => [
+        { path: `${type}s`, element: <Documents key={type} type={type} /> },
+        { path: `${type}s/new`, element: <DocumentEdit key={type} type={type} /> },
+        { path: `${type}s/:documentId`, element: <DocumentView type={type} /> },
+        { path: `${type}s/:documentId/edit`, element: <DocumentEdit key={type} type={type} /> },
+      ]),
+      { path: 'contacts', element: <Contacts /> },
+      { path: 'more', element: <More /> },
       { path: 'budgets', element: <Budgets /> },
       { path: 'recurring', element: <Recurring /> },
       { path: 'reports', element: <Reports /> },

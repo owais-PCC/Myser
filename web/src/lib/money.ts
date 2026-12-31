@@ -1,10 +1,6 @@
 // Money is always an integer in minor units. Text is converted digit by digit, never through a float.
+import { DECIMALS } from '@api/amounts';
 
-/** ISO 4217 currencies that don't have two decimals. Browsers disagree on some, so not taken from Intl. */
-const DECIMALS: Record<string, number> = {
-  BIF: 0, CLP: 0, DJF: 0, GNF: 0, ISK: 0, JPY: 0, KMF: 0, KRW: 0, PYG: 0, RWF: 0, UGX: 0, VND: 0, VUV: 0, XAF: 0, XOF: 0, XPF: 0,
-  BHD: 3, IQD: 3, JOD: 3, KWD: 3, LYD: 3, OMR: 3, TND: 3,
-};
 export const decimalsOf = (currency: string) => DECIMALS[currency] ?? 2;
 
 /** Minor units as plain decimal text, for an input field: 150050 → "1500.50", 150000 → "1500". */

@@ -8,13 +8,14 @@ import { cn } from '@/lib/cn';
 import { showDate, today } from '@/lib/dates';
 import { money, toMinor, toText } from '@/lib/money';
 import { every, planned, REPEATS } from '@/lib/recurring';
-import { AccountOptions } from './AccountOptions';
+import { AccountOptions, isWallet } from './AccountOptions';
 import { Button } from './ui/button';
 import { Confirm, Dialog } from './ui/dialog';
 import { FormError, Input, Select, Textarea } from './ui/form';
 import { Segments } from './ui/misc';
 
-type Kind = Transaction['kind'];
+/** Payments are shown by PaymentDetails instead. */
+type Kind = Exclude<Transaction['kind'], 'payment'>;
 type SplitRow = { key: number; category: string; amount: string; description: string | null };
 
 const KINDS: { value: Kind; label: string }[] = [
@@ -41,7 +42,7 @@ type Props = {
 export function TransactionDialog({ transaction: old, rule, due, repeating, onClose }: Props) {
   const { entity, accounts, canPost } = useBooks();
   const base = entity.base_currency;
-  const wallets = accounts.filter((a) => (a.type === 'asset' || a.type === 'liability') && !a.archived);
+  const wallets = accounts.filter((a) => isWallet(a) && !a.archived);
   const remembered = localStorage.getItem(`${LAST_ACCOUNT}.${entity.id}`);
   const firstWallet = wallets.find((a) => a.id === remembered)?.id ?? wallets[0]?.id ?? '';
   const currencyOf = (id: string) => accounts.find((a) => a.id === id)?.currency ?? base;
@@ -49,7 +50,7 @@ export function TransactionDialog({ transaction: old, rule, due, repeating, onCl
   const editingRule = rule !== undefined && due === undefined;
   const text = (minor: number | null | undefined, currency: string) => (minor == null ? '' : toText(minor, currency));
 
-  const [kind, setKind] = useState<Kind>(start?.kind ?? 'expense');
+  const [kind, setKind] = useState<Kind>((start?.kind as Kind | undefined) ?? 'expense');
   const [date, setDate] = useState(start?.date ?? today(entity.timezone));
   const [account, setAccount] = useState(start?.account_id ?? firstWallet);
   const [to, setTo] = useState(start?.to_account_id ?? '');

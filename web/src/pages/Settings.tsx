@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { api } from '@/api/client';
 import { useBooks } from '@/api/queries';
+import { BusinessSettings } from '@/components/BusinessSettings';
 import { Members } from '@/components/Members';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/dialog';
@@ -63,6 +64,7 @@ export function Settings() {
           </fieldset>
         </form>
       </Card>
+      {entity.kind === 'business' && <BusinessSettings />}
       <Members />
       <Card className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm">
         <div><p className="font-medium">{me.name}</p><p className="text-muted-foreground wrap-anywhere">{me.email}</p></div>

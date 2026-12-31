@@ -27,8 +27,8 @@ export function Dialog({ title, onClose, children, className }: { title: string;
   );
 }
 
-export function Confirm({ title, children, action, dismiss = 'Cancel', busy, error, onConfirm, onClose }:
-  { title: string; children: ReactNode; action: string; dismiss?: string; busy: boolean; error?: unknown; onConfirm: () => void; onClose: () => void }) {
+export function Confirm({ title, children, action, dismiss = 'Cancel', busy, error, primary, onConfirm, onClose }:
+  { title: string; children: ReactNode; action: string; dismiss?: string; busy: boolean; error?: unknown; /** Not something to be warned about. */ primary?: boolean; onConfirm: () => void; onClose: () => void }) {
   return (
     <AlertDialog.Root open onOpenChange={(open) => !open && onClose()}>
       <AlertDialog.Portal>
@@ -39,7 +39,7 @@ export function Confirm({ title, children, action, dismiss = 'Cancel', busy, err
           <FormError error={error} />
           <div className="flex justify-end gap-2">
             <AlertDialog.Close className={buttonVariants({ variant: 'outline' })}>{dismiss}</AlertDialog.Close>
-            <Button variant="destructive" busy={busy} onClick={onConfirm}>{action}</Button>
+            <Button variant={primary ? 'default' : 'destructive'} busy={busy} onClick={onConfirm}>{action}</Button>
           </div>
         </AlertDialog.Popup>
       </AlertDialog.Portal>

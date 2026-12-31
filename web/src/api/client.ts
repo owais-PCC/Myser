@@ -21,6 +21,21 @@ export type RecurringInput = S['RecurringInput'];
 export type Member = S['Member'];
 export type Invite = S['Invite'];
 export type InvitePreview = S['InvitePreview'];
+export type Contact = S['Contact'];
+export type ContactInput = S['ContactInput'];
+export type TaxRate = S['TaxRate'];
+export type TaxRates = S['TaxRates'];
+export type TaxRateInput = S['TaxRateInput'];
+export type DocumentType = S['DocumentType'];
+export type DocumentInput = S['DocumentInput'];
+export type DocumentSummary = S['DocumentSummary'];
+/** An invoice or bill. Not called Document, which is the browser's page. */
+export type Doc = S['Document'];
+export type PaymentInput = S['PaymentInput'];
+export type BalanceSheet = S['BalanceSheet'];
+export type TrialBalance = S['TrialBalance'];
+export type TaxReport = S['TaxReport'];
+export type AgedReport = S['AgedReport'];
 type Range = { from: string; to: string };
 type Page<T> = { data: T[]; next_cursor: string | null };
 
@@ -71,6 +86,8 @@ const write = (method: string, path: string, body?: unknown, key?: string) =>
 export const newKey = () => crypto.randomUUID();
 
 export type TransactionFilter = { from?: string; to?: string; kind?: string; account_id?: string; q?: string; limit?: number };
+
+export type DocumentFilter = { type: DocumentType; state?: string; contact_id?: string; q?: string; limit?: number };
 
 function query(values: Record<string, string | number | undefined>) {
   const q = new URLSearchParams();
@@ -135,6 +152,29 @@ export const api = {
     write('POST', `/entities/${id}/transfers/${old}/replace`, body, key),
   updateDetails: (id: string, tx: string, body: TransactionDetails): Promise<Transaction> => write('PATCH', `/entities/${id}/transactions/${tx}`, body),
   voidTransaction: (id: string, tx: string): Promise<void> => write('DELETE', `/entities/${id}/transactions/${tx}`),
+
+  contacts: async (id: string, signal?: AbortSignal): Promise<Contact[]> => (await get(`/entities/${id}/contacts`, signal)).data,
+  createContact: (id: string, body: ContactInput, key: string): Promise<Contact> => write('POST', `/entities/${id}/contacts`, body, key),
+  updateContact: (id: string, contact: string, body: S['ContactUpdate']): Promise<Contact> => write('PATCH', `/entities/${id}/contacts/${contact}`, body),
+
+  taxRates: (id: string, signal?: AbortSignal): Promise<TaxRates> => get(`/entities/${id}/tax-rates`, signal),
+  createTaxRate: (id: string, body: TaxRateInput, key: string): Promise<TaxRate> => write('POST', `/entities/${id}/tax-rates`, body, key),
+  updateTaxRate: (id: string, rate: string, body: S['TaxRateUpdate']): Promise<TaxRate> => write('PATCH', `/entities/${id}/tax-rates/${rate}`, body),
+
+  documents: (id: string, filter: DocumentFilter, cursor: string | undefined, signal?: AbortSignal): Promise<Page<DocumentSummary>> =>
+    get(`/entities/${id}/documents${query({ ...filter, cursor })}`, signal),
+  document: (id: string, doc: string, signal?: AbortSignal): Promise<Doc> => get(`/entities/${id}/documents/${doc}`, signal),
+  createDocument: (id: string, body: DocumentInput, key: string): Promise<Doc> => write('POST', `/entities/${id}/documents`, body, key),
+  updateDocument: (id: string, doc: string, body: S['DocumentUpdate']): Promise<Doc> => write('PUT', `/entities/${id}/documents/${doc}`, body),
+  deleteDraft: (id: string, doc: string): Promise<void> => write('DELETE', `/entities/${id}/documents/${doc}`),
+  issueDocument: (id: string, doc: string, revision: number, key: string): Promise<Doc> => write('POST', `/entities/${id}/documents/${doc}/issue`, { revision }, key),
+  voidDocument: (id: string, doc: string): Promise<Doc> => write('POST', `/entities/${id}/documents/${doc}/void`),
+  createPayment: (id: string, body: PaymentInput, key: string): Promise<Transaction> => write('POST', `/entities/${id}/payments`, body, key),
+
+  balanceSheet: (id: string, date: string, signal?: AbortSignal): Promise<BalanceSheet> => get(`/entities/${id}/reports/balance-sheet${query({ date })}`, signal),
+  trialBalance: (id: string, date: string, signal?: AbortSignal): Promise<TrialBalance> => get(`/entities/${id}/reports/trial-balance${query({ date })}`, signal),
+  taxReport: (id: string, range: Range, signal?: AbortSignal): Promise<TaxReport> => get(`/entities/${id}/reports/tax${query(range)}`, signal),
+  aged: (id: string, type: DocumentType, date: string, signal?: AbortSignal): Promise<AgedReport> => get(`/entities/${id}/reports/aged${query({ type, date })}`, signal),
 
   uploadReceipt: (id: string, file: File): Promise<Receipt> => {
     const body = new FormData();

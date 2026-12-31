@@ -56,7 +56,7 @@ Status: APPROVED 2026-12-31. Decisions, dates and reasons are kept in [docs/ADR.
 | 2 | Web app | React web app for personal mode: dashboard, transactions, budgets, reports, receipts. Responsive, keyboard-friendly, data tables. *Started 2026-12-31 in `web/`: sign-in, overview, transactions, accounts, receipts, budgets, reports, recurring, members. Personal mode is complete; a test version is online, see [docs/DEPLOY.md](./docs/DEPLOY.md).* |
 | 3 | Data migration | Import path for existing Firebase beta users into the new ledger. |
 | 4 | Android (Kotlin) | Personal mode to parity with today's app, then ML Kit receipts, share-target. USB-device testing. |
-| 5 | Business mode | Contacts, invoices, bills, payments, tax, reports, reconciliation. Web first, then Android. |
+| 5 | Business mode | Contacts, invoices, bills, payments, tax, reports, reconciliation. Web first, then Android. On the web everything but reconciliation is built ([ADR-027](./docs/ADR.md#adr-027)). |
 | 6 | Polish and launch | Billing tiers, security review, backups, store listings. iOS starts here. |
 
 ## Phase 0 tickets (proposed)

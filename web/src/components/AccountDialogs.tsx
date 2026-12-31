@@ -54,7 +54,8 @@ const MONEY_KINDS = [
   { value: 'liability/loan_taken', label: 'Money I borrowed' }, { value: 'asset/other', label: 'Something else I own' },
   { value: 'liability/other', label: 'Something else I owe' },
 ];
-export const kindLabel = (a: Account) => MONEY_KINDS.find((k) => k.value === `${a.type}/${a.subtype}`)?.label ?? 'Account';
+const SYSTEM_KINDS: Record<string, string> = { receivable: 'Unpaid invoices', payable: 'Unpaid bills', tax_payable: 'Tax on invoices and bills' };
+export const kindLabel = (a: Account) => SYSTEM_KINDS[a.subtype] ?? MONEY_KINDS.find((k) => k.value === `${a.type}/${a.subtype}`)?.label ?? 'Account';
 
 /** Adds or edits an account, or a category when `category` is given. */
 export function AccountDialog({ account, category, onClose }: { account?: Account; category?: 'expense' | 'income'; onClose: () => void }) {

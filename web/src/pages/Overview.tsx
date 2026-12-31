@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useBooks, useBudgets, useRecurring, useSummary, useTransactions } from '@/api/queries';
+import { useAged, useBooks, useBudgets, useRecurring, useSummary, useTransactions } from '@/api/queries';
 import { MonthNav, useMonth } from '@/components/MonthNav';
 import { MonthsChart } from '@/components/MonthsChart';
 import { SetBalanceDialog } from '@/components/AccountDialogs';
@@ -8,7 +8,7 @@ import { TransactionTable } from '@/components/TransactionTable';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CategoryIcon, Empty, LoadError, Skeleton, Title } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { addMonths, monthRange, showMonth } from '@/lib/dates';
+import { addMonths, monthRange, showMonth, today } from '@/lib/dates';
 import { money } from '@/lib/money';
 
 const Stat = ({ label, value, note, className }: { label: string; value?: string; note?: ReactNode; className?: string }) => (
@@ -34,6 +34,9 @@ export function Overview() {
   const limit = useBudgets(entity.id, month).data?.overall;
   const recurring = useRecurring(entity.id).data ?? [];
   const waiting = canPost ? recurring.reduce((n, r) => n + r.waiting.length, 0) : 0;
+  const business = entity.kind === 'business';
+  const now = today(entity.timezone);
+  const [receivable, payable] = [useAged(entity.id, 'invoice', now, business).data, useAged(entity.id, 'bill', now, business).data];
   const [settingBalance, setSettingBalance] = useState(false);
 
   const s = summary.data;
@@ -67,7 +70,7 @@ export function Overview() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Spent" value={s && money(s.spending_minor, currency)} note={limit ? (
+        <Stat label={business ? 'Expenses' : 'Spent'} value={s && money(s.spending_minor, currency)} note={limit ? (
           <Link to={`budgets?month=${month}`} className={cn('underline underline-offset-4', limit.remaining_minor < 0 && 'text-destructive')}>
             {money(Math.abs(limit.remaining_minor), currency)} {limit.remaining_minor < 0 ? 'over your limit' : 'left of your limit'}
           </Link>
@@ -76,16 +79,29 @@ export function Overview() {
         <Stat label="Net worth" value={s && money(s.net_worth_minor, currency)} note={month === thisMonth ? 'Today' : `End of ${showMonth(month)}`} />
       </div>
 
+      {business && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {([['Customers owe you', 'invoices', receivable], ['You owe vendors', 'bills', payable]] as const).map(([label, to, aged]) => {
+            const overdue = aged ? aged.total_minor - aged.buckets[0]! : 0;
+            return (
+              <Stat key={to} label={label} value={aged && money(aged.total_minor, currency)} note={overdue > 0
+                ? <Link to={`${to}?state=overdue`} className="text-destructive underline underline-offset-4">{money(overdue, currency)} overdue</Link>
+                : aged && <Link to={to} className="underline underline-offset-4">{aged.total_minor ? 'Nothing overdue' : 'All paid'}</Link>} />
+            );
+          })}
+        </div>
+      )}
+
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card>
           <Heading>Where it went</Heading>
-          {!s ? <div className="p-5"><Skeleton className="h-48" /></div> : !shown.length ? <Empty title="No spending this month" /> : (
+          {!s ? <div className="p-5"><Skeleton className="h-48" /></div> : !shown.length ? <Empty title={business ? 'No expenses this month' : 'No spending this month'} /> : (
             <ul className="grid gap-1 p-3">
               {shown.map((c) => {
                 const category = accounts.find((a) => a.id === c.account_id);
                 return (
                   <li key={c.account_id}>
-                    <Link to={`transactions?from=${range.from}&to=${range.to}&account=${c.account_id}`} className="flex items-center gap-3 rounded-lg p-2 hover:bg-muted">
+                    <Link to={business ? 'reports?period=month' : `transactions?from=${range.from}&to=${range.to}&account=${c.account_id}`} className="flex items-center gap-3 rounded-lg p-2 hover:bg-muted">
                       <CategoryIcon icon={category?.icon ?? null} color={category?.color ?? null} />
                       <span className="grid min-w-0 flex-1 gap-1.5 text-sm">
                         <span className="flex justify-between gap-3"><span className="truncate">{category?.name}</span>

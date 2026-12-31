@@ -99,7 +99,9 @@ Amounts are in minor units (paisa, cents).
 ### Invoices, bills and payments
 - Drafts don't touch the ledger. Issuing assigns the number and posts the entry; from then on the amounts are fixed.
 - Paid, part-paid and overdue are calculated from allocations and the due date, never stored.
-- Allocations cannot exceed the document total or the payment. This is checked in the posting service.
+- Allocations cannot exceed the document total or the payment. The posting service checks this, and triggers check it again.
+- Only documents and their payments post to the receivable and payable accounts, always with a contact.
+- Details and what is left out for now: [ADR-027](./ADR.md#adr-027).
 - Voiding a payment removes its allocations. Voiding a document requires removing its allocations first.
 
 ### Budgets
@@ -163,8 +165,8 @@ Each imported row's `op_id` is derived from its beta id, so running the import t
 
 ## Open questions
 
-1. **Cash-basis tax.** Is reporting tax when paid, rather than when invoiced, needed at business launch? The model can support it through allocations, but the report is more work.
-2. **Tax rules.** An accountant in each market should confirm the default rates, return formats and how long records must be kept before Phase 5.
+1. **Cash-basis tax.** Is reporting tax when paid, rather than when invoiced, needed at business launch? The first version only reports it when invoiced. The model can support the other through allocations.
+2. **Tax rules.** An accountant in each market should confirm the default rates, return formats and how long records must be kept before businesses use this for real.
 3. **Bookkeeper access.** Should bookkeepers see every account, or should some (such as the owner's personal bank) be hidden?
 
 ## Checks

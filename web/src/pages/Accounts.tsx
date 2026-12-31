@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import type { Account } from '@/api/client';
 import { useBooks } from '@/api/queries';
 import { AccountDialog, kindLabel, SetBalanceDialog } from '@/components/AccountDialogs';
+import { isWallet } from '@/components/AccountOptions';
 import { Button } from '@/components/ui/button';
 import { Card, CategoryIcon, Segments, Title } from '@/components/ui/misc';
 import { money } from '@/lib/money';
@@ -50,7 +51,7 @@ export function Accounts() {
                     </div>
                     <span className="font-medium tabular-nums">{money(a.balance_minor, a.currency)}</span>
                     <div className="flex items-center">
-                      {canPost && !a.archived && <Button variant="ghost" size="sm" onClick={() => setBalancing(a)}>Set balance</Button>}
+                      {canPost && !a.archived && isWallet(a) && <Button variant="ghost" size="sm" onClick={() => setBalancing(a)}>Set balance</Button>}
                       {editButton({ account: a })}
                     </div>
                   </li>

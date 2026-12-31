@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { lineAmounts } from '../src/ledger/money.ts';
+import { lineAmounts } from '../src/ledger/amounts.ts';
 import { exercised, isBusiness, operations, start, type Person, type World } from './harness.ts';
 
 let w: World;

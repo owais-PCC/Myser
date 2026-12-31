@@ -1,6 +1,6 @@
 import { keepPreviousData, QueryCache, QueryClient, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, use } from 'react';
-import { api, ApiError, ConnectionError, type Account, type Entity, type Me, type TransactionFilter } from './client';
+import { api, ApiError, ConnectionError, type Account, type DocumentFilter, type DocumentType, type Entity, type Me, type TransactionFilter } from './client';
 
 export const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({
@@ -55,6 +55,27 @@ export const useTransactions = (id: string, filter: TransactionFilter) =>
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     placeholderData: keepPreviousData,
   });
+
+export const useContacts = (id: string) => useQuery({ queryKey: inEntity(id, 'contacts'), queryFn: ({ signal }) => api.contacts(id, signal) });
+export const useTaxRates = (id: string) => useQuery({ queryKey: inEntity(id, 'tax-rates'), queryFn: ({ signal }) => api.taxRates(id, signal) });
+
+export const useDocuments = (id: string, filter: DocumentFilter) =>
+  useInfiniteQuery({
+    queryKey: inEntity(id, 'documents', filter),
+    queryFn: ({ pageParam, signal }) => api.documents(id, filter, pageParam, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    placeholderData: keepPreviousData,
+  });
+export const useDocument = (id: string, doc: string | null | undefined) =>
+  useQuery({ queryKey: inEntity(id, 'document', doc), queryFn: ({ signal }) => api.document(id, doc!, signal), enabled: Boolean(doc) });
+
+export const useBalanceSheet = (id: string, date: string) => useQuery({ queryKey: inEntity(id, 'balance-sheet', date), queryFn: ({ signal }) => api.balanceSheet(id, date, signal) });
+export const useTrialBalance = (id: string, date: string) => useQuery({ queryKey: inEntity(id, 'trial-balance', date), queryFn: ({ signal }) => api.trialBalance(id, date, signal) });
+export const useTaxReport = (id: string, range: { from: string; to: string }) =>
+  useQuery({ queryKey: inEntity(id, 'tax', range), queryFn: ({ signal }) => api.taxReport(id, range, signal) });
+export const useAged = (id: string, type: DocumentType, date: string, enabled = true) =>
+  useQuery({ queryKey: inEntity(id, 'aged', type, date), queryFn: ({ signal }) => api.aged(id, type, date, signal), enabled });
 
 /** A change to the open books. Everything shown about them is loaded again, whether it succeeded or not. */
 export function useWrite<T, V>(entityId: string, run: (values: V) => Promise<T>, onDone?: (result: T) => void) {

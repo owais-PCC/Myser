@@ -5,6 +5,7 @@ import { useBooks } from '@/api/queries';
 import { cn } from '@/lib/cn';
 import { showDate } from '@/lib/dates';
 import { money } from '@/lib/money';
+import { PaymentDetails } from './Payment';
 import { TransactionDialog } from './TransactionDialog';
 import { CategoryIcon } from './ui/misc';
 
@@ -29,14 +30,14 @@ export function TransactionTable({ transactions }: { transactions: Transaction[]
         <tbody className="divide-y">
           {transactions.map((t) => {
             const category = byId.get(t.splits[0]?.category_id ?? '');
-            const what = t.kind === 'transfer' ? 'Transfer' : t.splits.length > 1 ? `${category?.name} +${t.splits.length - 1}` : category?.name;
+            const what = t.kind === 'transfer' ? 'Transfer' : t.kind === 'payment' ? (t.documents[0]?.type === 'bill' ? 'Bill payment' : 'Invoice payment') : t.splits.length > 1 ? `${category?.name} +${t.splits.length - 1}` : category?.name;
             const where = t.kind === 'transfer' ? `${name(t.account_id)} → ${name(t.to_account_id)}` : name(t.account_id);
             return (
               <tr key={t.id} className="relative hover:bg-muted/60">
                 <td className="py-3 pl-5 text-muted-foreground max-md:hidden">{showDate(t.date)}</td>
                 <td className="py-3 max-md:pl-4">
                   <div className="flex items-center gap-3">
-                    <CategoryIcon icon={t.kind === 'transfer' ? '⇄' : (category?.icon ?? null)} color={category?.color ?? null} />
+                    <CategoryIcon icon={t.kind === 'transfer' ? '⇄' : t.kind === 'payment' ? '🧾' : (category?.icon ?? null)} color={category?.color ?? null} />
                     <div className="min-w-0">
                       {/* Stretched over the whole row, so the row is one target for mouse, touch and keyboard. */}
                       <button type="button" onClick={() => setOpen(t)} className="flex max-w-full items-center gap-1.5 text-left font-medium after:absolute after:inset-0">
@@ -50,15 +51,15 @@ export function TransactionTable({ transactions }: { transactions: Transaction[]
                 </td>
                 <td className="truncate py-3 pr-3 max-md:hidden">{what}</td>
                 <td className="truncate py-3 pr-3 text-muted-foreground max-md:hidden">{where}</td>
-                <td className={cn('w-32 py-3 pr-4 text-right font-medium tabular-nums md:pr-5', t.kind === 'income' && 'text-money-in')}>
-                  {t.kind === 'income' ? '+' : t.kind === 'expense' ? '−' : ''}{money(t.total_minor, t.currency)}
+                <td className={cn('w-32 py-3 pr-4 text-right font-medium tabular-nums md:pr-5', t.direction === 'in' && 'text-money-in')}>
+                  {{ in: '+', out: '−', between: '' }[t.direction]}{money(t.total_minor, t.currency)}
                 </td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      {open && <TransactionDialog key={open.id} transaction={open} onClose={() => setOpen(undefined)} />}
+      {open?.kind === 'payment' ? <PaymentDetails payment={open} onClose={() => setOpen(undefined)} /> : open && <TransactionDialog key={open.id} transaction={open} onClose={() => setOpen(undefined)} />}
     </>
   );
 }

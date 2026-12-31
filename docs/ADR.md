@@ -36,6 +36,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [024](#adr-024) | How recurring entries work | 2026-12-31 | Accepted |
 | [025](#adr-025) | How people are invited | 2026-12-31 | Accepted |
 | [026](#adr-026) | One Worker serves the web app and the API | 2026-12-31 | Accepted |
+| [027](#adr-027) | How invoices, bills and payments work | 2026-12-31 | Accepted |
 
 ---
 
@@ -289,3 +290,21 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** New information since ADR-005: browsers treat `pages.dev` and `workers.dev` addresses as different sites, so the sign-in cookie would not be sent from one to the other. Pages would need our own domain from the first test on. One address also means the app and API are always the same version, and no cross-site rules to keep right.
 **Consequences.** Every deploy replaces both. The database is updated first, so each migration must also suit the code that is still running. The free plan allows 50 database queries per run, so many recurring entries due in the same hour are spread over several hours there. Real users need the paid plan.
+
+<a id="adr-027"></a>
+## ADR-027: How invoices, bills and payments work
+2026-12-31 · Accepted
+
+**Decision.**
+- An invoice or bill starts as a draft that isn't in the ledger. Issuing posts it on its own date and fixes it. A mistake is corrected by voiding it and issuing a corrected copy, never by editing.
+- An invoice without a number gets the one after the invoice issued last. Numbers are never used twice, also not after voiding. A bill keeps the vendor's number, if it has one.
+- Saving or issuing a draft says which version it is based on. If someone else changed it meanwhile, it is refused. This differs from ADR-014, where the last save wins, because issuing can't be undone quietly.
+- One payment can settle several invoices or bills of one contact, fully or in part. It can't be more than what is due or dated before them. Paid and overdue are calculated, never stored.
+- What customers owe and vendors are owed is kept in two accounts that only invoices, bills and payments can post to. So the reports by contact always add up to the balance sheet. Drafts and payments have triggers as a second guard too (ADR-013).
+- Tax counts by invoice and bill date, not when paid. It is rounded per line. One account holds the tax charged minus the tax paid. Paying it to the tax office is a transfer to that account.
+- A tax rate's percentage never changes. Common rates for Australia and Pakistan are offered, never added by themselves.
+- The web app shows totals while someone types, using the server's own calculation file (`api/src/ledger/amounts.ts`). The server calculates again when saving, and its figures count. This is the only exception to ADR-008, and native apps have to match it.
+- An invoice is printed, or saved as a PDF, by the browser (as in ADR-023). Myserly doesn't email it.
+
+**Why.** Customers and tax offices rely on an issued invoice, so it must not change afterwards. Sharing one file for line amounts means the total on the screen can't differ from the one that is saved.
+**Consequences.** Left out for now: credit notes, invoices in other currencies, overpayments and deposits, files attached to bills, inventory, matching with bank statements, and tax counted when paid. An accountant in each country still has to confirm the tax rates and what an invoice must show.

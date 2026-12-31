@@ -1,45 +1,58 @@
-import { Download, Printer } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { IncomeAndSpending, NetWorth } from '@/api/client';
 import { useBooks, useIncomeAndSpending, useNetWorth } from '@/api/queries';
+import { AgedDebtReport, BalanceSheetReport, TaxOwedReport, TrialBalanceReport } from '@/components/BusinessReports';
 import { MonthsChart } from '@/components/MonthsChart';
 import { NetWorthChart } from '@/components/NetWorthChart';
-import { Button } from '@/components/ui/button';
+import { first, number, Report, Scroll } from '@/components/Report';
 import { Input, Select } from '@/components/ui/form';
-import { Card, Empty, LoadError, Segments, Skeleton, Title } from '@/components/ui/misc';
+import { Card, Empty, Title } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { Amount, download, toCsv } from '@/lib/csv';
+import { Amount } from '@/lib/csv';
 import { periods, showDate, showMonth, showShortMonth, today } from '@/lib/dates';
 import { plainMoney } from '@/lib/money';
 
-type View = 'income' | 'worth';
+const VIEWS = {
+  personal: { income: 'Income and spending', worth: 'Net worth' },
+  business: {
+    income: 'Profit and loss', sheet: 'Balance sheet', invoice: 'Owed by customers', bill: 'Owed to vendors', tax: 'Tax', trial: 'Trial balance',
+  },
+};
+/** These show one day instead of a period. */
+const DAY_VIEWS = ['sheet', 'invoice', 'bill', 'trial'];
 
 /** The report and its period live in the address, so a report can be bookmarked or shared. */
 export function Reports() {
   const { entity } = useBooks();
   const [params, setParams] = useSearchParams();
-  const view: View = params.get('view') === 'worth' ? 'worth' : 'income';
-  const choices = periods(today(entity.timezone), entity.fiscal_year_start_month);
-  const preset = choices.find((p) => p.key === (params.get('period') ?? '6-months'));
+  const views: Record<string, string> = VIEWS[entity.kind === 'business' ? 'business' : 'personal'];
+  const asked = params.get('view') ?? '';
+  const view = asked in views ? asked : 'income';
+  const now = today(entity.timezone);
+  const date = params.get('date') ?? now;
+  const choices = periods(now, entity.fiscal_year_start_month);
+  const preset = choices.find((p) => p.key === (params.get('period') ?? (view === 'tax' ? '3-months' : '6-months')));
   const custom = { from: params.get('from') ?? '', to: params.get('to') ?? '' };
-  const range = preset ?? custom;
-  const valid = Boolean(range.from && range.to && range.from <= range.to);
+  const range = preset ? { from: preset.from, to: preset.to } : custom;
+  const onDay = DAY_VIEWS.includes(view);
+  const valid = onDay ? Boolean(date) : Boolean(range.from && range.to && range.from <= range.to);
   const set = (values: Record<string, string>) => setParams((old) => ({ ...Object.fromEntries(old), ...values }), { replace: true });
 
   return (
     <div className="grid gap-4">
-      <Title actions={(
-        <Segments label="Report" value={view} onChange={(v) => set({ view: v })} className="print:hidden"
-          options={[{ value: 'income', label: 'Income and spending' }, { value: 'worth', label: 'Net worth' }]} />
-      )}>Reports</Title>
+      <Title>Reports</Title>
       <div className="flex flex-wrap items-end gap-3 print:hidden">
-        <Select label="Period" className="w-full sm:w-64" value={preset?.key ?? 'custom'}
-          onChange={(e) => set(e.target.value === 'custom' ? { period: 'custom', from: range.from, to: range.to } : { period: e.target.value })}>
-          {choices.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-          <option value="custom">Other dates…</option>
+        <Select label="Report" className="w-full sm:w-64" value={view} onChange={(e) => set({ view: e.target.value })}>
+          {Object.entries(views).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </Select>
-        {!preset && (
+        {onDay ? <Input label="At the end of" type="date" className="w-full sm:w-44" value={date} onChange={(e) => set({ date: e.target.value })} /> : (
+          <Select label="Period" className="w-full sm:w-64" value={preset?.key ?? 'custom'}
+            onChange={(e) => set(e.target.value === 'custom' ? { period: 'custom', from: range.from, to: range.to } : { period: e.target.value })}>
+            {choices.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+            <option value="custom">Other dates…</option>
+          </Select>
+        )}
+        {!onDay && !preset && (
           <>
             <Input label="From" type="date" className="flex-1 sm:max-w-44" value={custom.from} onChange={(e) => set({ from: e.target.value })} />
             <Input label="To" type="date" className="flex-1 sm:max-w-44" value={custom.to} onChange={(e) => set({ to: e.target.value })}
@@ -47,73 +60,47 @@ export function Reports() {
           </>
         )}
       </div>
-      {!valid ? <Card><Empty title="Choose both dates" /></Card>
-        : view === 'income' ? <IncomeReport range={{ from: range.from, to: range.to }} /> : <WorthReport range={{ from: range.from, to: range.to }} />}
+      {!valid ? <Card><Empty title={onDay ? 'Choose a date' : 'Choose both dates'} /></Card>
+        : view === 'worth' ? <WorthReport range={range} />
+          : view === 'sheet' ? <BalanceSheetReport date={date} />
+            : view === 'trial' ? <TrialBalanceReport date={date} />
+              : view === 'tax' ? <TaxOwedReport range={range} />
+                : view === 'invoice' || view === 'bill' ? <AgedDebtReport key={view} type={view} date={date} />
+                  : <IncomeReport range={range} />}
     </div>
   );
 }
-
-type Loaded<T> = { data?: T; error: Error | null; refetch: () => unknown; isFetching: boolean };
-
-function Report<T>({ title, subtitle, result, csv, children }:
-  { title: string; subtitle: ReactNode; result: Loaded<T>; csv: (data: T) => { name: string; rows: Parameters<typeof toCsv>[0] }; children: (data: T) => ReactNode }) {
-  const { entity } = useBooks();
-  const { data } = result;
-  if (!data) return <Card>{result.error ? <LoadError error={result.error} retry={() => void result.refetch()} /> : <div className="p-5"><Skeleton className="h-80" /></div>}</Card>;
-  return (
-    <Card aria-busy={result.isFetching} className="min-w-0 overflow-hidden print:overflow-visible print:border-0">
-      <div className="flex flex-wrap items-start justify-between gap-3 p-5">
-        <div>
-          <h2 className="font-semibold">{title}<span className="hidden print:inline">: {entity.name}</span></h2>
-          <p className="text-sm text-muted-foreground">{subtitle}</p>
-        </div>
-        <div className="flex gap-2 print:hidden">
-          <Button variant="outline" size="sm" onClick={() => { const { name, rows } = csv(data); download(`${entity.name} ${name}`, toCsv(rows)); }}><Download /> CSV</Button>
-          <Button variant="outline" size="sm" onClick={() => window.print()}><Printer /> Print or PDF</Button>
-        </div>
-      </div>
-      {children(data)}
-    </Card>
-  );
-}
-
-/** A wide table scrolls sideways under a first column that stays in place. */
-const Scroll = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div tabIndex={0} role="region" aria-label={label} className="isolate overflow-x-auto border-t print:overflow-visible">
-    <table className="w-full text-sm print:text-[0.625rem]">{children}</table>
-  </div>
-);
-const first = 'sticky left-0 z-[1] max-w-44 truncate bg-card py-2 pr-3 pl-5 text-left print:static print:max-w-none print:pl-0';
-const number = 'py-2 pr-5 text-right whitespace-nowrap tabular-nums print:pr-2';
 
 function IncomeReport({ range }: { range: { from: string; to: string } }) {
   const { entity, accounts } = useBooks();
   const currency = entity.base_currency;
   const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? '';
+  const business = entity.kind === 'business';
+  const words = business ? { title: 'Profit and loss', spending: 'Expenses', saved: 'Profit' } : { title: 'Income and spending', spending: 'Spending', saved: 'Saved' };
   const result = useIncomeAndSpending(entity.id, range);
   const wide = (r: IncomeAndSpending) => r.months.length > 1;
 
   const rowsOf = (r: IncomeAndSpending) => [
-    { title: 'Income', section: r.income }, { title: 'Spending', section: r.spending },
+    { title: 'Income', section: r.income }, { title: words.spending, section: r.spending },
   ];
   const csv = (r: IncomeAndSpending) => {
     const amounts = (x: { months: number[]; total_minor: number; previous_minor: number }) =>
       [...(wide(r) ? x.months : []), x.total_minor, x.previous_minor].map((v) => new Amount(v, currency));
     return {
-      name: `income and spending ${r.from} to ${r.to}`,
+      name: `${words.title.toLowerCase()} ${r.from} to ${r.to}`,
       rows: [
         ['Section', 'Category', ...(wide(r) ? r.months : []), `Total (${currency})`, `${r.previous.from} to ${r.previous.to}`],
         ...rowsOf(r).flatMap(({ title, section }) => [
           ...section.categories.map((c) => [title, name(c.account_id), ...amounts(c)]),
           [title, 'Total', ...amounts(section)],
         ]),
-        ['Saved', 'Total', ...amounts(r.saved)],
+        [words.saved, 'Total', ...amounts(r.saved)],
       ],
     };
   };
 
   return (
-    <Report title="Income and spending" subtitle={`${showDate(range.from)} to ${showDate(range.to)}, in ${currency}`} result={result} csv={csv}>
+    <Report title={words.title} subtitle={`${showDate(range.from)} to ${showDate(range.to)}, in ${currency}`} result={result} csv={csv}>
       {(r) => {
         const cells = (x: { months: number[]; total_minor: number; previous_minor: number }) => (
           <>
@@ -129,7 +116,7 @@ function IncomeReport({ range }: { range: { from: string; to: string } }) {
                 <MonthsChart currency={currency} months={r.months.map((month, i) => ({ month, income_minor: r.income.months[i]!, spending_minor: r.spending.months[i]! }))} />
               </div>
             )}
-            <Scroll label="Income and spending table">
+            <Scroll label={`${words.title} table`}>
               <thead className="border-b text-muted-foreground">
                 <tr>
                   <th scope="col" className={cn(first, 'font-medium')}>Category</th>
@@ -144,7 +131,8 @@ function IncomeReport({ range }: { range: { from: string; to: string } }) {
                   {section.categories.map((c) => (
                     <tr key={c.account_id}>
                       <th scope="row" className={cn(first, 'font-normal')}>
-                        <Link to={`../transactions?from=${range.from}&to=${range.to}&account=${c.account_id}`} className="underline-offset-4 hover:underline">{name(c.account_id)}</Link>
+                        {/* A business also has invoices and bills, which the list of transactions doesn't show. */}
+                        {business ? name(c.account_id) : <Link to={`../transactions?from=${range.from}&to=${range.to}&account=${c.account_id}`} className="underline-offset-4 hover:underline">{name(c.account_id)}</Link>}
                       </th>
                       {cells(c)}
                     </tr>
@@ -152,7 +140,7 @@ function IncomeReport({ range }: { range: { from: string; to: string } }) {
                   <tr className="[&>*]:pb-4 [&>td]:font-medium"><th scope="row" className={cn(first, 'font-medium')}>Total {title.toLowerCase()}</th>{cells(section)}</tr>
                 </tbody>
               ))}
-              <tbody><tr className="[&>*]:py-4 [&>td]:font-semibold"><th scope="row" className={cn(first, 'font-semibold')}>Saved</th>{cells(r.saved)}</tr></tbody>
+              <tbody><tr className="[&>*]:py-4 [&>td]:font-semibold"><th scope="row" className={cn(first, 'font-semibold')}>{words.saved}</th>{cells(r.saved)}</tr></tbody>
             </Scroll>
             <p className="border-t px-5 py-3 text-sm text-muted-foreground">The period before is {showDate(r.previous.from)} to {showDate(r.previous.to)}.</p>
           </>
