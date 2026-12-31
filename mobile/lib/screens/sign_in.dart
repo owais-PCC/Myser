@@ -1,7 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../connection.dart';
+import '../motion.dart';
+import '../theme.dart';
 import '../widgets.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
@@ -39,39 +42,65 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Narrow(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
-                Align(alignment: Alignment.centerLeft, child: Image.asset('assets/icon.png', width: 56, excludeFromSemantics: true)),
-                const SizedBox(height: 8),
-                Text('Know where your money goes', style: text.headlineMedium),
-                Text('Sign in, or create an account the same way.', style: text.bodyLarge),
-                const SizedBox(height: 12),
-                BusyButton(busy: _busy, onPressed: () => _run((s) => s.signInWith('google')), child: const Text('Continue with Google')),
-                Failure(_error),
-                if (isLocal) ...[
-                  const Divider(height: 32),
-                  const Text('Local development only. Any email works.'),
-                  TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
-                  TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
-                  Row(spacing: 12, children: [
-                    for (final create in [false, true])
-                      Expanded(child: OutlinedButton(
-                        onPressed: _busy ? null : () => _run((s) => s.signInLocally(_email.text, _password.text, create: create)),
-                        child: Text(create ? 'Create account' : 'Sign in'),
-                      )),
-                  ]),
-                ],
-              ]),
+    // White text on the light, whatever the phone is set to.
+    return Theme(
+      data: theme(Brightness.dark),
+      child: Builder(builder: (context) {
+        final text = Theme.of(context).textTheme;
+        return AnnotatedRegion(
+          value: SystemUiOverlayStyle.light,
+          child: Scaffold(
+            body: LivingLight(
+              Mood.start,
+              child: SafeArea(
+                child: LayoutBuilder(builder: (context, box) => SingleChildScrollView(
+                  child: Container(
+                    constraints: BoxConstraints(minHeight: box.maxHeight), alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Narrow(
+                        child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
+                          const Align(alignment: Alignment.centerLeft, child: Mark(size: 60)),
+                          const SizedBox(height: 12),
+                          Enter(order: 6, child: Text('Know where your money goes', style: text.displayMedium?.copyWith(height: 1.05, color: Colors.white))),
+                          Enter(order: 8, child: Text('Sign in, or create an account the same way.', style: text.bodyLarge)),
+                          const SizedBox(height: 16),
+                          Enter(
+                            order: 10,
+                            child: Theme(
+                              data: Theme.of(context).copyWith(filledButtonTheme: FilledButtonThemeData(style: Theme.of(context).filledButtonTheme.style?.copyWith(
+                                backgroundColor: const WidgetStatePropertyAll(Colors.white), foregroundColor: const WidgetStatePropertyAll(Color(0xff17115c)),
+                              ))),
+                              child: SizedBox(width: double.infinity, child: BusyButton(busy: _busy, onPressed: () => _run((s) => s.signInWith('google')), child: const Text('Continue with Google'))),
+                            ),
+                          ),
+                          if (_error != null)
+                            DecoratedBox(
+                              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(18)),
+                              child: Padding(padding: const EdgeInsets.all(14), child: Failure(_error)),
+                            ),
+                          if (isLocal) ...[
+                            const Text('Local development only. Any email works.'),
+                            TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+                            TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
+                            Row(spacing: 12, children: [
+                              for (final create in [false, true])
+                                Expanded(child: OutlinedButton(
+                                  onPressed: _busy ? null : () => _run((s) => s.signInLocally(_email.text, _password.text, create: create)),
+                                  child: Text(create ? 'Create account' : 'Sign in'),
+                                )),
+                            ]),
+                          ],
+                        ]),
+                      ),
+                    ),
+                  ),
+                )),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
 }

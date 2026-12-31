@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,50 +9,242 @@ import '../api/myser_api.dart' hide Problem;
 import '../data.dart';
 import '../dates.dart';
 import '../money.dart';
-import '../theme.dart';
+import '../motion.dart';
 import '../widgets.dart';
 
-class OverviewTab extends ConsumerWidget {
+/// The month: its light, what was spent, where it went and what was last recorded.
+class OverviewTab extends ConsumerStatefulWidget {
   const OverviewTab({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OverviewTab> createState() => _OverviewTabState();
+}
+
+class _OverviewTabState extends ConsumerState<OverviewTab> {
+  final _scroll = ScrollController();
+  // Shown until another month has loaded, so that its figures roll on from these.
+  ({Id books, Summary summary})? _last;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _move(int by) {
+    if (by > 0 && ref.read(monthProvider) == today().substring(0, 7)) return;
+    unawaited(HapticFeedback.selectionClick());
+    ref.read(monthProvider.notifier).move(by);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entity = ref.watch(entityProvider);
     final month = ref.watch(monthProvider);
     final now = month == today().substring(0, 7);
-    final summary = ref.watch(summaryProvider(month));
+    final loaded = ref.watch(summaryProvider(month));
     final latest = ref.watch(latestProvider(month));
-    final move = ref.read(monthProvider.notifier).move;
     void retry() => refreshBooks(ref.invalidate);
-    return RefreshIndicator(
-      onRefresh: () async {
-        retry();
-        await ref.read(summaryProvider(month).future).then((_) {}, onError: (_) {});
+    if (loaded.value case final summary?) _last = (books: entity.id, summary: summary);
+    final summary = loaded.value ?? (loaded.hasError || _last?.books.value != entity.id.value ? null : _last!.summary);
+    final scheme = Theme.of(context).colorScheme;
+    final top = MediaQuery.paddingOf(context).top;
+    final light = Theme.of(context).brightness == Brightness.light;
+
+    final hero = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragEnd: (d) {
+        final speed = d.primaryVelocity ?? 0;
+        if (speed.abs() > 200) _move(speed > 0 ? -1 : 1);
       },
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-        children: [
-          Narrow(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                IconButton(onPressed: () => move(-1), icon: const Icon(Icons.chevron_left), tooltip: 'Previous month'),
-                Flexible(child: Text(showMonth(month), style: Theme.of(context).textTheme.titleMedium)),
-                IconButton(onPressed: now ? null : () => move(1), icon: const Icon(Icons.chevron_right), tooltip: 'Next month'),
-              ]),
-              Loaded(summary, retry: retry, builder: (s) => _Summary(s, month: month, now: now)),
-              if (summary.hasValue)
-                Card(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const _Heading('Latest this month'),
-                    Loaded(latest, retry: retry, builder: (items) => items.isEmpty
-                        ? const _Nothing('Nothing recorded yet')
-                        : Column(children: [for (final t in items) TransactionRow(t, showDate: true)])),
-                  ]),
+      child: Narrow(child: _Hero(summary, month: month, now: now, move: _move)),
+    );
+    final sheet = Material(color: scheme.surface, borderRadius: const BorderRadius.vertical(top: Radius.circular(36)), child: Container(
+      constraints: BoxConstraints(minHeight: MediaQuery.sizeOf(context).height * 0.6),
+      padding: EdgeInsets.only(top: 12, bottom: dockSpace(context)),
+      child: Narrow(
+        child: loaded.hasError && !loaded.hasValue
+            ? LoadError(loaded.error!, retry: retry)
+            : summary == null
+            ? const Loading()
+            : AnimatedOpacity(
+                opacity: loaded.hasValue ? 1 : 0.45, duration: still(context) ? Duration.zero : const Duration(milliseconds: 200),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Enter(child: _Figures(summary, now: now)),
+                  Enter(order: 2, child: _Categories(summary)),
+                  const _Heading('Latest this month'),
+                  Loaded(latest, retry: retry, builder: (items) => items.isEmpty
+                      ? const _Nothing('Nothing recorded yet')
+                      : Column(children: [for (final (i, t) in items.indexed) Enter(key: ValueKey(t.id.value), order: i + 4, child: TransactionRow(t, showDate: true))])),
+                ]),
+              ),
+      ),
+    ));
+
+    return Stack(children: [
+      // The light stays behind and moves away more slowly than the page over it.
+      AnimatedBuilder(
+        animation: _scroll,
+        builder: (context, child) {
+          final by = _scroll.hasClients ? _scroll.offset : 0.0;
+          return Positioned(top: min(0, -by * 0.4), left: 0, right: 0, height: 460 + top + max(0, -by), child: child!);
+        },
+        child: LivingLight(summary == null ? Mood.start : Mood.of(income: summary.incomeMinor.value, spent: summary.spendingMinor.value)),
+      ),
+      RefreshIndicator(
+        edgeOffset: top,
+        onRefresh: () async {
+          retry();
+          await ref.read(summaryProvider(month).future).then((_) {}, onError: (_) {});
+        },
+        child: ListView(controller: _scroll, padding: EdgeInsets.only(top: top), physics: const AlwaysScrollableScrollPhysics(), children: [hero, sheet]),
+      ),
+      // Behind the clock and battery: nothing at first, the page's own colour once the light is gone.
+      AnimatedBuilder(
+        animation: _scroll,
+        builder: (context, _) {
+          final away = _scroll.hasClients && _scroll.offset > 300;
+          return AnnotatedRegion(
+            value: (away && light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light).copyWith(statusBarColor: Colors.transparent),
+            child: AnimatedContainer(duration: const Duration(milliseconds: 160), height: top, color: scheme.surface.withValues(alpha: away ? 1 : 0)),
+          );
+        },
+      ),
+    ]);
+  }
+}
+
+class _Hero extends ConsumerWidget {
+  const _Hero(this.summary, {required this.month, required this.now, required this.move});
+  final Summary? summary;
+  final String month;
+  final bool now;
+  final void Function(int by) move;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entity = ref.watch(entityProvider);
+    final text = Theme.of(context).textTheme.apply(bodyColor: Colors.white, displayColor: Colors.white);
+    final income = summary?.incomeMinor.value ?? 0;
+    final spent = summary?.spendingMinor.value ?? 0;
+    final time = still(context) ? Duration.zero : const Duration(milliseconds: 420);
+    Widget arrow(IconData icon, String label, VoidCallback? onTap) => IconButton(
+      onPressed: onTap, icon: Icon(icon), tooltip: label, color: Colors.white, disabledColor: Colors.white38,
+      style: IconButton.styleFrom(backgroundColor: Colors.black.withValues(alpha: 0.2), disabledBackgroundColor: Colors.black.withValues(alpha: 0.1)),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(entity.name, style: text.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+        const SizedBox(height: 56),
+        AnimatedSwitcher(
+          duration: time, switchInCurve: settle, layoutBuilder: (child, before) => Stack(alignment: Alignment.centerLeft, children: [...before, ?child]),
+          transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: SlideTransition(position: animation.drive(Tween(begin: const Offset(0, 0.5), end: Offset.zero)), child: child)),
+          child: Text('${entity.isBusiness ? 'Expenses' : 'Spent'} in ${showMonth(month)}', key: ValueKey(month), style: text.titleMedium),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          width: double.infinity,
+          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(money(spent, entity.currency), style: text.displayLarge?.copyWith(fontSize: 60, height: 1.1))),
+        ),
+        const SizedBox(height: 20),
+        ExcludeSemantics(
+          child: Container(
+            height: 8, clipBehavior: Clip.antiAlias, alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.24), borderRadius: BorderRadius.circular(4)),
+            child: AnimatedFractionallySizedBox(
+              duration: time * 2.5, curve: settle, heightFactor: 1, widthFactor: income <= 0 ? (spent > 0 ? 1 : 0) : (spent / income).clamp(0.0, 1.0),
+              child: DecoratedBox(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(4))),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(spacing: 8, children: [
+          Expanded(child: Text(income > 0 ? 'of ${money(income, entity.currency)} that came in' : 'Nothing came in yet', style: text.bodyMedium)),
+          arrow(Icons.chevron_left_rounded, 'Previous month', () => move(-1)),
+          arrow(Icons.chevron_right_rounded, 'Next month', now ? null : () => move(1)),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _Figures extends ConsumerWidget {
+  const _Figures(this.summary, {required this.now});
+  final Summary summary;
+  final bool now;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currency = ref.watch(entityProvider).currency;
+    final text = Theme.of(context).textTheme;
+    Widget figure(String label, int minor) => Expanded(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+        Text(label, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(money(minor, currency), style: text.headlineSmall)),
+      ]),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
+        figure('Income', summary.incomeMinor.value),
+        figure(now ? 'Net worth' : 'Net worth then', summary.netWorthMinor.value),
+      ]),
+    );
+  }
+}
+
+/// Each category fills its row as far as its share of the largest one.
+class _Categories extends ConsumerWidget {
+  const _Categories(this.summary);
+  final Summary summary;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entity = ref.watch(entityProvider);
+    final accounts = ref.watch(accountByIdProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final light = Theme.of(context).brightness == Brightness.light;
+    final spending = summary.categories.where((c) => c.type == SummaryCategoriesItemType.expense && c.amountMinor.value > 0).toList();
+    final shown = spending.take(6);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const _Heading('Where it went'),
+      if (spending.isEmpty) _Nothing(entity.isBusiness ? 'No expenses this month' : 'No spending this month'),
+      for (final (i, c) in shown.indexed)
+        Padding(
+          key: ValueKey(c.accountId.value),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(children: [
+              Positioned.fill(child: ColoredBox(color: scheme.surfaceContainerHighest)),
+              Positioned.fill(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: max(c.amountMinor.value / shown.first.amountMinor.value, 0.03)),
+                  duration: still(context) ? Duration.zero : Duration(milliseconds: 800 + 110 * i), curve: settle,
+                  builder: (_, value, child) => FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: value, child: child),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: (colorOf(accounts[c.accountId.value]?.color) ?? scheme.primary).withValues(alpha: light ? 0.28 : 0.42),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 7, 18, 7),
+                child: Row(spacing: 10, children: [
+                  CategoryIcon(accounts[c.accountId.value]?.icon ?? '•', null, bare: true),
+                  Expanded(child: Text(accounts[c.accountId.value]?.name ?? '', style: text.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  Rolling(money(c.amountMinor.value, entity.currency), style: text.titleMedium),
+                ]),
+              ),
             ]),
           ),
-        ],
-      ),
-    );
+        ),
+      if (spending.length > shown.length) _Nothing('and ${spending.length - shown.length} smaller'),
+    ]);
   }
 }
 
@@ -60,8 +254,8 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-    child: Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.titleSmall)),
+    padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
+    child: Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.titleLarge)),
   );
 }
 
@@ -71,69 +265,7 @@ class _Nothing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+    padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
     child: Text(text, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
   );
-}
-
-class _Summary extends ConsumerWidget {
-  const _Summary(this.summary, {required this.month, required this.now});
-  final Summary summary;
-  final String month;
-  final bool now;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final entity = ref.watch(entityProvider);
-    final accounts = ref.watch(accountByIdProvider);
-    final text = Theme.of(context).textTheme;
-    final quiet = text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
-    final spending = summary.categories.where((c) => c.type == SummaryCategoriesItemType.expense && c.amountMinor.value > 0).toList();
-    final shown = spending.take(6);
-    Widget stat(String label, int minor, TextStyle? style, [String? note]) => Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
-          Text(label, style: quiet),
-          FittedBox(fit: BoxFit.scaleDown, child: Text(money(minor, entity.currency), style: style)),
-          if (note != null) Text(note, style: quiet),
-        ]),
-      ),
-    );
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
-      stat(entity.isBusiness ? 'Expenses' : 'Spent', summary.spendingMinor.value, text.displaySmall),
-      IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
-          Expanded(child: stat('Income', summary.incomeMinor.value, text.titleLarge)),
-          Expanded(child: stat(now ? 'Net worth' : 'Net worth then', summary.netWorthMinor.value, text.titleLarge)),
-        ]),
-      ),
-      Card(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const _Heading('Where it went'),
-          if (spending.isEmpty) _Nothing(entity.isBusiness ? 'No expenses this month' : 'No spending this month'),
-          for (final c in shown)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(spacing: 12, children: [
-                CategoryIcon(accounts[c.accountId.value]?.icon, accounts[c.accountId.value]?.color),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
-                    Row(spacing: 12, children: [
-                      Expanded(child: Text(accounts[c.accountId.value]?.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                      Text(money(c.amountMinor.value, entity.currency), style: text.titleSmall),
-                    ]),
-                    FractionallySizedBox(
-                      widthFactor: max(c.amountMinor.value / shown.first.amountMinor.value, 0.01),
-                      child: Container(height: 6, decoration: BoxDecoration(color: MoneyColors.of(context).bar, borderRadius: const BorderRadius.horizontal(right: Radius.circular(4)))),
-                    ),
-                  ]),
-                ),
-              ]),
-            ),
-          if (spending.length > shown.length) _Nothing('and ${spending.length - shown.length} smaller') else const SizedBox(height: 8),
-        ]),
-      ),
-    ]);
-  }
 }

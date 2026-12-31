@@ -8,6 +8,8 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myserly/connection.dart';
 import 'package:myserly/main.dart';
+import 'package:myserly/motion.dart';
+import 'package:myserly/screens/add.dart';
 
 const id = '01JAAAAAAAAAAAAAAAAAAAAAAA';
 Map<String, Object?> account(String name, String type, {String currency = 'PKR', int balance = 0}) => {
@@ -52,18 +54,30 @@ class Fake {
   });
 }
 
-Future<void> open(WidgetTester tester, Fake fake, {bool signedIn = true, Size size = const Size(360, 740), double text = 1}) async {
+Future<void> open(WidgetTester tester, Fake fake, {bool signedIn = true, Size size = const Size(360, 740), double text = 1, bool motion = false}) async {
   tester.view
     ..devicePixelRatio = 1
     ..physicalSize = size;
-  tester.platformDispatcher.textScaleFactorTestValue = text;
+  tester.platformDispatcher
+    ..textScaleFactorTestValue = text
+    ..accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: !motion);
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
   FlutterSecureStorage.setMockInitialValues({if (signedIn) 'session': 'token'});
   await useLocale(const Locale('en', 'PK'));
   await tester.pumpWidget(ProviderScope(retry: (_, _) => null, overrides: [httpProvider.overrideWithValue(fake.client)], child: const MyserlyApp()));
-  await tester.pumpAndSettle();
+  motion ? await wait(tester) : await tester.pumpAndSettle();
 }
+
+/// The light never settles, so with motion on, time passes frame by frame.
+Future<void> wait(WidgetTester tester, [int milliseconds = 1500]) async {
+  for (var t = 0; t < milliseconds; t += 50) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// A button of the dock.
+Finder dock(String label) => find.byWidgetPredicate((w) => w is Springy && w.label == label);
 
 Future<void> type(WidgetTester tester, String keys) async {
   for (final key in keys.split('')) {
@@ -100,13 +114,13 @@ void main() {
   testWidgets('an expense is saved with one key, also when trying again', (tester) async {
     final fake = Fake();
     await open(tester, fake);
-    await tester.tap(find.text('Add'));
+    await tester.tap(dock('Add'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.text('Enter an amount'), findsOneWidget);
     await type(tester, '1250.5');
-    expect(find.text('Rs 1,250.5'), findsOneWidget);
+    expect(tester.widget<Semantics>(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Amount')).properties.value, 'Rs 1,250.5');
     expect(find.text('Choose a category'), findsOneWidget);
     await tester.tap(find.text('Food'));
     await tester.pump();
@@ -139,7 +153,7 @@ void main() {
   testWidgets('another currency also asks what it is worth', (tester) async {
     final fake = Fake();
     await open(tester, fake);
-    await tester.tap(find.text('Add'));
+    await tester.tap(dock('Add'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Income'));
     await tester.pumpAndSettle();
@@ -162,7 +176,7 @@ void main() {
 
   testWidgets('a transaction can be deleted', (tester) async {
     await open(tester, Fake());
-    await tester.tap(find.text('Transactions'));
+    await tester.tap(dock('Transactions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bakery').last);
     await tester.pumpAndSettle();
@@ -175,7 +189,7 @@ void main() {
 
   testWidgets('a viewer cannot add or delete', (tester) async {
     await open(tester, Fake(role: 'viewer'));
-    expect(find.text('Add'), findsNothing);
+    expect(dock('Add'), findsNothing);
     await tester.tap(find.text('Bakery').first);
     await tester.pumpAndSettle();
     expect(find.text('Delete'), findsNothing);
@@ -191,7 +205,7 @@ void main() {
   testWidgets('an ended session returns to the sign-in', (tester) async {
     final fake = Fake();
     await open(tester, fake);
-    await tester.tap(find.text('Add'));
+    await tester.tap(dock('Add'));
     await tester.pumpAndSettle();
     fake.fail = 401;
     await type(tester, '5');
@@ -212,14 +226,55 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
   });
 
+  testWidgets('with motion on, saving shows the tick and returns to rolled figures', (tester) async {
+    final fake = Fake();
+    await open(tester, fake, motion: true);
+    expect(find.bySemanticsLabel(RegExp('Rs 450')), findsWidgets);
+    await tester.tap(dock('Add'));
+    await wait(tester);
+    await type(tester, '1250.5');
+    await tester.tap(find.text('Food'));
+    await wait(tester, 300);
+    await tester.tap(find.text('Save'));
+    await wait(tester, 200);
+    expect(find.byType(SavedTick), findsOneWidget);
+    await wait(tester);
+    expect(find.byType(AddScreen), findsNothing);
+    expect(find.textContaining('Expense saved: Rs 1,250.50'), findsOneWidget);
+    expect(fake.requests.where((r) => r.method == 'POST'), hasLength(1));
+    await wait(tester, 25000);
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: 'everything rests after a while');
+  });
+
+  testWidgets('swiping the top changes the month, not past the current one', (tester) async {
+    final fake = Fake();
+    await open(tester, fake);
+    String? from() => fake.requests.lastWhere((r) => r.url.path.endsWith('/summary')).url.queryParameters['from'];
+    final current = from();
+    await tester.fling(find.text('of Rs 90,000 that came in'), const Offset(-200, 0), 900);
+    await tester.pumpAndSettle();
+    expect(from(), current);
+    await tester.fling(find.text('of Rs 90,000 that came in'), const Offset(200, 0), 900);
+    await tester.pumpAndSettle();
+    expect(from(), isNot(current));
+  });
+
+  test('the light is cool with money left and warm without', () {
+    expect(Mood.of(income: 100, spent: 0), Mood.calm);
+    expect(Mood.of(income: 100, spent: 60), Mood.start);
+    expect(Mood.of(income: 100, spent: 250), Mood.warm);
+    expect(Mood.of(income: 0, spent: 0), Mood.start);
+  });
+
   for (final (size, scale) in [(const Size(320, 568), 1.0), (const Size(360, 740), 2.0)]) {
     testWidgets('everything fits at ${size.width} wide with text at $scale', (tester) async {
       await open(tester, Fake(), size: size, text: scale);
-      await tester.tap(find.byType(FloatingActionButton));
+      await tester.tap(dock('Add'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('More'));
+      await tester.tap(dock('More'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('New books'));
       await tester.pumpAndSettle();

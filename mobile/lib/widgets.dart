@@ -7,6 +7,7 @@ import 'connection.dart';
 import 'data.dart';
 import 'dates.dart';
 import 'money.dart';
+import 'motion.dart';
 import 'theme.dart';
 
 class LoadError extends StatelessWidget {
@@ -24,7 +25,7 @@ class LoadError extends StatelessWidget {
   );
 }
 
-/// Shows what is loaded, also while it loads again. Until then a spinner, or what went wrong.
+/// Shows what is loaded, also while it loads again. Until then breathing blocks, or what went wrong.
 class Loaded<T> extends StatelessWidget {
   const Loaded(this.value, {super.key, required this.retry, required this.builder});
   final AsyncValue<T> value;
@@ -35,7 +36,7 @@ class Loaded<T> extends StatelessWidget {
   Widget build(BuildContext context) => switch (value) {
     AsyncValue(hasValue: true, :final value) => builder(value as T),
     AsyncValue(:final error?) => LoadError(error, retry: retry),
-    _ => const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
+    _ => const Loading(),
   };
 }
 
@@ -46,6 +47,22 @@ class Narrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Align(alignment: Alignment.topCenter, heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: child));
+}
+
+/// Room for the dock that floats over the end of each tab.
+double dockSpace(BuildContext context) => MediaQuery.paddingOf(context).bottom + 24;
+
+class TabTitle extends StatelessWidget {
+  const TabTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Narrow(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
+      child: Align(alignment: Alignment.centerLeft, child: Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.headlineLarge))),
+    ),
+  );
 }
 
 class Failure extends StatelessWidget {
@@ -72,24 +89,31 @@ class BusyButton extends StatelessWidget {
   );
 }
 
+/// A category's own colour ("#ff8800"), if it has one.
+Color? colorOf(String? hex) {
+  final value = hex == null ? null : int.tryParse(hex.replaceFirst('#', ''), radix: 16);
+  return value == null ? null : Color(0xff000000 | value);
+}
+
 class CategoryIcon extends StatelessWidget {
-  const CategoryIcon(this.icon, this.color, {super.key, this.fallback});
+  const CategoryIcon(this.icon, this.color, {super.key, this.fallback, this.bare = false});
+  final bool bare;
   final String? icon;
   final String? color;
   final IconData? fallback;
 
   @override
   Widget build(BuildContext context) {
-    final value = color == null ? null : int.tryParse(color!.replaceFirst('#', ''), radix: 16);
+    final own = colorOf(color);
     return ExcludeSemantics(
       child: Container(
-        width: 40, height: 40, alignment: Alignment.center,
+        width: 44, height: 44, alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: value == null ? Theme.of(context).colorScheme.surfaceContainerHighest : Color(0xff000000 | value).withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(10),
+          color: bare ? null : own == null ? Theme.of(context).colorScheme.surfaceContainerHighest : own.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(16),
         ),
         // Always this size: the name next to it grows with the phone's text size.
-        child: icon == null && fallback != null ? Icon(fallback, size: 20) : Text(icon ?? '•', style: const TextStyle(fontSize: 18), textScaler: TextScaler.noScaling),
+        child: icon == null && fallback != null ? Icon(fallback, size: 20) : Text(icon ?? '•', style: const TextStyle(fontSize: 20), textScaler: TextScaler.noScaling),
       ),
     );
   }
@@ -124,10 +148,11 @@ class TransactionRow extends ConsumerWidget {
     final d = describe(t, ref.watch(accountByIdProvider));
     final title = t.payee ?? t.description ?? d.what;
     return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
       leading: CategoryIcon(d.icon, d.color),
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text([if (showDate) showDay(t.date), if (title != d.what) d.what, d.where].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Text(signed(t), style: Theme.of(context).textTheme.titleMedium?.copyWith(color: t.direction == TransactionDirection.in2 ? MoneyColors.of(context).moneyIn : null)),
+      trailing: Text(signed(t), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()], color: t.direction == TransactionDirection.in2 ? MoneyColors.of(context).moneyIn : null)),
       onTap: () => showModalBottomSheet<void>(context: context, isScrollControlled: true, showDragHandle: true, useSafeArea: true, builder: (_) => _Details(t)),
     );
   }
@@ -195,8 +220,12 @@ class _DetailsState extends ConsumerState<_Details> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          Text(signed(t), style: text.headlineMedium),
-          Text(t.payee ?? t.description ?? d.what, style: text.titleMedium),
+          Row(spacing: 14, children: [
+            CategoryIcon(d.icon, d.color),
+            Expanded(child: Text(t.payee ?? t.description ?? d.what, style: text.titleLarge)),
+          ]),
+          const SizedBox(height: 16),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(signed(t), style: text.displaySmall)),
           const SizedBox(height: 12),
           row('Date', showDay(t.date)),
           row(t.toAccountId == null ? 'Account' : 'Accounts', d.where),

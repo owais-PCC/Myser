@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/myser_api.dart' hide Problem;
 import '../connection.dart';
 import '../data.dart';
+import '../motion.dart';
 import '../widgets.dart';
 
 /// Countries offered, with the currency and first month of the financial year each suggests. Same as on the web.
@@ -104,10 +105,7 @@ class _NewBooksScreenState extends ConsumerState<NewBooksScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
               if (widget.first) Text('Welcome, ${me?.name.split(' ').first ?? ''}', style: Theme.of(context).textTheme.headlineMedium),
               Text(widget.first ? 'Set up your books. You can add more later.' : 'Kept separate from your others.'),
-              SegmentedButton(
-                segments: const [ButtonSegment(value: EntityCreateKind.personal, label: Text('Personal')), ButtonSegment(value: EntityCreateKind.business, label: Text('Business'))],
-                selected: {_kind}, showSelectedIcon: false, onSelectionChanged: (s) => setState(() => _kind = s.first),
-              ),
+              Toggle(options: {EntityCreateKind.personal: 'Personal', EntityCreateKind.business: 'Business'}, value: _kind, onChanged: (k) => setState(() => _kind = k)),
               TextField(
                 controller: _name, maxLength: 100, textCapitalization: TextCapitalization.words,
                 decoration: InputDecoration(labelText: 'Name', hintText: personal ? 'Personal' : 'Your business name', counterText: '', errorText: _missing ? 'Enter a name' : null),

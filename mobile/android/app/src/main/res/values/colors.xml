@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#4338ca</color>
+    <!-- The deepest colour of the light the app opens with. -->
+    <color name="launch">#17115c</color>
 </resources>

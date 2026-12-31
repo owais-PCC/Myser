@@ -6,6 +6,7 @@ One Flutter app for both ([ADR-029](../docs/ADR.md#adr-029)). It uses the API in
 |---|---|
 | `lib/connection.dart` | The server's address, sign-in, and errors in plain words |
 | `lib/data.dart` | What the screens load and refresh |
+| `lib/motion.dart`, `shaders/` | Everything that moves ([ADR-030](../docs/ADR.md#adr-030)) |
 | `lib/screens/` | One file per screen |
 | `lib/api/` | Generated from `../docs/openapi.yaml`. Never edit it. |
 

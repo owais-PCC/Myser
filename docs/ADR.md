@@ -39,6 +39,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [027](#adr-027) | How invoices, bills and payments work | 2026-12-31 | Accepted |
 | [028](#adr-028) | How credit notes and vendor credits work | 2026-12-31 | Accepted |
 | [029](#adr-029) | Flutter for Android and iPhone | 2026-12-31 | Accepted |
+| [030](#adr-030) | How the phone app looks and moves | 2026-12-31 | Accepted |
 
 ---
 
@@ -342,3 +343,18 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** The owner wants an app that reaches the App Store with few changes. Plain Kotlin covers only Android, so the iPhone app would be written a second time. Kotlin can share screens with iPhone too (Compose Multiplatform), but Flutter has done so for longer and has more ready-made parts. Signing in through our server needs no new Google settings for each platform, and Apple sign-in will work the same way.
 **Consequences.** Building for iPhone needs a Mac, or a build service that has one, and a paid Apple developer account. Apple also requires another private sign-in next to Google, such as its own, before an app is accepted. Signing in from the app signs that phone's browser out of the web app.
+
+<a id="adr-030"></a>
+## ADR-030: How the phone app looks and moves
+2026-12-31 · Accepted · Adds to [ADR-009](#adr-009)
+
+**Decision.**
+- One signature: a light that drifts slowly behind the month's figure. Its colours follow the share of income that is spent, from cool blue to warm red. The same light opens the app and, in a pale version, takes the colour of the chosen category while adding something.
+- Motion shows what happened: figures roll to their new value, the add screen grows out of its button, a saved entry ends in a tick that folds back into it, and the chosen tab opens to show its name.
+- Indigo stays the brand colour and green still means money in. The typeface is Geist, kept in the app (its licence is in `mobile/assets/fonts/`).
+- The figures are always written out. Colour and motion never carry something that isn't also in words.
+- When the phone is set to reduce motion, everything stands still. The light comes to rest after about 20 seconds, to spare the battery.
+- All motion is in `mobile/lib/motion.dart` and `mobile/shaders/`, without an animation library.
+
+**Why.** The owner wants a design that brings people back. One idea that says something about the user's money lasts longer than many separate effects.
+**Consequences.** Smoothness has to be judged on real phones, including slower ones. The web app keeps its plainer look until it is redesigned in the same direction.

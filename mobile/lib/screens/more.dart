@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../connection.dart';
 import '../data.dart';
 import '../money.dart';
+import '../motion.dart';
 import '../widgets.dart';
 import 'new_books.dart';
 
@@ -16,15 +17,17 @@ class MoreTab extends ConsumerWidget {
     final me = ref.watch(meProvider).value;
     final open = ref.watch(entityProvider);
     final text = Theme.of(context).textTheme;
-    Widget section(String title, List<Widget> children) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(4, 16, 4, 8), child: Semantics(header: true, child: Text(title, style: text.titleSmall))),
-      Card(child: Column(children: children)),
-    ]);
+    var order = 0;
+    Widget section(String title, List<Widget> children) => Enter(order: order += 2, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.fromLTRB(4, 20, 4, 8), child: Semantics(header: true, child: Text(title, style: text.titleSmall))),
+      Card(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(children: children))),
+    ]));
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      padding: EdgeInsets.fromLTRB(0, MediaQuery.paddingOf(context).top, 0, dockSpace(context)),
       children: [
+        const TabTitle('More'),
         Narrow(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             section('Accounts', [
               Loaded(ref.watch(accountsProvider), retry: () => ref.invalidate(accountsProvider), builder: (accounts) => Column(children: [
                 for (final a in accounts.where((a) => a.isWallet && !a.archived))
@@ -57,7 +60,7 @@ class MoreTab extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               child: Text('Budgets, reports, invoices and settings are on the website for now.', style: text.bodySmall, textAlign: TextAlign.center),
             ),
-          ]),
+          ])),
         ),
       ],
     );

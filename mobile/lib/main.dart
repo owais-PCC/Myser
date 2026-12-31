@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'connection.dart';
 import 'data.dart';
+import 'motion.dart';
 import 'screens/home.dart';
 import 'screens/new_books.dart';
 import 'screens/sign_in.dart';
@@ -51,7 +52,7 @@ class _Gate extends ConsumerWidget {
       if (before?.value != null && now.value == null) Navigator.of(context).popUntil((route) => route.isFirst);
     });
     final session = ref.watch(sessionProvider);
-    if (session.isLoading) return const Scaffold();
+    if (session.isLoading) return const _Opening();
     if (session.value == null) return const SignInScreen();
     return switch (ref.watch(booksProvider)) {
       AsyncValue(hasValue: true, value: null) => const NewBooksScreen(first: true),
@@ -64,7 +65,14 @@ class _Gate extends ConsumerWidget {
           ]),
         ),
       ),
-      _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      _ => const _Opening(),
     };
   }
+}
+
+class _Opening extends StatelessWidget {
+  const _Opening();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: LivingLight(Mood.start, child: Center(child: Mark(size: 72))));
 }

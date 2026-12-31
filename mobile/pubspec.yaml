@@ -26,3 +26,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon.png
+    - assets/fonts/OFL.txt
+  shaders:
+    - shaders/light.frag
+  fonts:
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/Geist.ttf
