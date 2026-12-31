@@ -63,7 +63,7 @@ Status: DRAFT for approval. No code has been changed for this plan.
 - **P0-1** Commit in-flight work (MYS-0) in the planned split commits.
 - **P0-2** Repo hygiene: remove `logcat.txt` and `scratch/`, add them to `.gitignore`, fix README/doc links.
 - **P0-3** Tag the current Capacitor app as `capacitor-beta-final`; stop feature work on it.
-- **P0-4** Ledger data model doc: accounts, journal entries and lines, entities, members, contacts, documents, recurring rules.
+- **P0-4** Ledger data model doc: accounts, journal entries and lines, entities, members, contacts, documents, recurring rules. **Draft written, awaiting approval:** [docs/ledger-data-model.md](./docs/ledger-data-model.md).
 - **P0-5** OpenAPI v0 for auth, entities, accounts, journal entries, transactions, receipts.
 - **P0-6** Design system v0: tokens, components, the screens of personal mode (redesign, not a port).
 - **P0-7** Sync spec: operation log format, idempotency, conflict rules, test vectors.
