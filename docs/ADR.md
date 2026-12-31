@@ -171,7 +171,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-017"></a>
 ## ADR-017: Keep the amounts typed when paying from a foreign wallet
-2026-12-31 · Proposed (built, added while implementing ADR-010)
+2026-12-31 · Accepted
 
 **Decision.** `journal_lines` has an extra column, `entered_minor`. It holds a split as the user typed it when the paying wallet isn't in the entity's currency.
 **Why.** Categories are kept in the entity's currency, so the typed amount would otherwise be lost. Converting back doesn't give the exact figure because of rounding.
