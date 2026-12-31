@@ -1,0 +1,11 @@
+# Makes lib/api from the API contract. Run `dart run swagger_parser` after changing docs/openapi.yaml.
+swagger_parser:
+  schema_path: ../docs/openapi.yaml
+  output_directory: lib/api
+  generation:
+    root_api_class_name: MyserApi
+    http_client: http
+    serializer: plain
+    # A phone keeps an old version of the app for a while. It must not fail on values added later.
+    unknown_enum_values: preserve
+    page_width: 120

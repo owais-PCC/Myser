@@ -1,6 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { bearer } from 'better-auth/plugins';
+import { bearer, oneTimeToken } from 'better-auth/plugins';
 import { connect } from './db/client.ts';
 import { authAccount, authSession, authUser, authVerification } from './db/schema.ts';
 import type { Env } from './env.ts';
@@ -29,7 +29,9 @@ function createAuth(env: Env) {
     ...(local && { databaseHooks: { user: { create: { before: async (user) => ({ data: { ...user, emailVerified: true } }) } } } }),
     // Always asks which Google account. Otherwise "Use another account" would return with the same one.
     socialProviders: { ...(google && { google: { ...google, prompt: 'select_account' as const } }), ...(apple && { apple }) },
-    plugins: [bearer({ requireSignature: true })],
+    plugins: [bearer({ requireSignature: true }), oneTimeToken({ storeToken: 'hashed', expiresIn: 2 })],
+    // Codes for the phone app only go through app-sign-in.ts, which checks who they are for.
+    disabledPaths: ['/one-time-token/generate', '/one-time-token/verify'],
     advanced: { cookiePrefix: 'myser', ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
     telemetry: { enabled: false },
   });

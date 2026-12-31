@@ -15,7 +15,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [003](#adr-003) | Cloudflare Workers, D1 and R2 | 2026-12-16 | Accepted |
 | [004](#adr-004) | Replace Firebase Auth | 2026-12-16 | Accepted |
 | [005](#adr-005) | React + Vite web app | 2026-12-16 | Accepted |
-| [006](#adr-006) | Native Kotlin Android, iOS later, freeze the Capacitor app | 2026-12-16 | Accepted |
+| [006](#adr-006) | Native Kotlin Android, iOS later, freeze the Capacitor app | 2026-12-16 | Replaced by [029](#adr-029) |
 | [007](#adr-007) | No Budget/Tracker modes | 2026-12-16 | Accepted |
 | [008](#adr-008) | Accounting rules on the server, one OpenAPI contract | 2026-12-16 | Accepted |
 | [009](#adr-009) | Visual design base | 2026-12-31 | Accepted |
@@ -38,6 +38,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [026](#adr-026) | One Worker serves the web app and the API | 2026-12-31 | Accepted |
 | [027](#adr-027) | How invoices, bills and payments work | 2026-12-31 | Accepted |
 | [028](#adr-028) | How credit notes and vendor credits work | 2026-12-31 | Accepted |
+| [029](#adr-029) | Flutter for Android and iPhone | 2026-12-31 | Accepted |
 
 ---
 
@@ -81,7 +82,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-006"></a>
 ## ADR-006: Native Kotlin Android, iOS later, freeze the Capacitor app
-2026-12-16 · Accepted
+2026-12-16 · Replaced by [ADR-029](#adr-029) on 2026-12-31, except that the Capacitor app stays frozen and testing is on real phones
 
 **Decision.** Android is Kotlin with Jetpack Compose. iOS starts after the API and Android have proved the contract. The Capacitor app is frozen as the beta (tag `capacitor-beta-final`). Testing is on physical devices over USB, never emulators.
 **Why.** iOS waits so the contract is proven first. Emulators are out because the development PC has 2 cores and under 8 GB of memory. The reason for going native was not recorded.
@@ -326,3 +327,18 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** An issued invoice never changes, so a return or a wrong price needs a document of its own. Keeping "issue" and "use" apart covers returns on invoices that were already paid.
 **Consequences.** The database needed one new column and two replaced triggers. A credit isn't limited to the amount of the invoice it is about. An accountant still has to confirm what a credit note must show in each country.
+
+<a id="adr-029"></a>
+## ADR-029: Flutter for Android and iPhone
+2026-12-31 · Accepted · Replaces [ADR-006](#adr-006)
+
+**Decision.**
+- The phone app is written once, in Flutter, for Android and iPhone. It lives in `mobile/`. Android comes first. The old Capacitor app stays frozen, and its features are the checklist for the new one.
+- The app is new code on the new API, not a port. The old app kept its data on the phone and in Firebase.
+- Its API client is generated from `docs/openapi.yaml` (ADR-008), in Dart. Values the app doesn't know, such as a new kind of transaction, must not break it, because phones keep old versions for a while.
+- It shows Material 3 with the web app's colours (ADR-009) on both platforms, and has no offline mode (ADR-014).
+- Sign-in happens on our own server, in the phone's browser. The server then sends the app a code that works once, within two minutes, and only for the app that asked (PKCE). The app gets its own session and keeps it in the phone's secure storage. The browser is signed out again.
+- The app's id is `com.tezztechnologies.myserly`, so it can be installed next to the old one (`com.owais.myser`). The id can't change once the app is in a store.
+
+**Why.** The owner wants an app that reaches the App Store with few changes. Plain Kotlin covers only Android, so the iPhone app would be written a second time. Kotlin can share screens with iPhone too (Compose Multiplatform), but Flutter has done so for longer and has more ready-made parts. Signing in through our server needs no new Google settings for each platform, and Apple sign-in will work the same way.
+**Consequences.** Building for iPhone needs a Mac, or a build service that has one, and a paid Apple developer account. Apple also requires another private sign-in next to Google, such as its own, before an app is accepted. Signing in from the app signs that phone's browser out of the web app.

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { appSignIn } from './app-sign-in.ts';
 import { authFor } from './auth.ts';
 import { connect } from './db/client.ts';
 import type { Env } from './env.ts';
@@ -34,6 +35,7 @@ app.use('*', async (c, next) => {
 });
 
 app.get('/health', (c) => c.json({ ok: true }));
+app.route('/auth/app', appSignIn);
 app.on(['GET', 'POST'], '/auth/*', (c) => authFor(c.env).handler(c.req.raw));
 
 app.use('/v1/*', async (c, next) => {

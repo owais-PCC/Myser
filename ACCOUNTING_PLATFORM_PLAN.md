@@ -12,8 +12,7 @@ Status: APPROVED 2026-12-31. Decisions, dates and reasons are kept in [docs/ADR.
 | Web | React + Vite SPA, served by the API's Worker (ADR-026). Decided 2026-12-16, hosting changed 2026-12-31. |
 | Markets | Pakistan (PKR, sales tax) and Australia (AUD, GST) first. Tax rates are per-entity data, not hard-coded. |
 | Tiers | Both personal and business have a free tier. Paid-tier contents still open. |
-| Android | Native Kotlin + Jetpack Compose. |
-| iOS | Later, after the API and Android prove the contract. |
+| Phones | Flutter, one app for Android and iPhone, Android first ([ADR-029](./docs/ADR.md#adr-029)). |
 | App modes | Removed (2026-12-16). No Budget/Tracker modes; a monthly limit and category budgets are optional and can be added any time. |
 | Design | Indigo (#4338ca) theme; green only for money in and Groceries. shadcn/ui (on Base UI) for web, Material 3 for Android, one shared token set. |
 | Testing | Physical devices over USB only. No emulators, ever. |
@@ -35,7 +34,7 @@ Status: APPROVED 2026-12-31. Decisions, dates and reasons are kept in [docs/ADR.
 ## Architecture
 1. **Ledger core.** Accounts, balanced journal entries, immutable history (void = reversal), period locking. Personal "expense" is a UI shortcut over a real journal entry.
 2. **All accounting rules server-side.** Clients never compute balances. This is what prevents Android/iOS/web drift.
-3. **One contract.** OpenAPI spec is the source of truth; Kotlin, Swift and TypeScript clients are generated from it.
+3. **One contract.** OpenAPI spec is the source of truth; Dart and TypeScript clients are generated from it.
 4. **Shared specs.** One design-system doc, one screen/flow list, both followed by every client.
 5. **Online only.** No offline support or sync in the first version ([ADR-014](./docs/ADR.md#adr-014)). Writes carry an idempotency key so a retry never records twice.
 
@@ -55,9 +54,9 @@ Status: APPROVED 2026-12-31. Decisions, dates and reasons are kept in [docs/ADR.
 | 1 | Backend core | Workers + D1 project, auth, entities and roles, ledger tables, posting service, audit log, full tests. **Built 2026-12-31 in [api/](./api/README.md); test version online.** |
 | 2 | Web app | React web app for personal mode: dashboard, transactions, budgets, reports, receipts. Responsive, keyboard-friendly, data tables. *Started 2026-12-31 in `web/`: sign-in, overview, transactions, accounts, receipts, budgets, reports, recurring, members. Personal mode is complete; a test version is online, see [docs/DEPLOY.md](./docs/DEPLOY.md).* |
 | 3 | Data migration | Import path for existing Firebase beta users into the new ledger. |
-| 4 | Android (Kotlin) | Personal mode to parity with today's app, then ML Kit receipts, share-target. USB-device testing. |
+| 4 | Phone app (Flutter) | Personal mode to parity with today's app, then receipt scanning and sharing receipts to it. Tested on real phones. *Started 2026-12-31 in `mobile/`: sign-in, overview, transactions, adding expenses and income.* |
 | 5 | Business mode | Contacts, invoices, bills, credits, payments, tax, reports, reconciliation. Web first, then Android. On the web everything but reconciliation is built ([ADR-027](./docs/ADR.md#adr-027), [ADR-028](./docs/ADR.md#adr-028)). |
-| 6 | Polish and launch | Billing tiers, security review, backups, store listings. iOS starts here. |
+| 6 | Polish and launch | Billing tiers, security review, backups, store listings. The iPhone version is released here. |
 
 ## Phase 0 tickets (proposed)
 - **P0-1** Commit in-flight work (MYS-0) in the planned split commits.

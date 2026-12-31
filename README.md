@@ -2,7 +2,7 @@
 
 Myser is a cross-platform personal financial tracking application built with Next.js, React, SQLite (`sql.js`), Firebase, and Capacitor.
 
-> **Direction (Dec 2026):** Myser is becoming a standalone accounting app (individuals, then small businesses) on Cloudflare Workers + D1, a React web app and native Kotlin Android. The Capacitor app in this repo is frozen as the beta (git tag `capacitor-beta-final`). See [ACCOUNTING_PLATFORM_PLAN.md](./ACCOUNTING_PLATFORM_PLAN.md).
+> **Direction (Dec 2026):** Myser is becoming a standalone accounting app (individuals, then small businesses) on Cloudflare Workers + D1, a React web app and a Flutter app for Android and iPhone. The Capacitor app in this repo is frozen as the beta (git tag `capacitor-beta-final`). See [ACCOUNTING_PLATFORM_PLAN.md](./ACCOUNTING_PLATFORM_PLAN.md).
 
 ## 📚 Project Guides & Documentation
 
