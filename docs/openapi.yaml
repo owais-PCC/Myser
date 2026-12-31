@@ -208,7 +208,10 @@ paths:
       tags: [Members]
       operationId: createInvite
       summary: Invite someone (admin)
-      description: The link is returned once, for the inviter to share. The API does not send email in v0.
+      description: >
+        The link is returned once, for the inviter to share. The API does not send email in v0.
+        A new invite replaces an open one for the same address. An invite stops working when
+        the person who made it is no longer an owner or admin.
       requestBody:
         required: true
         content:
@@ -233,6 +236,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Invalid' }
 
   /entities/{entityId}/invites/{inviteId}:
@@ -248,6 +252,29 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /invites/preview:
+    post:
+      tags: [Members]
+      operationId: previewInvite
+      summary: See what an invite token opens, without joining
+      description: Refuses for the same reasons as accepting would.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/InvitePreview' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /invites/accept:
     post:
@@ -1043,6 +1070,14 @@ components:
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
         created_at: { type: string, format: date-time }
+    InvitePreview:
+      type: object
+      required: [entity_name, invited_by, role, expires_at]
+      properties:
+        entity_name: { type: string }
+        invited_by: { type: string }
+        role: { $ref: '#/components/schemas/InviteRole' }
+        expires_at: { type: string, format: date-time }
     Invite:
       type: object
       required: [id, email, role, expires_at, created_at]

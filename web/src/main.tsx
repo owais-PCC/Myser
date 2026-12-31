@@ -8,8 +8,10 @@ import { meQuery, queryClient } from './api/queries';
 import { Layout } from './components/Layout';
 import { LoadError, Skeleton } from './components/ui/misc';
 import './index.css';
+import { keptInvite } from './lib/invite';
 import { Accounts } from './pages/Accounts';
 import { Budgets } from './pages/Budgets';
+import { Invite, InviteLink } from './pages/Invite';
 import { Overview } from './pages/Overview';
 import { Recurring } from './pages/Recurring';
 import { Reports } from './pages/Reports';
@@ -26,8 +28,9 @@ function SignedIn({ children }: { children: (me: Me) => ReactNode }) {
   return <main className="grid min-h-dvh place-content-center" aria-busy><Skeleton className="size-12" /></main>;
 }
 
-/** Opens the books used last, or sets up the first ones. */
+/** Opens a waiting invite, the books used last, or sets up the first ones. */
 function Home({ me }: { me: Me }) {
+  if (keptInvite()) return <Navigate to="/invite" replace />;
   const last = localStorage.getItem('myser.last-entity');
   const entity = me.entities.find((e) => e.id === last) ?? me.entities[0];
   return <Navigate to={entity ? `/e/${entity.id}` : '/new'} replace />;
@@ -36,6 +39,7 @@ function Home({ me }: { me: Me }) {
 const router = createBrowserRouter([
   { path: '/signin', element: <SignIn /> },
   { path: '/', element: <SignedIn>{(me) => <Home me={me} />}</SignedIn> },
+  { path: '/invite', element: <InviteLink><SignedIn>{(me) => <Invite me={me} />}</SignedIn></InviteLink> },
   { path: '/new', element: <SignedIn>{(me) => <Welcome me={me} />}</SignedIn> },
   {
     path: '/e/:entityId',

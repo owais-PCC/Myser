@@ -18,6 +18,9 @@ export type IncomeAndSpending = S['IncomeAndSpending'];
 export type NetWorth = S['NetWorth'];
 export type RecurringRule = S['RecurringRule'];
 export type RecurringInput = S['RecurringInput'];
+export type Member = S['Member'];
+export type Invite = S['Invite'];
+export type InvitePreview = S['InvitePreview'];
 type Range = { from: string; to: string };
 type Page<T> = { data: T[]; next_cursor: string | null };
 
@@ -81,6 +84,18 @@ export const api = {
   createEntity: (body: EntityCreate, key: string): Promise<Entity> => write('POST', '/entities', body, key),
   updateEntity: (id: string, body: S['EntityUpdate']): Promise<Entity> => write('PATCH', `/entities/${id}`, body),
   deleteEntity: (id: string): Promise<void> => write('DELETE', `/entities/${id}`),
+
+  members: async (id: string, signal?: AbortSignal): Promise<Member[]> => (await get(`/entities/${id}/members`, signal)).data,
+  updateMember: (id: string, user: string, role: Member['role']): Promise<Member> => write('PATCH', `/entities/${id}/members/${user}`, { role }),
+  removeMember: (id: string, user: string): Promise<void> => write('DELETE', `/entities/${id}/members/${user}`),
+  invites: async (id: string, signal?: AbortSignal): Promise<Invite[]> => (await get(`/entities/${id}/invites`, signal)).data,
+  /** Repeating this replaces the first link, so it needs no key. */
+  createInvite: (id: string, body: Pick<Invite, 'email' | 'role'>): Promise<{ invite: Invite; url: string }> => write('POST', `/entities/${id}/invites`, body),
+  revokeInvite: (id: string, invite: string): Promise<void> => write('DELETE', `/entities/${id}/invites/${invite}`),
+  /** Sent as a POST only to keep the token out of addresses and logs. */
+  previewInvite: (token: string, signal?: AbortSignal): Promise<InvitePreview> =>
+    send('/v1/invites/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }), signal }),
+  acceptInvite: (token: string): Promise<Entity> => write('POST', '/invites/accept', { token }),
 
   accounts: async (id: string, signal?: AbortSignal): Promise<Account[]> =>
     (await get(`/entities/${id}/accounts?include_archived=true`, signal)).data,

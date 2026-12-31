@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { api } from '@/api/client';
 import { useBooks } from '@/api/queries';
+import { Members } from '@/components/Members';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/dialog';
 import { FormError, Input, Select } from '@/components/ui/form';
@@ -62,6 +63,7 @@ export function Settings() {
           </fieldset>
         </form>
       </Card>
+      <Members />
       <Card className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm">
         <div><p className="font-medium">{me.name}</p><p className="text-muted-foreground wrap-anywhere">{me.email}</p></div>
         <Button variant="outline" onClick={() => void signOut(client)}>Sign out</Button>

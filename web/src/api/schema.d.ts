@@ -126,7 +126,7 @@ export interface paths {
         put?: never;
         /**
          * Invite someone (admin)
-         * @description The link is returned once, for the inviter to share. The API does not send email in v0.
+         * @description The link is returned once, for the inviter to share. The API does not send email in v0. A new invite replaces an open one for the same address. An invite stops working when the person who made it is no longer an owner or admin.
          */
         post: operations["createInvite"];
         delete?: never;
@@ -150,6 +150,26 @@ export interface paths {
         post?: never;
         /** Revoke an invite (admin) */
         delete: operations["revokeInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invites/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See what an invite token opens, without joining
+         * @description Refuses for the same reasons as accepting would.
+         */
+        post: operations["previewInvite"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -784,6 +804,13 @@ export interface components {
             role: components["schemas"]["Role"];
             /** Format: date-time */
             created_at: string;
+        };
+        InvitePreview: {
+            entity_name: string;
+            invited_by: string;
+            role: components["schemas"]["InviteRole"];
+            /** Format: date-time */
+            expires_at: string;
         };
         Invite: {
             id: components["schemas"]["Id"];
@@ -1595,6 +1622,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["Invalid"];
         };
     };
@@ -1620,6 +1648,35 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    previewInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitePreview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     acceptInvite: {

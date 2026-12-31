@@ -167,19 +167,39 @@ describe('entities', () => {
       return r.body.code ?? r.status;
     };
     const first = await make(guest.email);
+    const preview = (u: typeof guest, token: string) => u.call('POST', '/invites/preview', { body: { token } });
+    expect((await preview(other, first.token)).body.code).toBe('email_mismatch');
+    expect((await preview(guest, first.token)).body).toMatchObject({ entity_name: b.entity.name, role: 'viewer' });
     expect(await accept(other, first.token)).toBe('email_mismatch');
     expect(await accept(unverified, (await make(unverified.email)).token)).toBe('email_mismatch');
     expect(await accept(guest, first.token)).toBe(200);
     expect(await accept(guest, first.token)).toBe('not_found');
-    expect(await accept(guest, (await make(guest.email)).token)).toBe('already_member');
+    expect((await preview(guest, first.token)).status).toBe(404);
+    expect((await owner.call('POST', `${b.at}/invites`, { body: { email: guest.email, role: 'admin' } })).body.code).toBe('already_member');
     const late = await make(other.email);
     await w.sql(`UPDATE entity_invites SET expires_at = '2020-01-01' WHERE id = ?`, late.id);
     expect(await accept(other, late.token)).toBe('invite_expired');
-    const revoked = await make(other.email);
+    const replaced = await make(other.email);
+    const revoked = await make(other.email.toUpperCase());
+    expect(await accept(other, replaced.token)).toBe('not_found');
     expect((await owner.ok('GET', `${b.at}/invites`)).data.map((i: any) => i.id)).toContain(revoked.id);
     await owner.ok('DELETE', `${b.at}/invites/${revoked.id}`);
     expect(await accept(other, revoked.token)).toBe('not_found');
     expect(await w.sql('SELECT id FROM entity_invites WHERE token_hash = ?', revoked.token)).toEqual([]);
+  });
+
+  test('an invite ends with the right to invite of who made it', async () => {
+    const [owner, admin, friend] = [await w.signUp(), await w.signUp(), await w.signUp()];
+    const b = await openBooks(owner);
+    const invite = async (by: typeof owner, email: string, role: string) => (await by.ok('POST', `${b.at}/invites`, { email, role })).url.split('#')[1];
+    await admin.ok('POST', '/invites/accept', { token: await invite(owner, admin.email, 'admin') });
+    const token = await invite(admin, friend.email, 'admin');
+    expect((await owner.ok('GET', `${b.at}/invites`)).data).toHaveLength(1);
+    await owner.ok('PATCH', `${b.at}/members/${admin.id}`, { role: 'viewer' });
+    expect((await friend.call('POST', '/invites/accept', { body: { token } })).status).toBe(404);
+    await owner.ok('DELETE', `${b.at}/members/${admin.id}`);
+    expect((await friend.call('POST', '/invites/accept', { body: { token } })).status).toBe(404);
+    expect((await owner.ok('GET', `${b.at}/invites`)).data).toEqual([]);
   });
 });
 

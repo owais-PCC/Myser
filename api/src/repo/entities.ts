@@ -147,7 +147,7 @@ const isMember = (scope: Scope, userId: string) =>
 const notLastOwner = (scope: Scope) =>
   sql`(${t.entityMembers.role} <> 'owner' OR (SELECT COUNT(*) FROM entity_members m WHERE m.entity_id = ${scope.entity.id} AND m.role = 'owner') > 1)`;
 
-const soleOwner = () => new ApiError('sole_owner', 'An entity needs at least one owner. Make someone else an owner first.');
+const soleOwner = () => new ApiError('sole_owner', 'There must be at least one owner. Make someone else an owner first.');
 
 export async function updateMember(scope: Scope, userId: string, role: Role) {
   const member = await getMember(scope, userId);
@@ -183,22 +183,33 @@ const inviteColumns = {
   created_at: t.entityInvites.createdAt,
 };
 
+/** Not used yet, and whoever made it may still invite. Otherwise a removed admin could come back with a link made earlier. */
+const isOpen = () => and(
+  isNull(t.entityInvites.acceptedAt),
+  sql`EXISTS (SELECT 1 FROM entity_members m WHERE m.entity_id = ${t.entityInvites.entityId} AND m.user_id = ${t.entityInvites.invitedBy} AND m.role IN ('owner', 'admin'))`,
+);
+
 export const listInvites = ({ db, entity }: Scope) =>
   db.select(inviteColumns).from(t.entityInvites)
-    .where(and(eq(t.entityInvites.entityId, entity.id), isNull(t.entityInvites.acceptedAt), gt(t.entityInvites.expiresAt, nowIso())))
+    .where(and(eq(t.entityInvites.entityId, entity.id), isOpen(), gt(t.entityInvites.expiresAt, nowIso())))
     .orderBy(t.entityInvites.createdAt);
 
 export async function createInvite(scope: Scope, input: { email: string; role: 'admin' | 'bookkeeper' | 'viewer' }, webOrigin: string) {
+  const email = input.email.toLowerCase();
+  if ((await listMembers(scope)).some((m) => m.email.toLowerCase() === email)) throw new ApiError('already_member', `${email} is already a member`);
   const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const now = new Date();
   const invite = {
     id: newId(),
-    email: input.email.toLowerCase(),
+    email,
     role: input.role,
     expiresAt: new Date(now.getTime() + INVITE_DAYS * 86_400_000).toISOString(),
     createdAt: now.toISOString(),
   };
   await commit(scope.db, [
+    // Only the newest link for an address works.
+    scope.db.delete(t.entityInvites)
+      .where(and(eq(t.entityInvites.entityId, scope.entity.id), eq(t.entityInvites.email, email), isNull(t.entityInvites.acceptedAt))),
     scope.db.insert(t.entityInvites).values({ ...invite, entityId: scope.entity.id, tokenHash: await sha256(token), invitedBy: scope.userId }),
     audit(scope, 'invite.create', invite.id, { after: { email: invite.email, role: invite.role } }),
   ]);
@@ -217,15 +228,33 @@ export async function revokeInvite(scope: Scope, inviteId: string): Promise<void
   await audit(scope, 'invite.revoke', inviteId, { before: removed[0] });
 }
 
-export async function acceptInvite(db: Db, user: { id: string; email: string; emailVerified: boolean }, token: string) {
+type Guest = { id: string; email: string; emailVerified: boolean };
+
+/** The invite behind a link, if this user may accept it. */
+async function findInvite(db: Db, user: Guest, token: string) {
   const [invite] = await db.select().from(t.entityInvites)
-    .where(and(eq(t.entityInvites.tokenHash, await sha256(token)), isNull(t.entityInvites.acceptedAt)));
+    .where(and(eq(t.entityInvites.tokenHash, await sha256(token)), isOpen()));
   if (!invite) throw notFound('Invite');
   if (invite.expiresAt <= nowIso()) throw new ApiError('invite_expired', 'This invite has expired. Ask for a new one.');
   if (!user.emailVerified || user.email.toLowerCase() !== invite.email) {
     throw new ApiError('email_mismatch', 'This invite is for a different email address');
   }
   if (await openEntity(db, user.id, invite.entityId)) throw new ApiError('already_member', 'You are already a member');
+  return invite;
+}
+
+/** What the user is about to join. */
+export async function previewInvite(db: Db, user: Guest, token: string) {
+  const invite = await findInvite(db, user, token);
+  const [found] = await db.select({ entity_name: t.entities.name, invited_by: t.authUser.name }).from(t.entities)
+    .innerJoin(t.authUser, eq(t.authUser.id, invite.invitedBy))
+    .where(and(eq(t.entities.id, invite.entityId), eq(t.entities.status, 'active')));
+  if (!found) throw notFound('Invite');
+  return { ...found, role: invite.role, expires_at: invite.expiresAt };
+}
+
+export async function acceptInvite(db: Db, user: Guest, token: string) {
+  const invite = await findInvite(db, user, token);
   const now = nowIso();
   await commit(db, [
     // Copies the role from the invite only if it is still open, in case it was revoked meanwhile.
@@ -233,7 +262,7 @@ export async function acceptInvite(db: Db, user: { id: string; email: string; em
       db.select({
         entityId: t.entityInvites.entityId, userId: sql<string>`${user.id}`.as('user_id'), role: t.entityInvites.role,
         createdAt: sql<string>`${now}`.as('created_at'), updatedAt: sql<string>`${now}`.as('updated_at'),
-      }).from(t.entityInvites).where(and(eq(t.entityInvites.id, invite.id), isNull(t.entityInvites.acceptedAt))),
+      }).from(t.entityInvites).where(and(eq(t.entityInvites.id, invite.id), isOpen())),
     ),
     db.update(t.entityInvites).set({ acceptedAt: now }).where(eq(t.entityInvites.id, invite.id)),
     audit({ db, userId: user.id, entity: { id: invite.entityId } }, 'invite.accept', invite.id),

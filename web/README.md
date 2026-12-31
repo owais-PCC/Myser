@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 and create an account with any email. That form exists only in local development. The Google and Apple buttons need their keys in the API.
+Open http://localhost:5173 and create an account with any email. That form exists only in local development. To try an invite, open its link in a private window and create an account with the invited address. The Google and Apple buttons need their keys in the API.
 
 `npm test` runs the unit tests, `npm run check` checks types and `npm run build` makes the site in `dist/`. After changing `docs/openapi.yaml`, run `npm run api` to update the types.
 

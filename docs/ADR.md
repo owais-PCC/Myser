@@ -33,7 +33,8 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [021](#adr-021) | Email sign-in only on localhost | 2026-12-31 | Accepted |
 | [022](#adr-022) | How budgets work | 2026-12-31 | Accepted |
 | [023](#adr-023) | Personal reports and exports | 2026-12-31 | Accepted |
-| [024](#adr-024) | How recurring entries work | 2026-12-31 | Proposed |
+| [024](#adr-024) | How recurring entries work | 2026-12-31 | Accepted |
+| [025](#adr-025) | How people are invited | 2026-12-31 | Proposed |
 
 ---
 
@@ -245,7 +246,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-024"></a>
 ## ADR-024: How recurring entries work
-2026-12-31 · Proposed (built)
+2026-12-31 · Accepted
 
 **Decision.**
 - A rule holds the transaction or transfer to repeat, a frequency (every N days, weeks, months or years), a first date and an optional last date. Every date is counted from the first one, so nothing drifts.
@@ -259,3 +260,18 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** The beta only caught up when the app was opened, and its dates moved a day early in Pakistan and Australia. On the server it works without any device being on.
 **Consequences.** One hourly run handles at most 60 rules, because D1 limits the queries of one run. That is about 1,400 a day. Before there are thousands of users, this needs Cloudflare Queues.
+
+<a id="adr-025"></a>
+## ADR-025: How people are invited
+2026-12-31 · Proposed (built)
+
+**Decision.**
+- An owner or admin enters an email address and a role, and gets a link to send themselves. Myserly sends no email.
+- A link works once, for 7 days, and only for someone signed in with that verified address. The server stores only a hash of it, so it is shown once.
+- Inviting an address again replaces its earlier link. An invite also stops working when the person who made it is no longer an owner or admin, so someone removed can't come back with a link they made before.
+- The person invited sees who invited them, to what and as what before joining. The others see their name and address.
+- The app calls the bookkeeper role "Editor", which also fits a household. The API keeps `bookkeeper`.
+- Everything a member added stays when they leave.
+
+**Why.** Sending email needs a provider, a verified domain and handling of bounces. People can send the link with any app they already use. Binding it to an address means a forwarded link is useless to anyone else.
+**Consequences.** Someone who hides their address with Apple has to be invited at the address Apple made for them. The app shows it to them. Sending the link by email can be added without changing stored data.

@@ -1,8 +1,16 @@
-import { keepPreviousData, QueryClient, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, QueryCache, QueryClient, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, use } from 'react';
-import { api, ConnectionError, type Account, type Entity, type Me, type TransactionFilter } from './client';
+import { api, ApiError, ConnectionError, type Account, type Entity, type Me, type TransactionFilter } from './client';
 
-export const queryClient = new QueryClient({
+export const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({
+    // Refused although the page offered it: this user was removed or their role was changed meanwhile.
+    onError: (error, query) => {
+      if (query.queryKey[0] === 'entity' && error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        void queryClient.invalidateQueries({ queryKey: ['me'] });
+      }
+    },
+  }),
   defaultOptions: {
     // 'always': fail at once when offline. The default would hold a save back and send it later (ADR-014: no queue).
     queries: { staleTime: 30_000, networkMode: 'always', retry: (count, error) => error instanceof ConnectionError && count < 1 },
@@ -20,6 +28,10 @@ export const BooksContext = createContext<Books | null>(null);
 export const useBooks = () => use(BooksContext)!;
 
 export const useAccounts = (id: string) => useQuery({ queryKey: inEntity(id, 'accounts'), queryFn: ({ signal }) => api.accounts(id, signal) });
+
+export const useMembers = (id: string) => useQuery({ queryKey: inEntity(id, 'members'), queryFn: ({ signal }) => api.members(id, signal) });
+export const useInvites = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: inEntity(id, 'invites'), queryFn: ({ signal }) => api.invites(id, signal), enabled });
 
 export const useSummary = (id: string, range: { from: string; to: string }) =>
   useQuery({ queryKey: inEntity(id, 'summary', range), queryFn: ({ signal }) => api.summary(id, range, signal), placeholderData: keepPreviousData });

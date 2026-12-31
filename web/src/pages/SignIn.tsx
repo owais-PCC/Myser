@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { session } from '@/api/client';
 import { Brand } from '@/components/Brand';
 import { Button } from '@/components/ui/button';
+import { keptInvite } from '@/lib/invite';
 import { FormError, Input } from '@/components/ui/form';
 import { Card } from '@/components/ui/misc';
 
@@ -17,8 +18,8 @@ export function SignIn() {
     <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-6 p-4">
       <Brand />
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Know where your money goes</h1>
-        <p className="mt-1 text-muted-foreground">Sign in, or create an account the same way.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{keptInvite() ? 'You’re invited' : 'Know where your money goes'}</h1>
+        <p className="mt-1 text-muted-foreground">{keptInvite() ? 'Sign in with the address that was invited. That also creates an account if you’re new.' : 'Sign in, or create an account the same way.'}</p>
       </div>
       <div className="grid gap-3">
         {PROVIDERS.map((p) => (

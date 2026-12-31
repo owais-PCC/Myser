@@ -12,6 +12,8 @@ function createAuth(env: Env) {
   if (!env.BETTER_AUTH_SECRET) throw new Error('BETTER_AUTH_SECRET is not set');
   const google = provider(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET);
   const apple = provider(env.APPLE_CLIENT_ID, env.APPLE_CLIENT_SECRET);
+  // A deployed API has an https origin.
+  const local = env.API_ORIGIN.startsWith('http://localhost:');
   return betterAuth({
     appName: 'Myser',
     baseURL: env.API_ORIGIN,
@@ -22,8 +24,9 @@ function createAuth(env: Env) {
       provider: 'sqlite',
       schema: { user: authUser, session: authSession, account: authAccount, verification: authVerification },
     }),
-    // For trying the app locally without provider keys. A deployed API has an https origin.
-    emailAndPassword: { enabled: env.API_ORIGIN.startsWith('http://localhost:') },
+    // For trying the app locally without provider keys. Those logins count as verified, so invites work too.
+    emailAndPassword: { enabled: local },
+    ...(local && { databaseHooks: { user: { create: { before: async (user) => ({ data: { ...user, emailVerified: true } }) } } } }),
     socialProviders: { ...(google && { google }), ...(apple && { apple }) },
     plugins: [bearer({ requireSignature: true })],
     advanced: { cookiePrefix: 'myser', ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },

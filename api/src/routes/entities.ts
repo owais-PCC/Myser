@@ -34,6 +34,8 @@ const entityUpdate = z.strictObject({
 const role = z.enum(['owner', 'admin', 'bookkeeper', 'viewer']);
 const invite = z.strictObject({ email: z.email().max(254), role: z.enum(['admin', 'bookkeeper', 'viewer']) });
 
+const inviteToken = z.strictObject({ token: z.string().max(200) });
+
 /** Removes the data after the response is sent. The hourly job repeats it if this is cut short. */
 function purgeLater(c: Ctx, ids: string[]) {
   const db = connect(c.env.DB);
@@ -53,8 +55,9 @@ export const account = new Hono<AppEnv>()
     const [input, op] = await readWrite(c, entityCreate);
     return c.json(await repo.createEntity(c.get('db'), c.get('user').id, input, op), 201);
   })
+  .post('/invites/preview', async (c) => c.json(await repo.previewInvite(c.get('db'), c.get('user'), (await readBody(c, inviteToken)).token)))
   .post('/invites/accept', async (c) => {
-    const { token } = await readBody(c, z.strictObject({ token: z.string().max(200) }));
+    const { token } = await readBody(c, inviteToken);
     return c.json(await repo.acceptInvite(c.get('db'), c.get('user'), token));
   });
 
