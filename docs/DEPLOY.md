@@ -1,6 +1,6 @@
 # Put the test version online
 
-One Cloudflare Worker serves the web app and the API at `https://myser-test.<your name>.workers.dev` ([ADR-026](./ADR.md#adr-026)). You don't need a domain. Use made-up data here, not your real books.
+One Cloudflare Worker serves the web app and the API at `https://myser-test.tezztechnologies-pvtltd.workers.dev` ([ADR-026](./ADR.md#adr-026)). You don't need a domain. Use made-up data here, not your real books.
 
 Never put a token or secret in the repository or in a chat.
 
@@ -29,14 +29,14 @@ npx wrangler d1 create myser-test --location apac
 npx wrangler r2 bucket create myser-test-files --location apac
 ```
 
-If a command offers to change `wrangler.jsonc`, say no. Then replace the three `SET-ME` under `env.test` in `api/wrangler.jsonc`: your `workers.dev` name twice, and the database id that the first `create` command printed. These are not secret, so commit them.
+If a command offers to change `wrangler.jsonc`, say no. Then replace `SET-ME` under `env.test` in `api/wrangler.jsonc` with the database id that the first `create` command printed. The `workers.dev` name is already filled in. Neither is secret, so commit them.
 
 ## Once: Google sign-in
 
 1. In [console.cloud.google.com](https://console.cloud.google.com), create a project, for example "Myserly test".
 2. Open **Google Auth Platform** and set it up: app name, your email, audience **External**. Leave it in **Testing**.
-3. Under **Clients**, create one of type **Web application**. Add this authorized redirect URI, with your name filled in:
-   `https://myser-test.<your name>.workers.dev/auth/callback/google`
+3. Under **Clients**, create one of type **Web application**. Add this authorized redirect URI:
+   `https://myser-test.tezztechnologies-pvtltd.workers.dev/auth/callback/google`
 4. Keep the client ID and client secret open for the next step.
 
 ## Once: secrets

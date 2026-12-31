@@ -22,8 +22,8 @@
       "workers_dev": true,
       "preview_urls": false,
       "vars": {
-        "API_ORIGIN": "https://myser-test.SET-ME.workers.dev",
-        "WEB_ORIGIN": "https://myser-test.SET-ME.workers.dev"
+        "API_ORIGIN": "https://myser-test.tezztechnologies-pvtltd.workers.dev",
+        "WEB_ORIGIN": "https://myser-test.tezztechnologies-pvtltd.workers.dev"
       },
       "d1_databases": [
         { "binding": "DB", "database_name": "myser-test", "database_id": "SET-ME", "migrations_dir": "migrations" }
