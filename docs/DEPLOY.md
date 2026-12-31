@@ -4,6 +4,8 @@ One Cloudflare Worker serves the web app and the API at `https://myser-test.tezz
 
 Never put a token or secret in the repository or in a chat.
 
+**Status, 2026-12-31:** online. The Cloudflare account, database, storage and `BETTER_AUTH_SECRET` are done. The Google keys are still missing, so nobody can sign in yet.
+
 ## Once: Cloudflare
 
 1. Create an account at [dash.cloudflare.com](https://dash.cloudflare.com).
@@ -29,7 +31,7 @@ npx wrangler d1 create myser-test --location apac
 npx wrangler r2 bucket create myser-test-files --location apac
 ```
 
-If a command offers to change `wrangler.jsonc`, say no. Then replace `SET-ME` under `env.test` in `api/wrangler.jsonc` with the database id that the first `create` command printed. The `workers.dev` name is already filled in. Neither is secret, so commit them.
+If a command offers to change `wrangler.jsonc`, say no. The database id and the `workers.dev` name are already in `api/wrangler.jsonc` under `env.test`. Neither is secret. Change them only for a different account.
 
 ## Once: Google sign-in
 
@@ -58,6 +60,8 @@ npx wrangler secret put GOOGLE_CLIENT_ID --env test
 npx wrangler secret put GOOGLE_CLIENT_SECRET --env test
 ```
 
+Or add them in the Cloudflare dashboard: **Workers & Pages**, `myser-test`, **Settings**, **Variables and Secrets**, with type **Secret**. Never replace `BETTER_AUTH_SECRET`: everyone would be signed out.
+
 ## Every time: deploy
 
 In `web/`, only if packages changed:
@@ -73,6 +77,16 @@ npm run deploy:test
 ```
 
 It builds the app, updates the database, puts both online, and then checks the API, the app, sign-in and the Google keys.
+
+### From a Claude Code cloud session
+
+Save a Cloudflare token as a network secret for `api.cloudflare.com` (header `Authorization`, prefix `Bearer`). It needs Edit on Workers Scripts, D1 and Workers R2 Storage, and Read on Account Settings. Then run this in `api/`, with a made-up `CLOUDFLARE_API_TOKEN`, your `CLOUDFLARE_ACCOUNT_ID` and `NODE_USE_ENV_PROXY=1` set:
+
+```bash
+node scripts/deploy.mjs test --pack
+```
+
+`--pack` is needed because such a session puts that token on every request, and Cloudflare's file upload needs a temporary key of its own.
 
 ## Try it
 

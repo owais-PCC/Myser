@@ -279,12 +279,13 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-026"></a>
 ## ADR-026: One Worker serves the web app and the API
-2026-12-31 · Proposed (built, not deployed yet) · Replaces the Cloudflare Pages part of ADR-005
+2026-12-31 · Proposed (test version deployed) · Replaces the Cloudflare Pages part of ADR-005
 
 **Decision.**
 - Online, the web app's files are served by the API's Worker, at one address. `/v1`, `/auth` and `/health` go to the API and everything else to the app. Local development keeps two addresses.
 - There is a separate `test` environment with its own database, file storage and secrets, at a free `workers.dev` address.
 - A script deploys: it builds, updates the database, puts the Worker online and checks it. Secrets are never in the repository.
+- The files normally go up as Cloudflare static assets. With `--pack` the script puts them inside the Worker instead, with the same addresses and headers. This is only for cloud sessions, where the separate upload can't work.
 
 **Why.** New information since ADR-005: browsers treat `pages.dev` and `workers.dev` addresses as different sites, so the sign-in cookie would not be sent from one to the other. Pages would need our own domain from the first test on. One address also means the app and API are always the same version, and no cross-site rules to keep right.
 **Consequences.** Every deploy replaces both. The database is updated first, so each migration must also suit the code that is still running. The free plan allows 50 database queries per run, so many recurring entries due in the same hour are spread over several hours there. Real users need the paid plan.

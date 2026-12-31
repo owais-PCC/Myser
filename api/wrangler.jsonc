@@ -26,7 +26,7 @@
         "WEB_ORIGIN": "https://myser-test.tezztechnologies-pvtltd.workers.dev"
       },
       "d1_databases": [
-        { "binding": "DB", "database_name": "myser-test", "database_id": "SET-ME", "migrations_dir": "migrations" }
+        { "binding": "DB", "database_name": "myser-test", "database_id": "ab4a6a17-bdd2-496e-bbe1-ff367accbb08", "migrations_dir": "migrations" }
       ],
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "myser-test-files" }],
       // The same Worker serves the web app, so both have one address (ADR-026).
