@@ -1,0 +1,163 @@
+# Architectural Decision Record (ADR)
+
+What we decided, when, and why. Newest decisions are at the bottom.
+
+**How to use it**
+- Add an entry in the same change that makes or acts on the decision.
+- Don't rewrite an accepted entry. Add a new one and mark the old one `Superseded by ADR-NNN`.
+- Statuses: `Proposed` (needs the owner's yes), `Accepted`, `Superseded`.
+- ADR-002 to ADR-009 were copied from ACCOUNTING_PLATFORM_PLAN.md on 2026-12-31. Their dates are when the decision was first written there. Where the plan gave no reason, the entry says so.
+
+| ADR | Decision | Date | Status |
+|---|---|---|---|
+| [001](#adr-001) | Keep this record | 2026-12-31 | Accepted |
+| [002](#adr-002) | Standalone product, Pakistan and Australia first | 2026-12-16 | Accepted |
+| [003](#adr-003) | Cloudflare Workers, D1 and R2 | 2026-12-16 | Accepted |
+| [004](#adr-004) | Replace Firebase Auth | 2026-12-16 | Accepted |
+| [005](#adr-005) | React + Vite web app | 2026-12-16 | Accepted |
+| [006](#adr-006) | Native Kotlin Android, iOS later, freeze the Capacitor app | 2026-12-16 | Accepted |
+| [007](#adr-007) | No Budget/Tracker modes | 2026-12-16 | Accepted |
+| [008](#adr-008) | Accounting rules on the server, one OpenAPI contract | 2026-12-16 | Accepted |
+| [009](#adr-009) | Visual design base | 2026-12-31 | Accepted |
+| [010](#adr-010) | One double-entry ledger; categories are accounts | 2026-12-31 | Accepted |
+| [011](#adr-011) | Posted entries never change | 2026-12-31 | Accepted |
+| [012](#adr-012) | Calculate balances; no closing entries | 2026-12-31 | Accepted |
+| [013](#adr-013) | Database triggers as a second guard | 2026-12-31 | Accepted |
+| [014](#adr-014) | No offline support or sync in the first version | 2026-12-31 | Accepted |
+| [015](#adr-015) | API conventions | 2026-12-31 | Proposed |
+| [016](#adr-016) | Receipts upload through the API | 2026-12-31 | Proposed |
+
+---
+
+<a id="adr-001"></a>
+## ADR-001: Keep this record
+2026-12-31 · Accepted
+
+**Decision.** Every architectural decision is saved in this file.
+**Why.** So we know what we decided, when, and why.
+
+<a id="adr-002"></a>
+## ADR-002: Standalone product, Pakistan and Australia first
+2026-12-16 · Accepted
+
+**Decision.** Myser is a standalone accounting app: individuals first, then small shops, freelancers and online sellers. No ERP or POS integration for now. First markets are Pakistan (PKR, sales tax) and Australia (AUD, GST). Tax rates are data owned by each entity, not code.
+**Why.** Integration is worth revisiting only once Myser stands on its own. The reason for these two markets was not recorded.
+**Consequences.** The API stays clean enough to integrate with later.
+
+<a id="adr-003"></a>
+## ADR-003: Cloudflare Workers, D1 and R2
+2026-12-16 · Accepted
+
+**Decision.** Workers for the API, D1 for data, R2 for files, using Hono and Drizzle.
+**Why.** D1 is SQLite, which we already know from the beta, and the free tier is enough for prototyping.
+**Consequences.** D1 has no interactive transactions, so each ledger write is one atomic `db.batch()`. A database is capped at 10 GB, so every row carries `entity_id`. All SQL sits behind one repository layer, which keeps a later move to a VPS with Postgres cheap.
+
+<a id="adr-004"></a>
+## ADR-004: Replace Firebase Auth
+2026-12-16 · Accepted
+
+**Decision.** Better Auth (or equivalent) on D1, with Google and Apple sign-in directly.
+**Why.** Not recorded in the plan.
+**Open.** The beta also has email and password users. Whether to keep that method is undecided; it would need an email sending service.
+
+<a id="adr-005"></a>
+## ADR-005: React + Vite web app
+2026-12-16 · Accepted
+
+**Decision.** A React and Vite single-page app on Cloudflare Pages.
+**Why.** Not recorded in the plan.
+
+<a id="adr-006"></a>
+## ADR-006: Native Kotlin Android, iOS later, freeze the Capacitor app
+2026-12-16 · Accepted
+
+**Decision.** Android is Kotlin with Jetpack Compose. iOS starts after the API and Android have proved the contract. The Capacitor app is frozen as the beta (tag `capacitor-beta-final`). Testing is on physical devices over USB, never emulators.
+**Why.** iOS waits so the contract is proven first. Emulators are out because the development PC has 2 cores and under 8 GB of memory. The reason for going native was not recorded.
+**Consequences.** Backend and web are built first, since they run well on that PC.
+
+<a id="adr-007"></a>
+## ADR-007: No Budget/Tracker modes
+2026-12-16 · Accepted
+
+**Decision.** One app with no modes. A monthly limit and category budgets are optional and can be added at any time.
+**Why.** Not recorded beyond budgets being optional, which makes the modes unnecessary.
+
+<a id="adr-008"></a>
+## ADR-008: Accounting rules on the server, one OpenAPI contract
+2026-12-16 · Accepted
+
+**Decision.** Clients never compute balances. The OpenAPI spec is the source of truth, and the TypeScript, Kotlin and Swift clients are generated from it.
+**Why.** It prevents Android, iOS and web from drifting apart.
+
+<a id="adr-009"></a>
+## ADR-009: Visual design base
+2026-12-31 · Accepted
+
+**Decision.** Indigo (#4338ca) theme, with green only for money in and Groceries. shadcn/ui on Base UI for web, Material 3 for Android, one shared set of design tokens.
+**Why.** Not recorded in the plan.
+
+<a id="adr-010"></a>
+## ADR-010: One double-entry ledger; categories are accounts
+2026-12-31 · Accepted
+
+**Decision.** Personal and business mode share one ledger. A category is an income or expense account. Each line has one signed amount, debit positive and credit negative, in integer minor units.
+**Why.** Splits, budgets and profit and loss need no special cases, and checking or totalling an entry is a plain sum.
+**Consequences.** The API hides debits and credits from personal users and shows amounts with their everyday sign.
+
+<a id="adr-011"></a>
+## ADR-011: Posted entries never change
+2026-12-31 · Accepted
+
+**Decision.** Editing an amount, date or account posts a reversal and a replacement. Deleting posts a reversal. One lock date per entity closes the books.
+**Why.** Full history and no silent changes to the books.
+**Consequences.** One edit leaves three entries; lists show only the latest. A single month in the middle can't be reopened on its own.
+
+<a id="adr-012"></a>
+## ADR-012: Calculate balances; no closing entries
+2026-12-31 · Accepted
+
+**Decision.** Balances are summed from journal lines. Retained earnings is calculated in reports instead of being posted at year end.
+**Why.** A stored balance can drift, and a yearly job can fail or be forgotten.
+**Consequences.** Very large entities may need monthly rollups later.
+
+<a id="adr-013"></a>
+## ADR-013: Database triggers as a second guard
+2026-12-31 · Accepted
+
+**Decision.** Triggers enforce balanced entries, immutability, exact reversals and the lock date. This widens the plan, which allowed only the balance check.
+**Why.** They protect the books from a bug in the posting code.
+**Consequences.** The triggers must be rewritten for a move to Postgres. The posting service still checks everything first and returns readable errors.
+
+<a id="adr-014"></a>
+## ADR-014: No offline support or sync in the first version
+2026-12-31 · Accepted
+
+**Decision.** All clients are online only. No local database, operation queue, change feed or conflict rules. We come back to it only if it's ever needed. This replaces the plan's offline section and drops ticket P0-7.
+**Why.** Offline sync is far more work than it sounds. The owner has built it several times and does not recommend spending time on it up front.
+**Consequences.**
+- Every screen needs a connection. If a save fails, the app keeps the form filled in and offers a retry.
+- Idempotency keys stay, because a retry on a poor connection must not record an expense twice.
+- The server creates all ids.
+- If two people change the same transaction, the second gets an error and reloads. For simple settings, the last save wins.
+
+<a id="adr-015"></a>
+## ADR-015: API conventions
+2026-12-31 · Proposed
+
+**Decision.**
+- The contract is [openapi.yaml](./openapi.yaml), written by hand in OpenAPI 3.0.3. The server is tested against it.
+- Personal screens use `/transactions` and `/transfers`. `/journal-entries` exposes the raw ledger for business users. All three write to the same ledger.
+- Correcting a transaction is `POST .../replace` and returns a new id. The old id still works and points to its replacement.
+- Creating or replacing anything in the books requires an `Idempotency-Key` header.
+- Money is an integer in minor units. Errors use `application/problem+json` with a stable `code`. Lists use cursors.
+- An entity you don't belong to returns 404, not 403.
+
+**Why.** 3.0.3 has the widest support in client generators, Kotlin included. Separate paths for transactions and transfers avoid union types, which generate awkward Kotlin. A 404 doesn't reveal that someone else's entity exists.
+
+<a id="adr-016"></a>
+## ADR-016: Receipts upload through the API
+2026-12-31 · Proposed
+
+**Decision.** The client sends the image or PDF (up to 10 MB) to the API, which stores it in R2. The beta's signed upload URLs are not carried over.
+**Why.** One request instead of three, no half-finished uploads to clean up, and access is checked in one place.
+**Consequences.** File traffic passes through Workers.

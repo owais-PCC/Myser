@@ -1,6 +1,6 @@
 # Myser → Accounting Platform — Plan (draft v1)
 
-Status: DRAFT for approval. No code has been changed for this plan.
+Status: APPROVED 2026-12-31. Decisions, dates and reasons are kept in [docs/ADR.md](./docs/ADR.md); where the two differ, the ADR wins.
 
 ## Decisions made
 | Topic | Decision |
@@ -36,8 +36,8 @@ Status: DRAFT for approval. No code has been changed for this plan.
 1. **Ledger core.** Accounts, balanced journal entries, immutable history (void = reversal), period locking. Personal "expense" is a UI shortcut over a real journal entry.
 2. **All accounting rules server-side.** Clients never compute balances. This is what prevents Android/iOS/web drift.
 3. **One contract.** OpenAPI spec is the source of truth; Kotlin, Swift and TypeScript clients are generated from it.
-4. **Shared specs.** One design-system doc, one screen/flow list, one sync spec with test vectors that every client must pass.
-5. **Offline.** Clients keep a local SQLite copy (Room on Android) plus an operation queue with idempotency keys. Server resolves conflicts by rule, documented in the sync spec.
+4. **Shared specs.** One design-system doc, one screen/flow list, both followed by every client.
+5. **Online only.** No offline support or sync in the first version ([ADR-014](./docs/ADR.md#adr-014)). Writes carry an idempotency key so a retry never records twice.
 
 ### D1 specifics (new to us, so noted explicitly)
 - D1 is SQLite, so our existing schema thinking and sql.js knowledge carry over.
@@ -55,7 +55,7 @@ Status: DRAFT for approval. No code has been changed for this plan.
 | 1 | Backend core | Workers + D1 project, auth, entities and roles, ledger tables, posting service, audit log, full tests. |
 | 2 | Web app | React web app for personal mode: dashboard, transactions, budgets, reports, receipts. Responsive, keyboard-friendly, data tables. |
 | 3 | Data migration | Import path for existing Firebase beta users into the new ledger. |
-| 4 | Android (Kotlin) | Personal mode to parity with today's app, then offline sync, ML Kit receipts, share-target. USB-device testing. |
+| 4 | Android (Kotlin) | Personal mode to parity with today's app, then ML Kit receipts, share-target. USB-device testing. |
 | 5 | Business mode | Contacts, invoices, bills, payments, tax, reports, reconciliation. Web first, then Android. |
 | 6 | Polish and launch | Billing tiers, security review, backups, store listings. iOS starts here. |
 
@@ -63,10 +63,10 @@ Status: DRAFT for approval. No code has been changed for this plan.
 - **P0-1** Commit in-flight work (MYS-0) in the planned split commits.
 - **P0-2** Repo hygiene: remove `logcat.txt` and `scratch/`, add them to `.gitignore`, fix README/doc links.
 - **P0-3** Tag the current Capacitor app as `capacitor-beta-final`; stop feature work on it.
-- **P0-4** Ledger data model doc: accounts, journal entries and lines, entities, members, contacts, documents, recurring rules. **Draft written, awaiting approval:** [docs/ledger-data-model.md](./docs/ledger-data-model.md).
-- **P0-5** OpenAPI v0 for auth, entities, accounts, journal entries, transactions, receipts.
+- **P0-4** Ledger data model doc: accounts, journal entries and lines, entities, members, contacts, documents, recurring rules. **Done, approved 2026-12-31:** [docs/ledger-data-model.md](./docs/ledger-data-model.md).
+- **P0-5** OpenAPI v0 for auth, entities, accounts, journal entries, transactions, receipts. **Draft written:** [docs/openapi.yaml](./docs/openapi.yaml).
 - **P0-6** Design system v0: tokens, components, the screens of personal mode (redesign, not a port).
-- **P0-7** Sync spec: operation log format, idempotency, conflict rules, test vectors.
+- ~~**P0-7** Sync spec.~~ Dropped, see [ADR-014](./docs/ADR.md#adr-014).
 - **P0-8** Dev environment on D:: Android Studio, SDK, Gradle home; confirm a USB device builds and runs a hello-world Compose app.
 
 ## Keeping the D1 → VPS/Postgres exit open
@@ -76,7 +76,7 @@ Rules for all backend code so a later move stays cheap:
 - Schema is defined in Drizzle with a dialect-neutral shape where possible; migrations are plain versioned files.
 - Ledger atomicity is one "posting" unit (a list of statements), so it maps to `db.batch()` on D1 and a real transaction on Postgres.
 - Keep a nightly export of all data to R2 as a dialect-neutral dump (needed for backups anyway, doubles as the migration path).
-- Business rules live in TypeScript, not in triggers, except the balance check, which is duplicated as a DB constraint where the dialect allows.
+- Business rules live in TypeScript. Triggers repeat only the ledger's integrity checks ([ADR-013](./docs/ADR.md#adr-013)).
 
 ## Open questions
 1. What the paid tier includes (limits, business extras, team seats).

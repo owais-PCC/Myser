@@ -1,6 +1,6 @@
 # Ledger data model (P0-4)
 
-Status: DRAFT v0 for approval. Tables, constraints and triggers are in [ledger-schema.sql](./ledger-schema.sql). Context: [ACCOUNTING_PLATFORM_PLAN.md](../ACCOUNTING_PLATFORM_PLAN.md).
+Status: approved 2026-12-31. Tables, constraints and triggers are in [ledger-schema.sql](./ledger-schema.sql). Context: [ACCOUNTING_PLATFORM_PLAN.md](../ACCOUNTING_PLATFORM_PLAN.md).
 
 ## The model in short
 
@@ -10,13 +10,15 @@ Status: DRAFT v0 for approval. Tables, constraints and triggers are in [ledger-s
 - Posted entries never change. An edit or delete adds new entries that cancel the old one.
 - Personal and business mode use the same tables. Business mode only adds screens, plus invoices and bills that post to the same ledger.
 
-## Decisions to approve
+## Decisions
+
+Recorded in [ADR.md](./ADR.md) as ADR-010 to ADR-013.
 
 | # | Decision | Why | Cost |
 |---|---|---|---|
 | 1 | Categories are accounts, not a separate table | Splits, P&L and budgets need no special cases | API must present them as "categories" in personal mode |
 | 2 | One signed amount per line: debit is positive, credit negative | Balance check and balances are a plain `SUM` | Income totals are negative in storage; the API flips the sign |
-| 3 | Editing a posted entry reverses it and posts a replacement | Full history, simple sync, no silent changes | Three entries exist after one edit; lists show only the latest |
+| 3 | Editing a posted entry reverses it and posts a replacement | Full history, no silent changes | Three entries exist after one edit; lists show only the latest |
 | 4 | One lock date per entity, no table of periods | Covers "books are closed up to 30 June" | Cannot reopen one month in the middle |
 | 5 | No year-end closing entries; retained earnings is calculated in reports | No yearly job that can fail or be forgotten | Balance sheet query is slightly longer |
 | 6 | Balances are summed from lines, not stored | A stored balance can drift | May need monthly rollups for very large entities |
@@ -64,7 +66,7 @@ Amounts are in minor units (paisa, cents).
 ### Posting
 1. The server inserts the entry as `pending`, inserts its lines, then sets it to `posted`, all in one `db.batch()`. The last step fires the checks; a failure rolls everything back.
 2. An entry needs at least two lines, and `base_minor` must sum to zero.
-3. The `operations` row is written in the same batch. A retry with the same `op_id` returns the stored result; the same `op_id` with a different body is an error.
+3. The `operations` row is written in the same batch. Its `op_id` is the request's `Idempotency-Key`. A retry by the same user with the same key returns the stored result; the same key with a different body is an error.
 4. `pending` should never be visible outside a batch. A nightly check reports any that are left.
 
 ### Editing and deleting
@@ -151,7 +153,7 @@ Each imported row's `op_id` is derived from its beta id, so running the import t
 
 | Topic | Where it fits |
 |---|---|
-| Change feed and conflict rules for offline clients | P0-7. May add a per-entity sequence and row versions |
+| Offline support and sync | Not planned ([ADR-014](./ADR.md#adr-014)) |
 | Bank statement import and reconciliation | Phase 5. New tables that point at `journal_lines` |
 | Simple inventory | Phase 5. Items and stock movements; the `inventory` subtype is reserved |
 | Savings goals | Phase 2. A target linked to an account |
