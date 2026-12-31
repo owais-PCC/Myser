@@ -1,0 +1,120 @@
+import type { components } from './schema';
+
+type S = components['schemas'];
+export type Me = S['Me'];
+export type Entity = S['Entity'];
+export type EntityCreate = S['EntityCreate'];
+export type Account = S['Account'];
+export type AccountCreate = S['AccountCreate'];
+export type Transaction = S['Transaction'];
+export type TransactionInput = S['TransactionInput'];
+export type TransactionDetails = S['TransactionDetails'];
+export type TransferInput = S['TransferInput'];
+export type Receipt = S['Receipt'];
+export type Summary = S['Summary'];
+type Page<T> = { data: T[]; next_cursor: string | null };
+
+export const API_ORIGIN: string = import.meta.env.VITE_API_ORIGIN ?? 'http://localhost:8787';
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+/** The connection failed, so it isn't known whether the server acted on the request. */
+export class ConnectionError extends Error {
+  constructor() {
+    super('No connection to Myserly. Check your internet and try again.');
+  }
+}
+
+async function send(path: string, init: RequestInit): Promise<any> {
+  let response: Response;
+  try {
+    response = await fetch(API_ORIGIN + path, { credentials: 'include', ...init });
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    throw new ConnectionError();
+  }
+  const text = await response.text();
+  const body = text && (response.headers.get('content-type') ?? '').includes('json') ? JSON.parse(text) : undefined;
+  if (response.ok) return body;
+  const field = body?.errors?.[0];
+  // An idempotency mismatch means the first attempt did arrive and the form was changed since.
+  const message = body?.code === 'idempotency_mismatch'
+    ? 'Your first attempt was saved, but these later changes were not. Close this and check the list.'
+    : field ? `${field.message} (${field.path})` : (body?.title ?? body?.message ?? `The server answered with error ${response.status}`);
+  throw new ApiError(response.status, body?.code ?? 'unknown', message);
+}
+
+const get = (path: string, signal?: AbortSignal) => send(`/v1${path}`, { signal });
+const write = (method: string, path: string, body?: unknown, key?: string) =>
+  send(`/v1${path}`, {
+    method,
+    headers: { ...(body !== undefined && { 'content-type': 'application/json' }), ...(key && { 'idempotency-key': key }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+/** One per user action, reused on every retry of it. */
+export const newKey = () => crypto.randomUUID();
+
+export type TransactionFilter = { from?: string; to?: string; kind?: string; account_id?: string; q?: string; limit?: number };
+
+function query(values: Record<string, string | number | undefined>) {
+  const q = new URLSearchParams();
+  for (const [name, value] of Object.entries(values)) if (value) q.set(name, String(value));
+  return q.size ? `?${q}` : '';
+}
+
+export const api = {
+  me: (signal?: AbortSignal): Promise<Me> => get('/me', signal),
+  deleteMe: (): Promise<void> => write('DELETE', '/me'),
+
+  createEntity: (body: EntityCreate, key: string): Promise<Entity> => write('POST', '/entities', body, key),
+  updateEntity: (id: string, body: S['EntityUpdate']): Promise<Entity> => write('PATCH', `/entities/${id}`, body),
+  deleteEntity: (id: string): Promise<void> => write('DELETE', `/entities/${id}`),
+
+  accounts: async (id: string, signal?: AbortSignal): Promise<Account[]> =>
+    (await get(`/entities/${id}/accounts?include_archived=true`, signal)).data,
+  createAccount: (id: string, body: AccountCreate, key: string): Promise<Account> => write('POST', `/entities/${id}/accounts`, body, key),
+  updateAccount: (id: string, accountId: string, body: S['AccountUpdate']): Promise<Account> =>
+    write('PATCH', `/entities/${id}/accounts/${accountId}`, body),
+  setBalance: (id: string, accountId: string, body: { date: string; balance_minor: number; base_balance_minor?: number }, key: string): Promise<Account> =>
+    write('POST', `/entities/${id}/accounts/${accountId}/balance`, body, key),
+
+  summary: (id: string, range: { from: string; to: string }, signal?: AbortSignal): Promise<Summary> =>
+    get(`/entities/${id}/summary${query(range)}`, signal),
+
+  transactions: (id: string, filter: TransactionFilter, cursor: string | undefined, signal?: AbortSignal): Promise<Page<Transaction>> =>
+    get(`/entities/${id}/transactions${query({ ...filter, cursor })}`, signal),
+  createTransaction: (id: string, body: TransactionInput, key: string): Promise<Transaction> => write('POST', `/entities/${id}/transactions`, body, key),
+  replaceTransaction: (id: string, old: string, body: TransactionInput, key: string): Promise<Transaction> =>
+    write('POST', `/entities/${id}/transactions/${old}/replace`, body, key),
+  createTransfer: (id: string, body: TransferInput, key: string): Promise<Transaction> => write('POST', `/entities/${id}/transfers`, body, key),
+  replaceTransfer: (id: string, old: string, body: TransferInput, key: string): Promise<Transaction> =>
+    write('POST', `/entities/${id}/transfers/${old}/replace`, body, key),
+  updateDetails: (id: string, tx: string, body: TransactionDetails): Promise<Transaction> => write('PATCH', `/entities/${id}/transactions/${tx}`, body),
+  voidTransaction: (id: string, tx: string): Promise<void> => write('DELETE', `/entities/${id}/transactions/${tx}`),
+
+  uploadReceipt: (id: string, file: File): Promise<Receipt> => {
+    const body = new FormData();
+    body.set('file', file);
+    return send(`/v1/entities/${id}/receipts`, { method: 'POST', body, headers: { 'idempotency-key': newKey() } });
+  },
+  receiptUrl: (id: string, receipt: string) => `${API_ORIGIN}/v1/entities/${id}/receipts/${receipt}/content`,
+};
+
+const auth = (path: string, body: object) =>
+  send(`/auth${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+export const session = {
+  /** Sends the browser to Google or Apple, which returns to `/`. */
+  async signInWith(provider: string) {
+    const { url } = await auth('/sign-in/social', { provider, callbackURL: `${location.origin}/`, errorCallbackURL: `${location.origin}/signin` });
+    location.assign(url);
+  },
+  signIn: (email: string, password: string) => auth('/sign-in/email', { email, password }),
+  signUp: (email: string, password: string, name: string) => auth('/sign-up/email', { email, password, name }),
+  signOut: () => auth('/sign-out', {}),
+};

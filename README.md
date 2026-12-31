@@ -8,7 +8,7 @@ Myser is a cross-platform personal financial tracking application built with Nex
 
 - 🧭 **[Accounting Platform Plan](./ACCOUNTING_PLATFORM_PLAN.md)**: Current architecture, decisions and phased roadmap. Supersedes the desktop and iOS plans below where they conflict.
 
-- 📐 **[Decisions (ADR)](./docs/ADR.md)**, **[Ledger data model](./docs/ledger-data-model.md)** and **[API contract](./docs/openapi.yaml)** for the new platform.
+- 📐 **[Decisions (ADR)](./docs/ADR.md)**, **[Ledger data model](./docs/ledger-data-model.md)** and **[API contract](./docs/openapi.yaml)** for the new platform. Its code is in [`api/`](./api/README.md) and [`web/`](./web/README.md).
 
 - 🛠️ **[Production Readiness, Audit & Feature Roadmap](./PRODUCTION_READINESS_ROADMAP.md)**: Master blueprint for fixing sign-in reliability, redesigning "AI-looking" welcome/uploading UI, Firebase cloud receipt sync, in-app PDF report preview, income tracking, itemized OCR, and monetization tiering.
 - 📱 **[iOS Porting & App Store Submission Guide](./IOS_PORTING_GUIDE.md)**: Complete step-by-step guide to port Myser to Apple devices, configure GitHub Actions CI/CD for cloud builds, and submit to the Apple App Store.

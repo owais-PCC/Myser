@@ -1,0 +1,44 @@
+import { keepPreviousData, QueryClient, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { createContext, use } from 'react';
+import { api, ConnectionError, type Account, type Entity, type Me, type TransactionFilter } from './client';
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    // 'always': fail at once when offline. The default would hold a save back and send it later (ADR-014: no queue).
+    queries: { staleTime: 30_000, networkMode: 'always', retry: (count, error) => error instanceof ConnectionError && count < 1 },
+    mutations: { networkMode: 'always' },
+  },
+});
+
+export const meQuery = queryOptions({ queryKey: ['me'], queryFn: ({ signal }) => api.me(signal) });
+
+const inEntity = (id: string, ...rest: unknown[]) => ['entity', id, ...rest];
+
+/** The open books, provided by the layout to every page under /e/:entityId. */
+export type Books = { me: Me; entity: Entity; accounts: Account[]; canPost: boolean; canManage: boolean };
+export const BooksContext = createContext<Books | null>(null);
+export const useBooks = () => use(BooksContext)!;
+
+export const useAccounts = (id: string) => useQuery({ queryKey: inEntity(id, 'accounts'), queryFn: ({ signal }) => api.accounts(id, signal) });
+
+export const useSummary = (id: string, range: { from: string; to: string }) =>
+  useQuery({ queryKey: inEntity(id, 'summary', range), queryFn: ({ signal }) => api.summary(id, range, signal), placeholderData: keepPreviousData });
+
+export const useTransactions = (id: string, filter: TransactionFilter) =>
+  useInfiniteQuery({
+    queryKey: inEntity(id, 'transactions', filter),
+    queryFn: ({ pageParam, signal }) => api.transactions(id, filter, pageParam, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    placeholderData: keepPreviousData,
+  });
+
+/** A change to the open books. Everything shown about them is loaded again, whether it succeeded or not. */
+export function useWrite<T, V>(entityId: string, run: (values: V) => Promise<T>, onDone?: (result: T) => void) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: run,
+    onSuccess: onDone,
+    onSettled: () => client.invalidateQueries({ queryKey: inEntity(entityId) }),
+  });
+}

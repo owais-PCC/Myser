@@ -22,6 +22,8 @@ function createAuth(env: Env) {
       provider: 'sqlite',
       schema: { user: authUser, session: authSession, account: authAccount, verification: authVerification },
     }),
+    // For trying the app locally without provider keys. A deployed API has an https origin.
+    emailAndPassword: { enabled: env.API_ORIGIN.startsWith('http://localhost:') },
     socialProviders: { ...(google && { google }), ...(apple && { apple }) },
     plugins: [bearer({ requireSignature: true })],
     advanced: { cookiePrefix: 'myser', ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },

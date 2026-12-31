@@ -1,4 +1,4 @@
-// Accounts, transactions, transfers, receipts and the journal of one entity.
+// Accounts, summary, transactions, transfers, receipts and the journal of one entity.
 import { Hono } from 'hono';
 import * as z from 'zod';
 import { ApiError, invalid } from '../lib/errors.ts';
@@ -6,6 +6,7 @@ import { isCurrency, sha256 } from '../lib/util.ts';
 import * as accounts from '../repo/accounts.ts';
 import * as journal from '../repo/journal.ts';
 import * as receipts from '../repo/receipts.ts';
+import { getSummary } from '../repo/summary.ts';
 import * as transactions from '../repo/transactions.ts';
 import { field, pageFields, readBody, readOperation, readQuery, readWrite, scopeFor, type AppEnv } from './http.ts';
 
@@ -125,6 +126,9 @@ export const books = new Hono<AppEnv>()
     const s = scopeFor(c, 'bookkeeper');
     return c.json(await accounts.setBalance(s, c.req.param('id'), ...(await readWrite(c, balance))));
   })
+
+  .get('/summary', async (c) =>
+    c.json(await getSummary(scopeFor(c, 'viewer'), readQuery(c, z.object({ from: field.date, to: field.date })))))
 
   // transactions and transfers
   .get('/transactions', async (c) =>

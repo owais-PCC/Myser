@@ -14,7 +14,7 @@ info:
     Sign-in (Google, Apple, sign-out) is served by Better Auth under `/auth/*`
     and is not described here.
 
-    Not in v0: budgets, recurring rules, reports, contacts, invoices and bills,
+    Not in v0: budgets, recurring rules, further reports, contacts, invoices and bills,
     tax rates, payee suggestions and receipt scanning.
   license:
     name: Proprietary
@@ -376,6 +376,24 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /entities/{entityId}/summary:
+    parameters: [{ $ref: '#/components/parameters/EntityId' }]
+    get:
+      tags: [Accounts]
+      operationId: getSummary
+      summary: Income, spending and net worth for a period
+      description: Covers up to 60 calendar months. All amounts are in the entity's currency.
+      parameters:
+        - { name: from, in: query, required: true, description: First date included., schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, description: Last date included., schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Summary' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
 
   /entities/{entityId}/transactions:
@@ -871,6 +889,40 @@ components:
             Current balance in the account's currency, positive in the everyday sense: money held,
             debt owed, income earned, amount spent. For categories this is the all-time total.
         balance_confirmed_at: { type: string, format: date-time, nullable: true, description: Null until the user has stated the real balance. }
+
+    Summary:
+      type: object
+      required: [from, to, income_minor, spending_minor, net_worth_minor, categories, months]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        income_minor: { $ref: '#/components/schemas/SignedMinor' }
+        spending_minor: { $ref: '#/components/schemas/SignedMinor' }
+        net_worth_minor:
+          allOf: [{ $ref: '#/components/schemas/SignedMinor' }]
+          description: >
+            What is owned minus what is owed on `to`, or today if that is earlier. Foreign
+            accounts count at the value they were recorded at.
+        categories:
+          type: array
+          description: Largest first. Categories without an amount are left out.
+          items:
+            type: object
+            required: [account_id, type, amount_minor]
+            properties:
+              account_id: { $ref: '#/components/schemas/Id' }
+              type: { type: string, enum: [income, expense] }
+              amount_minor: { $ref: '#/components/schemas/SignedMinor' }
+        months:
+          type: array
+          description: One per calendar month touched, oldest first, including empty ones.
+          items:
+            type: object
+            required: [month, income_minor, spending_minor]
+            properties:
+              month: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$', example: 2026-12 }
+              income_minor: { $ref: '#/components/schemas/SignedMinor' }
+              spending_minor: { $ref: '#/components/schemas/SignedMinor' }
 
     Split:
       type: object

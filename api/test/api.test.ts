@@ -60,6 +60,17 @@ describe('sign-in', () => {
   });
 });
 
+test('email sign-in exists only on localhost', async () => {
+  const signUp = (env: object, origin: string) => app.fetch(new Request(`${origin}/auth/sign-up/email`, {
+    method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:5173' },
+    body: JSON.stringify({ name: 'L', email: `${crypto.randomUUID()}@example.com`, password: 'password123' }),
+  }), { ...w.env, ...env });
+  const local = await signUp({}, 'http://localhost:8787');
+  expect(local.status).toBe(200);
+  expect(local.headers.get('set-auth-token')).toBeTruthy();
+  expect((await signUp({ API_ORIGIN: 'https://api.example.com' }, 'https://api.example.com')).status).toBe(400);
+});
+
 test('Better Auth can store a Google user and open a session', async () => {
   const { internalAdapter } = await authFor(w.env).$context;
   const { user } = await internalAdapter.createOAuthUser(

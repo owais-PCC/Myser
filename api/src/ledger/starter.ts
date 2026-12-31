@@ -1,15 +1,15 @@
-// Starter categories, carried over from the beta.
+// Starter categories, carried over from the beta. Among expenses only Groceries is green (ADR-009).
 export const STARTER_CATEGORIES = [
   { type: 'expense', name: 'Food', color: '#FF6B6B', icon: '🍔' },
   { type: 'expense', name: 'Groceries', color: '#6AB04C', icon: '🛒' },
   { type: 'expense', name: 'Eating Out', color: '#EB4D4B', icon: '🍽️' },
   { type: 'expense', name: 'Snacks', color: '#F0932B', icon: '🍿' },
-  { type: 'expense', name: 'Fuel', color: '#4ECDC4', icon: '⛽' },
+  { type: 'expense', name: 'Fuel', color: '#F19066', icon: '⛽' },
   { type: 'expense', name: 'Transport', color: '#74B9FF', icon: '🚌' },
   { type: 'expense', name: 'Rent', color: '#7ED6DF', icon: '🏠' },
   { type: 'expense', name: 'Utilities', color: '#FD79A8', icon: '💡' },
   { type: 'expense', name: 'Household', color: '#22A6B3', icon: '🧼' },
-  { type: 'expense', name: 'Health', color: '#55EFC4', icon: '❤️' },
+  { type: 'expense', name: 'Health', color: '#E66767', icon: '❤️' },
   { type: 'expense', name: 'Self Care', color: '#E056FD', icon: '🧴' },
   { type: 'expense', name: 'Clothes', color: '#A29BFE', icon: '👗' },
   { type: 'expense', name: 'Education', color: '#FAB1A0', icon: '📚' },

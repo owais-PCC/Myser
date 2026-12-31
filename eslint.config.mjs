@@ -12,8 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Separate package with its own checks.
+    // Separate packages with their own checks.
     "api/**",
+    "web/**",
   ]),
 ]);
 

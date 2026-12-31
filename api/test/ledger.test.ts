@@ -307,6 +307,32 @@ describe('balances and journal', () => {
   });
 });
 
+test('summary', async () => {
+  await fresh();
+  const aud = await b.add('asset', 'bank', 'Aussie', 'AUD');
+  await me.ok('POST', `${b.at}/accounts/${aud}/balance`, { date: '2026-10-01', balance_minor: 100, base_balance_minor: 18500 });
+  await me.ok('POST', `${b.at}/transactions`, expense({ date: '2026-10-31' }));
+  await me.ok('POST', `${b.at}/transactions`, expense({ date: '2026-12-01', kind: 'income', splits: [{ category_id: b.salary, amount_minor: 90000 }] }));
+  const gone = await me.ok('POST', `${b.at}/transactions`, expense({ date: '2026-12-02', splits: [{ category_id: b.household, amount_minor: 7 }] }));
+  await me.ok('DELETE', `${b.at}/transactions/${gone.id}`);
+  await me.ok('POST', `${b.at}/transactions`, expense({ date: '2026-12-03', splits: [{ category_id: b.food, amount_minor: 100 }] }));
+  const get = (from: string, to: string) => me.ok('GET', `${b.at}/summary?from=${from}&to=${to}`);
+  expect(await get('2026-10-01', '2026-12-31')).toEqual({
+    from: '2026-10-01', to: '2026-12-31', income_minor: 90000, spending_minor: 50100, net_worth_minor: 18500 - 50000 + 90000 - 100,
+    categories: [{ account_id: b.salary, type: 'income', amount_minor: 90000 }, { account_id: b.food, type: 'expense', amount_minor: 50100 }],
+    months: [
+      { month: '2026-10', income_minor: 0, spending_minor: 50000 },
+      { month: '2026-11', income_minor: 0, spending_minor: 0 },
+      { month: '2026-12', income_minor: 90000, spending_minor: 100 },
+    ],
+  });
+  expect(await get('2026-11-01', '2026-11-30')).toMatchObject({ net_worth_minor: -31500, categories: [], spending_minor: 0 });
+  expect((await get('2025-11-15', '2026-02-01')).months.map((m: any) => m.month)).toEqual(['2025-11', '2025-12', '2026-01', '2026-02']);
+  expect((await me.call('GET', `${b.at}/summary?from=2026-12-02&to=2026-12-01`)).status).toBe(422);
+  expect((await me.call('GET', `${b.at}/summary?from=2001-01-01&to=2026-12-01`)).status).toBe(422);
+  expect((await me.call('GET', `${b.at}/summary`)).status).toBe(422);
+});
+
 describe('retries', () => {
   test('the same key records once, also in parallel', async () => {
     await fresh();

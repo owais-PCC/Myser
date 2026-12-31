@@ -53,7 +53,7 @@ Status: APPROVED 2026-12-31. Decisions, dates and reasons are kept in [docs/ADR.
 |---|---|---|
 | 0 | Cleanup + design | Commit in-flight work. Remove `logcat.txt` and `scratch/`. Fix README links. Write data model, OpenAPI spec, design system, screen list. Freeze the Capacitor app as the beta. |
 | 1 | Backend core | Workers + D1 project, auth, entities and roles, ledger tables, posting service, audit log, full tests. **Built 2026-12-31 in [api/](./api/README.md); not deployed yet.** |
-| 2 | Web app | React web app for personal mode: dashboard, transactions, budgets, reports, receipts. Responsive, keyboard-friendly, data tables. |
+| 2 | Web app | React web app for personal mode: dashboard, transactions, budgets, reports, receipts. Responsive, keyboard-friendly, data tables. *Started 2026-12-31 in `web/`: sign-in, overview, transactions, accounts, receipts. Still to do: budgets, reports, recurring, members.* |
 | 3 | Data migration | Import path for existing Firebase beta users into the new ledger. |
 | 4 | Android (Kotlin) | Personal mode to parity with today's app, then ML Kit receipts, share-target. USB-device testing. |
 | 5 | Business mode | Contacts, invoices, bills, payments, tax, reports, reconciliation. Web first, then Android. |

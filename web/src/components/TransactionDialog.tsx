@@ -1,0 +1,255 @@
+import { Paperclip, Plus, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { api, newKey, type Receipt, type Transaction, type TransactionInput } from '@/api/client';
+import { useBooks, useWrite } from '@/api/queries';
+import { cn } from '@/lib/cn';
+import { today } from '@/lib/dates';
+import { money, toMinor, toText } from '@/lib/money';
+import { AccountOptions } from './AccountOptions';
+import { Button } from './ui/button';
+import { Confirm, Dialog } from './ui/dialog';
+import { FormError, Input, Select, Textarea } from './ui/form';
+import { Segments } from './ui/misc';
+
+type Kind = Transaction['kind'];
+type SplitRow = { key: number; category: string; amount: string; description: string | null };
+
+const KINDS: { value: Kind; label: string }[] = [
+  { value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }, { value: 'transfer', label: 'Transfer' },
+];
+const LAST_ACCOUNT = 'myser.last-account';
+
+/** Adds a transaction, or shows and edits an existing one. */
+export function TransactionDialog({ transaction: old, onClose }: { transaction?: Transaction; onClose: () => void }) {
+  const { entity, accounts, canPost } = useBooks();
+  const base = entity.base_currency;
+  const wallets = accounts.filter((a) => (a.type === 'asset' || a.type === 'liability') && !a.archived);
+  const remembered = localStorage.getItem(`${LAST_ACCOUNT}.${entity.id}`);
+  const firstWallet = wallets.find((a) => a.id === remembered)?.id ?? wallets[0]?.id ?? '';
+  const currencyOf = (id: string) => accounts.find((a) => a.id === id)?.currency ?? base;
+  const text = (minor: number | null | undefined, currency: string) => (minor == null ? '' : toText(minor, currency));
+
+  const [kind, setKind] = useState<Kind>(old?.kind ?? 'expense');
+  const [date, setDate] = useState(old?.date ?? today(entity.timezone));
+  const [account, setAccount] = useState(old?.account_id ?? firstWallet);
+  const [to, setTo] = useState(old?.to_account_id ?? '');
+  const [payee, setPayee] = useState(old?.payee ?? '');
+  const [notes, setNotes] = useState(old?.notes ?? '');
+  const [amount, setAmount] = useState(old?.kind === 'transfer' ? text(old.total_minor, old.currency) : '');
+  const [received, setReceived] = useState(old?.to_account_id ? text(old.received_minor, currencyOf(old.to_account_id)) : '');
+  const [baseTotal, setBaseTotal] = useState(text(old?.base_total_minor, base));
+  const [receipts, setReceipts] = useState<Receipt[]>(old?.receipts ?? []);
+  const nextKey = useRef(1);
+  const blank = (): SplitRow => ({ key: nextKey.current++, category: '', amount: '', description: null });
+  const [splits, setSplits] = useState<SplitRow[]>(() =>
+    old?.splits.length
+      ? old.splits.map((s) => ({ key: nextKey.current++, category: s.category_id, amount: text(s.amount_minor, old.currency), description: s.description ?? null }))
+      : [blank()]);
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [voiding, setVoiding] = useState(false);
+  // The same key for every attempt to save this form, so a retry can never record it twice.
+  const [idempotencyKey] = useState(newKey);
+
+  const transfer = kind === 'transfer';
+  const currency = currencyOf(account);
+  const toCurrency = currencyOf(to);
+  const amounts = splits.map((s) => toMinor(s.amount, currency) ?? 0);
+  const total = transfer ? (toMinor(amount, currency) ?? 0) : amounts.reduce((a, b) => a + b, 0);
+  const needsReceived = transfer && to !== '' && toCurrency !== currency;
+  const needsBase = transfer ? to !== '' && currency !== base && toCurrency !== base : currency !== base;
+
+  const done = (message: string) => () => {
+    toast.success(message);
+    onClose();
+  };
+  const save = useWrite(entity.id, (run: () => Promise<unknown>) => run(), done(old ? 'Changes saved' : 'Saved'));
+  const remove = useWrite(entity.id, () => api.voidTransaction(entity.id, old!.id), done('Deleted'));
+  const upload = useWrite(entity.id, (file: File) => api.uploadReceipt(entity.id, file), (receipt) => {
+    setReceipts((list) => [...list, receipt]);
+    if (receipt.duplicate_of_id) toast.warning('You have uploaded this receipt before. Check that the purchase isn’t recorded twice.');
+  });
+
+  function submit() {
+    const found: Record<string, string> = {};
+    const read = (name: string, value: string, unit: string): number => {
+      const minor = toMinor(value, unit);
+      if (minor === null || minor <= 0) found[name] = 'Enter an amount above zero';
+      return minor ?? 0;
+    };
+    if (!date) found.date = 'Choose a date';
+    if (!account) found.account = 'Choose an account';
+    const receipt_ids = receipts.map((r) => r.id);
+    const baseMinor = needsBase ? read('base', baseTotal, base) : undefined;
+    const texts = { notes: notes.trim() || undefined, description: old?.description ?? undefined, receipt_ids };
+    let run: () => Promise<unknown>;
+
+    if (transfer) {
+      const minor = read('amount', amount, currency);
+      const receivedMinor = needsReceived ? read('received', received, toCurrency) : undefined;
+      if (!to) found.to = 'Choose an account';
+      else if (to === account) found.to = 'Choose a different account';
+      const body = { date, from_account_id: account, to_account_id: to, amount_minor: minor, received_minor: receivedMinor, base_total_minor: baseMinor, ...texts };
+      const sameMoney = old && old.date === date && old.account_id === account && old.to_account_id === to && old.total_minor === minor
+        && old.received_minor === (receivedMinor ?? minor) && (baseMinor === undefined || old.base_total_minor === baseMinor);
+      run = !old ? () => api.createTransfer(entity.id, body, idempotencyKey)
+        : sameMoney ? () => api.updateDetails(entity.id, old.id, { notes: notes.trim() || null, receipt_ids })
+          : () => api.replaceTransfer(entity.id, old.id, body, idempotencyKey);
+    } else {
+      const rows = splits.map((s) => {
+        if (!s.category) found[`category${s.key}`] = 'Choose a category';
+        return { category_id: s.category, amount_minor: read(`amount${s.key}`, s.amount, currency), description: s.description };
+      });
+      const body: TransactionInput = {
+        kind, date, account_id: account, splits: rows, base_total_minor: baseMinor, payee: payee.trim() || undefined, ...texts,
+        // Kept from the original, because a correction sends the whole record again.
+        receipt_tax_minor: old?.receipt_tax_minor ?? undefined,
+        items: old && old.kind === kind && old.items.length ? old.items : undefined,
+      };
+      const sameMoney = old && old.kind === kind && old.date === date && old.account_id === account
+        && (baseMinor === undefined || old.base_total_minor === baseMinor)
+        && old.splits.length === rows.length && old.splits.every((s, i) => s.category_id === rows[i]!.category_id && s.amount_minor === rows[i]!.amount_minor);
+      run = !old ? () => api.createTransaction(entity.id, body, idempotencyKey)
+        : sameMoney ? () => api.updateDetails(entity.id, old.id, { payee: payee.trim() || null, notes: notes.trim() || null, receipt_ids })
+          : () => api.replaceTransaction(entity.id, old.id, body, idempotencyKey);
+    }
+    setProblems(found);
+    if (Object.keys(found).length) return;
+    localStorage.setItem(`${LAST_ACCOUNT}.${entity.id}`, account);
+    save.mutate(run);
+  }
+
+  const change = (key: number, patch: Partial<SplitRow>) => setSplits((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  function switchKind(next: Kind) {
+    setKind(next);
+    setProblems({});
+    // Expense and income have different categories.
+    if (next !== 'transfer') setSplits((rows) => rows.map((r) => ({ ...r, category: '' })));
+  }
+
+  const amountProps = { inputMode: 'decimal', autoComplete: 'off', placeholder: '0' } as const;
+
+  if (voiding) {
+    return (
+      <Confirm title="Delete this transaction?" action="Delete" busy={remove.isPending} error={remove.error}
+        onConfirm={() => remove.mutate(undefined)} onClose={() => setVoiding(false)}>
+        It will no longer count in your balances. The history keeps a record that it was deleted.
+      </Confirm>
+    );
+  }
+
+  return (
+    <Dialog title={old ? (canPost ? 'Edit transaction' : 'Transaction') : 'Add transaction'} onClose={onClose}>
+      <form noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <fieldset disabled={!canPost || save.isPending} className="grid gap-4">
+          {(!old || old.kind !== 'transfer') && (
+            <Segments label="Type" value={kind} onChange={switchKind} options={old ? KINDS.slice(0, 2) : KINDS} />
+          )}
+
+          {transfer ? (
+            <>
+              <Input label={`Amount (${currency})`} value={amount} onChange={(e) => setAmount(e.target.value)} error={problems.amount} autoFocus={!old} {...amountProps} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Select label="From" value={account} onChange={(e) => setAccount(e.target.value)} error={problems.account}>
+                  <AccountOptions accounts={accounts} type="money" selected={account} entityCurrency={base} />
+                </Select>
+                <Select label="To" value={to} onChange={(e) => setTo(e.target.value)} error={problems.to}
+                  hint={wallets.length < 2 ? 'Add a second account first, under Accounts.' : undefined}>
+                  <option value="">Choose</option>
+                  <AccountOptions accounts={accounts} type="money" selected={to} entityCurrency={base} />
+                </Select>
+              </div>
+              {needsReceived && (
+                <Input label={`Amount received (${toCurrency})`} value={received} onChange={(e) => setReceived(e.target.value)} error={problems.received} {...amountProps} />
+              )}
+            </>
+          ) : (
+            <>
+              {splits.map((s, i) => (
+                <div key={s.key} className={cn('grid grid-cols-[2fr_3fr] items-start gap-3', splits.length > 1 && 'grid-cols-[2fr_3fr_auto]')}>
+                  <Input label={splits.length > 1 ? `Amount ${i + 1}` : `Amount (${currency})`} value={s.amount} autoFocus={!old && i === 0}
+                    onChange={(e) => change(s.key, { amount: e.target.value })} error={problems[`amount${s.key}`]} {...amountProps} />
+                  <Select label={splits.length > 1 ? `Category ${i + 1}` : 'Category'} value={s.category}
+                    onChange={(e) => change(s.key, { category: e.target.value })} error={problems[`category${s.key}`]}>
+                    <option value="">Choose</option>
+                    <AccountOptions accounts={accounts} type={kind} selected={s.category} />
+                  </Select>
+                  {splits.length > 1 && (
+                    <Button variant="ghost" size="icon" className="mt-6.5" aria-label={`Remove split ${i + 1}`}
+                      onClick={() => setSplits((rows) => rows.filter((r) => r.key !== s.key))}><X /></Button>
+                  )}
+                </div>
+              ))}
+              {canPost && (
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <Button variant="link" size="link" disabled={splits.length >= 50} onClick={() => setSplits((rows) => [...rows, blank()])}>
+                    <Plus /> Split between categories
+                  </Button>
+                  {splits.length > 1 && <span>Total <strong className="tabular-nums">{money(total, currency)}</strong></span>}
+                </div>
+              )}
+              <Input label={kind === 'income' ? 'From' : 'Paid to'} value={payee} maxLength={200} onChange={(e) => setPayee(e.target.value)}
+                placeholder={kind === 'income' ? 'Who paid you' : 'Shop or person'} />
+              <Select label={kind === 'income' ? 'Paid into' : 'Paid from'} value={account} onChange={(e) => setAccount(e.target.value)} error={problems.account}>
+                <AccountOptions accounts={accounts} type="money" selected={account} entityCurrency={base} />
+              </Select>
+            </>
+          )}
+
+          {needsBase && (
+            <Input label={`Worth in ${base}`} value={baseTotal} onChange={(e) => setBaseTotal(e.target.value)} error={problems.base}
+              hint={`What the total was worth in ${base}, for example from your bank statement.`} {...amountProps} />
+          )}
+          <Input label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} error={problems.date} />
+          <Textarea label="Notes" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
+
+          {old && old.items.length > 0 && (
+            <details className="text-sm">
+              <summary className="font-medium">{old.items.length} items on the receipt</summary>
+              <ul className="mt-2 grid gap-1">
+                {old.items.map((item, i) => (
+                  <li key={i} className="flex justify-between gap-4"><span>{item.quantity === '1' ? '' : `${item.quantity} × `}{item.name}</span>
+                    <span className="tabular-nums">{money(item.total_minor, currency)}</span></li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </fieldset>
+
+        <div className="mt-4 grid gap-2">
+          {receipts.map((r) => (
+            <div key={r.id} className="flex items-center gap-2 rounded-lg border pl-3 text-sm">
+              <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <a href={api.receiptUrl(entity.id, r.id)} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate py-2 underline-offset-4 hover:underline">{r.file_name}</a>
+              {canPost && (
+                <Button variant="ghost" size="icon" aria-label={`Remove ${r.file_name}`} onClick={() => setReceipts((list) => list.filter((x) => x.id !== r.id))}><X /></Button>
+              )}
+            </div>
+          ))}
+          {canPost && receipts.length < 20 && (
+            <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input text-sm hover:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-accent-foreground">
+              <Paperclip className="size-4" aria-hidden /> {upload.isPending ? 'Uploading…' : 'Attach a receipt'}
+              <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" disabled={upload.isPending}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) upload.mutate(file);
+                }} />
+            </label>
+          )}
+          <FormError error={upload.error} />
+        </div>
+
+        {canPost && (
+          <div className="mt-5 grid gap-3">
+            <FormError error={save.error} />
+            <div className="flex justify-between gap-2">
+              {old ? <Button variant="destructive" onClick={() => setVoiding(true)}>Delete</Button> : <span />}
+              <Button type="submit" busy={save.isPending} disabled={upload.isPending}>{save.error ? 'Try again' : 'Save'}</Button>
+            </div>
+          </div>
+        )}
+      </form>
+    </Dialog>
+  );
+}

@@ -1,0 +1,57 @@
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { StrictMode, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
+import { Toaster } from 'sonner';
+import { ApiError, type Me } from './api/client';
+import { meQuery, queryClient } from './api/queries';
+import { Layout } from './components/Layout';
+import { LoadError, Skeleton } from './components/ui/misc';
+import './index.css';
+import { Accounts } from './pages/Accounts';
+import { Overview } from './pages/Overview';
+import { Settings } from './pages/Settings';
+import { SignIn } from './pages/SignIn';
+import { Transactions } from './pages/Transactions';
+import { Welcome } from './pages/Welcome';
+
+function SignedIn({ children }: { children: (me: Me) => ReactNode }) {
+  const { data, error, refetch } = useQuery(meQuery);
+  if (error instanceof ApiError && error.status === 401) return <Navigate to="/signin" replace />;
+  if (data) return children(data);
+  if (error) return <main className="grid min-h-dvh place-content-center"><LoadError error={error} retry={() => void refetch()} /></main>;
+  return <main className="grid min-h-dvh place-content-center" aria-busy><Skeleton className="size-12" /></main>;
+}
+
+/** Opens the books used last, or sets up the first ones. */
+function Home({ me }: { me: Me }) {
+  const last = localStorage.getItem('myser.last-entity');
+  const entity = me.entities.find((e) => e.id === last) ?? me.entities[0];
+  return <Navigate to={entity ? `/e/${entity.id}` : '/new'} replace />;
+}
+
+const router = createBrowserRouter([
+  { path: '/signin', element: <SignIn /> },
+  { path: '/', element: <SignedIn>{(me) => <Home me={me} />}</SignedIn> },
+  { path: '/new', element: <SignedIn>{(me) => <Welcome me={me} />}</SignedIn> },
+  {
+    path: '/e/:entityId',
+    element: <SignedIn>{(me) => <Layout me={me} />}</SignedIn>,
+    children: [
+      { index: true, element: <Overview /> },
+      { path: 'transactions', element: <Transactions /> },
+      { path: 'accounts', element: <Accounts /> },
+      { path: 'settings', element: <Settings /> },
+    ],
+  },
+  { path: '*', element: <Navigate to="/" replace /> },
+]);
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+      <Toaster position="top-center" theme="system" />
+    </QueryClientProvider>
+  </StrictMode>,
+);

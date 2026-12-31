@@ -29,6 +29,8 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [017](#adr-017) | Keep the amounts typed when paying from a foreign wallet | 2026-12-31 | Proposed |
 | [018](#adr-018) | Balance corrections are not income or spending | 2026-12-31 | Proposed |
 | [019](#adr-019) | Backend layout and tests | 2026-12-31 | Proposed |
+| [020](#adr-020) | How the web app is built | 2026-12-31 | Proposed |
+| [021](#adr-021) | Email sign-in only on localhost | 2026-12-31 | Proposed |
 
 ---
 
@@ -192,3 +194,24 @@ What we decided, when, and why. Newest decisions are at the bottom.
 - A changing request made with the sign-in cookie must come from the web app's own address.
 
 **Why.** The contract check stops the code and the spec from drifting apart. It needs a validator that can't run inside the Workers runtime, so tests run in Node. The address check stops other websites from acting as a signed-in user.
+
+<a id="adr-020"></a>
+## ADR-020: How the web app is built
+2026-12-31 · Proposed (built)
+
+**Decision.**
+- The web app is its own package in `web/`. Data loading uses TanStack Query, and pages use React Router.
+- Request and response types are generated from `openapi.yaml`. The small client that sends requests is written by hand.
+- Interface components are our own files on top of Base UI, using shadcn's token names, instead of files copied from shadcn.
+- One `/summary` endpoint returns income, spending and net worth. The app doesn't add up transactions itself.
+- After any change, everything shown about those books is loaded again. Nothing is shown as saved before the server confirms it.
+- Each form keeps one idempotency key for all its attempts, so trying again after a lost connection can't record something twice.
+
+**Why.** Generated types catch a mismatch with the API at build time. The tested client generator didn't run with our TypeScript version and brought dependencies with known vulnerabilities. We need about ten components, so our own files are less code to maintain. Loading again is simpler than updating copies in the browser, and totals always match the server.
+
+<a id="adr-021"></a>
+## ADR-021: Email sign-in only on localhost
+2026-12-31 · Proposed (built)
+
+**Decision.** Email and password sign-in works only when the API runs on `http://localhost`. The built web app doesn't contain the form. Everyone else signs in with Google or Apple.
+**Why.** Developers can run everything without provider keys. Offering it to users would need an email service for verification and password resets.
