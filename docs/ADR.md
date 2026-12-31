@@ -35,7 +35,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [023](#adr-023) | Personal reports and exports | 2026-12-31 | Accepted |
 | [024](#adr-024) | How recurring entries work | 2026-12-31 | Accepted |
 | [025](#adr-025) | How people are invited | 2026-12-31 | Accepted |
-| [026](#adr-026) | One Worker serves the web app and the API | 2026-12-31 | Proposed |
+| [026](#adr-026) | One Worker serves the web app and the API | 2026-12-31 | Accepted |
 
 ---
 
@@ -279,7 +279,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-026"></a>
 ## ADR-026: One Worker serves the web app and the API
-2026-12-31 · Proposed (test version deployed) · Replaces the Cloudflare Pages part of ADR-005
+2026-12-31 · Accepted (test version deployed) · Replaces the Cloudflare Pages part of ADR-005
 
 **Decision.**
 - Online, the web app's files are served by the API's Worker, at one address. `/v1`, `/auth` and `/health` go to the API and everything else to the app. Local development keeps two addresses.
