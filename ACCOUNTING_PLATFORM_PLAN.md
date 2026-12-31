@@ -15,6 +15,7 @@ Status: DRAFT for approval. No code has been changed for this plan.
 | Android | Native Kotlin + Jetpack Compose. |
 | iOS | Later, after the API and Android prove the contract. |
 | App modes | Removed (2026-12-16). No Budget/Tracker modes; a monthly limit and category budgets are optional and can be added any time. |
+| Design | Indigo (#4338ca) theme; green only for money in and Groceries. shadcn/ui (on Base UI) for web, Material 3 for Android, one shared token set. |
 | Testing | Physical devices over USB only. No emulators, ever. |
 | Dev machine | All Android tooling installs on D:, never C: (see Environment). |
 
