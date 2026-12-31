@@ -1,0 +1,199 @@
+// Accounts, transactions, transfers, receipts and the journal of one entity.
+import { Hono } from 'hono';
+import * as z from 'zod';
+import { ApiError, invalid } from '../lib/errors.ts';
+import { isCurrency, sha256 } from '../lib/util.ts';
+import * as accounts from '../repo/accounts.ts';
+import * as journal from '../repo/journal.ts';
+import * as receipts from '../repo/receipts.ts';
+import * as transactions from '../repo/transactions.ts';
+import { field, pageFields, readBody, readOperation, readQuery, readWrite, scopeFor, type AppEnv } from './http.ts';
+
+const accountType = z.enum(['asset', 'liability', 'equity', 'income', 'expense']);
+const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
+const notEmpty = (value: object) => Object.keys(value).length > 0;
+
+const accountCreate = z.strictObject({
+  type: accountType,
+  subtype: z.enum(['cash', 'bank', 'wallet', 'credit_card', 'loan_given', 'loan_taken', 'category', 'other']),
+  name: field.name,
+  currency: z.string().refine(isCurrency, 'Not an ISO 4217 currency code').optional(),
+  parent_id: field.id.optional(),
+  code: field.text(20).min(1).optional(),
+  color: color.optional(),
+  icon: field.text(50).optional(),
+  sort_order: z.int().optional(),
+});
+
+const accountUpdate = z.strictObject({
+  name: field.name.optional(),
+  code: field.text(20).min(1).nullable().optional(),
+  color: color.nullable().optional(),
+  icon: field.text(50).nullable().optional(),
+  sort_order: z.int().optional(),
+  archived: z.boolean().optional(),
+}).refine(notEmpty, 'Nothing to change');
+
+const balance = z.strictObject({
+  date: field.date,
+  balance_minor: field.signedMinor,
+  base_balance_minor: field.signedMinor.optional(),
+});
+
+const decimal = z.string().regex(/^[0-9]{1,12}(\.[0-9]{1,6})?$/, 'Must be a decimal number as text');
+const receiptIds = z.array(field.id).max(20);
+const texts = {
+  description: field.text(500).optional(),
+  notes: field.text(2000).optional(),
+  receipt_ids: receiptIds.optional(),
+};
+
+const transactionInput = z.strictObject({
+  kind: z.enum(['expense', 'income']),
+  date: field.date,
+  account_id: field.id,
+  splits: z.array(z.strictObject({
+    category_id: field.id,
+    amount_minor: field.minor,
+    description: field.text(200).nullable().optional(),
+  })).min(1).max(50),
+  base_total_minor: field.minor.optional(),
+  payee: field.text(200).optional(),
+  receipt_tax_minor: field.signedMinor.min(0).optional(),
+  items: z.array(z.strictObject({
+    name: z.string().trim().min(1).max(200),
+    category_id: field.id,
+    quantity: decimal.default('1'),
+    unit_price: decimal.nullable().optional(),
+    total_minor: field.signedMinor,
+  })).max(200).optional(),
+  ...texts,
+});
+
+const transferInput = z.strictObject({
+  date: field.date,
+  from_account_id: field.id,
+  to_account_id: field.id,
+  amount_minor: field.minor,
+  received_minor: field.minor.optional(),
+  base_total_minor: field.minor.optional(),
+  ...texts,
+});
+
+const details = z.strictObject({
+  payee: field.text(200).nullable().optional(),
+  description: field.text(500).nullable().optional(),
+  notes: field.text(2000).nullable().optional(),
+  receipt_ids: receiptIds.optional(),
+}).refine(notEmpty, 'Nothing to change');
+
+const journalInput = z.strictObject({
+  date: field.date,
+  description: field.text(500).min(1),
+  notes: field.text(2000).optional(),
+  lines: z.array(z.strictObject({
+    account_id: field.id,
+    amount_minor: field.signedMinor,
+    base_minor: field.signedMinor.optional(),
+    description: field.text(200).optional(),
+  })).min(2).max(100),
+});
+
+const accountQuery = z.object({ type: z.array(accountType).optional(), include_archived: z.enum(['true', 'false']).default('false') });
+const transactionQuery = z.object({
+  ...pageFields,
+  kind: z.array(z.enum(['expense', 'income', 'transfer'])).optional(),
+  q: field.text(100).optional(),
+});
+
+export const books = new Hono<AppEnv>()
+  // accounts
+  .get('/accounts', async (c) => {
+    const q = readQuery(c, accountQuery, ['type']);
+    return c.json({ data: await accounts.listAccounts(scopeFor(c, 'viewer'), { types: q.type, includeArchived: q.include_archived === 'true' }) });
+  })
+  .post('/accounts', async (c) => {
+    const s = scopeFor(c, 'admin');
+    return c.json(await accounts.createAccount(s, ...(await readWrite(c, accountCreate))), 201);
+  })
+  .get('/accounts/:id', async (c) => c.json(await accounts.getAccount(scopeFor(c, 'viewer'), c.req.param('id'))))
+  .patch('/accounts/:id', async (c) => {
+    const s = scopeFor(c, 'admin');
+    return c.json(await accounts.updateAccount(s, c.req.param('id'), await readBody(c, accountUpdate)));
+  })
+  .post('/accounts/:id/balance', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await accounts.setBalance(s, c.req.param('id'), ...(await readWrite(c, balance))));
+  })
+
+  // transactions and transfers
+  .get('/transactions', async (c) =>
+    c.json(await transactions.listTransactions(scopeFor(c, 'viewer'), readQuery(c, transactionQuery, ['kind']))))
+  .post('/transactions', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await transactions.createTransaction(s, ...(await readWrite(c, transactionInput))), 201);
+  })
+  .get('/transactions/:id', async (c) => c.json(await transactions.getTransaction(scopeFor(c, 'viewer'), c.req.param('id'))))
+  .patch('/transactions/:id', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await transactions.updateDetails(s, c.req.param('id'), await readBody(c, details)));
+  })
+  .delete('/transactions/:id', async (c) => {
+    await transactions.voidTransaction(scopeFor(c, 'bookkeeper'), c.req.param('id'));
+    return c.body(null, 204);
+  })
+  .post('/transactions/:id/replace', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await transactions.replaceTransaction(s, c.req.param('id'), ...(await readWrite(c, transactionInput))), 201);
+  })
+  .post('/transfers', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await transactions.createTransfer(s, ...(await readWrite(c, transferInput))), 201);
+  })
+  .post('/transfers/:id/replace', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await transactions.replaceTransfer(s, c.req.param('id'), ...(await readWrite(c, transferInput))), 201);
+  })
+
+  // receipts
+  .post('/receipts', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    // Refuse early what is clearly too big; the exact limit is checked on the file itself.
+    if (Number(c.req.header('content-length') ?? 0) > receipts.MAX_FILE_BYTES + 100_000) {
+      throw new ApiError('too_large', 'The file is over 10 MB');
+    }
+    const form = await c.req.formData().catch(() => undefined);
+    const file = form?.get('file');
+    if (!file || typeof file === 'string') throw invalid('file', 'Send the file as multipart/form-data in the field "file"');
+    const data = await file.arrayBuffer();
+    const name = file.name.slice(0, 200) || 'receipt';
+    const digest = await sha256(data);
+    const op = await readOperation(c, [name, digest]);
+    return c.json(await receipts.uploadReceipt(s, c.env.FILES, { name, data, sha256: digest }, op), 201);
+  })
+  .get('/receipts/:id', async (c) => c.json(await receipts.getReceipt(scopeFor(c, 'viewer'), c.req.param('id'))))
+  .get('/receipts/:id/content', async (c) => {
+    const file = await receipts.openReceipt(scopeFor(c, 'viewer'), c.env.FILES, c.req.param('id'));
+    return new Response(file.body, {
+      headers: {
+        'content-type': file.mimeType,
+        'content-length': String(file.sizeBytes),
+        'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+        'cache-control': 'private, max-age=3600',
+        'content-security-policy': "default-src 'none'; sandbox",
+      },
+    });
+  })
+
+  // journal
+  .get('/journal-entries', async (c) =>
+    c.json(await journal.listJournalEntries(scopeFor(c, 'viewer'), readQuery(c, z.object(pageFields)))))
+  .post('/journal-entries', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await journal.createJournalEntry(s, ...(await readWrite(c, journalInput))), 201);
+  })
+  .get('/journal-entries/:id', async (c) => c.json(await journal.getJournalEntry(scopeFor(c, 'viewer'), c.req.param('id'))))
+  .post('/journal-entries/:id/reverse', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await journal.reverseJournalEntry(s, c.req.param('id'), await readOperation(c)), 201);
+  });

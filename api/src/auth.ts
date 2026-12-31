@@ -1,0 +1,39 @@
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { bearer } from 'better-auth/plugins';
+import { connect } from './db/client.ts';
+import { authAccount, authSession, authUser, authVerification } from './db/schema.ts';
+import type { Env } from './env.ts';
+
+const provider = (clientId?: string, clientSecret?: string) => (clientId && clientSecret ? { clientId, clientSecret } : undefined);
+
+function createAuth(env: Env) {
+  const db = connect(env.DB);
+  if (!env.BETTER_AUTH_SECRET) throw new Error('BETTER_AUTH_SECRET is not set');
+  const google = provider(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET);
+  const apple = provider(env.APPLE_CLIENT_ID, env.APPLE_CLIENT_SECRET);
+  return betterAuth({
+    appName: 'Myser',
+    baseURL: env.API_ORIGIN,
+    basePath: '/auth',
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: [env.WEB_ORIGIN, ...(apple ? ['https://appleid.apple.com'] : [])],
+    database: drizzleAdapter(db, {
+      provider: 'sqlite',
+      schema: { user: authUser, session: authSession, account: authAccount, verification: authVerification },
+    }),
+    socialProviders: { ...(google && { google }), ...(apple && { apple }) },
+    plugins: [bearer({ requireSignature: true })],
+    advanced: { cookiePrefix: 'myser', ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
+    telemetry: { enabled: false },
+  });
+}
+
+const instances = new WeakMap<Env, ReturnType<typeof createAuth>>();
+
+/** Setting up Better Auth is slow, so each running Worker does it once. */
+export function authFor(env: Env) {
+  let auth = instances.get(env);
+  if (!auth) instances.set(env, (auth = createAuth(env)));
+  return auth;
+}

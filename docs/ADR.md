@@ -24,8 +24,11 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [012](#adr-012) | Calculate balances; no closing entries | 2026-12-31 | Accepted |
 | [013](#adr-013) | Database triggers as a second guard | 2026-12-31 | Accepted |
 | [014](#adr-014) | No offline support or sync in the first version | 2026-12-31 | Accepted |
-| [015](#adr-015) | API conventions | 2026-12-31 | Proposed |
-| [016](#adr-016) | Receipts upload through the API | 2026-12-31 | Proposed |
+| [015](#adr-015) | API conventions | 2026-12-31 | Accepted |
+| [016](#adr-016) | Receipts upload through the API | 2026-12-31 | Accepted |
+| [017](#adr-017) | Keep the amounts typed when paying from a foreign wallet | 2026-12-31 | Proposed |
+| [018](#adr-018) | Balance corrections are not income or spending | 2026-12-31 | Proposed |
+| [019](#adr-019) | Backend layout and tests | 2026-12-31 | Proposed |
 
 ---
 
@@ -142,7 +145,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-015"></a>
 ## ADR-015: API conventions
-2026-12-31 · Proposed
+2026-12-31 · Accepted
 
 **Decision.**
 - The contract is [openapi.yaml](./openapi.yaml), written by hand in OpenAPI 3.0.3. The server is tested against it.
@@ -156,8 +159,36 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-016"></a>
 ## ADR-016: Receipts upload through the API
-2026-12-31 · Proposed
+2026-12-31 · Accepted
 
 **Decision.** The client sends the image or PDF (up to 10 MB) to the API, which stores it in R2. The beta's signed upload URLs are not carried over.
 **Why.** One request instead of three, no half-finished uploads to clean up, and access is checked in one place.
 **Consequences.** File traffic passes through Workers.
+
+<a id="adr-017"></a>
+## ADR-017: Keep the amounts typed when paying from a foreign wallet
+2026-12-31 · Proposed (built, added while implementing ADR-010)
+
+**Decision.** `journal_lines` has an extra column, `entered_minor`. It holds a split as the user typed it when the paying wallet isn't in the entity's currency.
+**Why.** Categories are kept in the entity's currency, so the typed amount would otherwise be lost. Converting back doesn't give the exact figure because of rounding.
+**Consequences.** It is for display only. No balance or report uses it.
+
+<a id="adr-018"></a>
+## ADR-018: Balance corrections are not income or spending
+2026-12-31 · Proposed (built)
+
+**Decision.** The first time a user states an account's real balance, the difference posts to Opening balances. Later differences post to a second equity account, Balance adjustments.
+**Why.** An unexplained difference isn't a known expense or income, so it shouldn't change spending totals or budgets.
+**Consequences.** Business users who need a difference in profit and loss record an expense or a journal entry instead.
+
+<a id="adr-019"></a>
+## ADR-019: Backend layout and tests
+2026-12-31 · Proposed (built)
+
+**Decision.**
+- The backend is its own package in `api/`, separate from the frozen beta.
+- Only tables in use are created. Budgets, recurring rules, invoices and payee rules get theirs when those features are built.
+- Tests run the real app in Node against local D1 and R2. Every reply is checked against `openapi.yaml`, and a test fails if any operation in it isn't covered.
+- A changing request made with the sign-in cookie must come from the web app's own address.
+
+**Why.** The contract check stops the code and the spec from drifting apart. It needs a validator that can't run inside the Workers runtime, so tests run in Node. The address check stops other websites from acting as a signed-in user.

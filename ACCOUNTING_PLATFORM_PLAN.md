@@ -52,7 +52,7 @@ Status: APPROVED 2026-12-31. Decisions, dates and reasons are kept in [docs/ADR.
 | # | Phase | Outcome |
 |---|---|---|
 | 0 | Cleanup + design | Commit in-flight work. Remove `logcat.txt` and `scratch/`. Fix README links. Write data model, OpenAPI spec, design system, screen list. Freeze the Capacitor app as the beta. |
-| 1 | Backend core | Workers + D1 project, auth, entities and roles, ledger tables, posting service, audit log, full tests. |
+| 1 | Backend core | Workers + D1 project, auth, entities and roles, ledger tables, posting service, audit log, full tests. **Built 2026-12-31 in [api/](./api/README.md); not deployed yet.** |
 | 2 | Web app | React web app for personal mode: dashboard, transactions, budgets, reports, receipts. Responsive, keyboard-friendly, data tables. |
 | 3 | Data migration | Import path for existing Firebase beta users into the new ledger. |
 | 4 | Android (Kotlin) | Personal mode to parity with today's app, then ML Kit receipts, share-target. USB-device testing. |
@@ -64,7 +64,7 @@ Status: APPROVED 2026-12-31. Decisions, dates and reasons are kept in [docs/ADR.
 - **P0-2** Repo hygiene: remove `logcat.txt` and `scratch/`, add them to `.gitignore`, fix README/doc links.
 - **P0-3** Tag the current Capacitor app as `capacitor-beta-final`; stop feature work on it.
 - **P0-4** Ledger data model doc: accounts, journal entries and lines, entities, members, contacts, documents, recurring rules. **Done, approved 2026-12-31:** [docs/ledger-data-model.md](./docs/ledger-data-model.md).
-- **P0-5** OpenAPI v0 for auth, entities, accounts, journal entries, transactions, receipts. **Draft written:** [docs/openapi.yaml](./docs/openapi.yaml).
+- **P0-5** OpenAPI v0 for auth, entities, accounts, journal entries, transactions, receipts. **Done, approved 2026-12-31:** [docs/openapi.yaml](./docs/openapi.yaml).
 - **P0-6** Design system v0: tokens, components, the screens of personal mode (redesign, not a port).
 - ~~**P0-7** Sync spec.~~ Dropped, see [ADR-014](./docs/ADR.md#adr-014).
 - **P0-8** Dev environment on D:: Android Studio, SDK, Gradle home; confirm a USB device builds and runs a hello-world Compose app.

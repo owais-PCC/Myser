@@ -83,6 +83,7 @@ Amounts are in minor units (paisa, cents).
 - Type and currency are fixed once an account has lines. Accounts with lines are archived, never deleted. The beta deleted a category's transactions along with it; this model does not.
 
 ### Currencies
+- Spending from a foreign wallet also keeps each split as the user typed it, in `entered_minor` ([ADR-017](./ADR.md#adr-017)).
 - Each line stores `amount_minor` in the account's currency and `base_minor` in the entity's base currency. The rate is the ratio of the two, so it isn't stored.
 - Income, expense and equity accounts always use the base currency.
 - Receivable and payable accounts are created per currency when first needed. Differences on settlement post to FX gain/loss.
@@ -167,4 +168,4 @@ Each imported row's `op_id` is derived from its beta id, so running the import t
 
 ## Checks
 
-The schema was loaded into SQLite 3.55 and exercised: posting, splits, foreign currency, edits, purging, and rejection of unbalanced, cross-entity, fractional, locked-period and tampering writes. It has not been run on D1 yet. In Phase 1 these cases become the first Vitest suite, run against D1 through Miniflare.
+The schema was loaded into SQLite 3.55 and exercised: posting, splits, foreign currency, edits, purging, and rejection of unbalanced, cross-entity, fractional, locked-period and tampering writes. The tables built so far are now covered by `api/test`, which runs against local D1.

@@ -1,0 +1,8 @@
+# Copy to .dev.vars for local work. In production set each with `wrangler secret put`.
+# Generate with: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+# Leave a provider empty to turn it off.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+APPLE_CLIENT_ID=
+APPLE_CLIENT_SECRET=

@@ -1,0 +1,292 @@
+import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
+import { audit, commit, insertMany, once, type Db, type Entity, type Operation, type Role, type Scope, type Statement } from '../db/client.ts';
+import * as t from '../db/schema.ts';
+import type { Env } from '../env.ts';
+import { STARTER_CATEGORIES } from '../ledger/starter.ts';
+import { ApiError, notFound } from '../lib/errors.ts';
+import { newId, nowIso, sha256 } from '../lib/util.ts';
+
+const INVITE_DAYS = 7;
+
+const toEntity = (e: Entity, role: Role) => ({
+  id: e.id,
+  kind: e.kind,
+  name: e.name,
+  country: e.country,
+  base_currency: e.baseCurrency,
+  timezone: e.timezone,
+  fiscal_year_start_month: e.fiscalYearStartMonth,
+  tax_registered: e.taxRegistered,
+  tax_number: e.taxNumber,
+  locked_through: e.lockedThrough,
+  role,
+  created_at: e.createdAt,
+});
+
+/** The books this user may open; undefined covers both "no such entity" and "not a member". */
+export async function openEntity(db: Db, userId: string, entityId: string): Promise<Scope | undefined> {
+  const [row] = await db.select({ entity: t.entities, role: t.entityMembers.role }).from(t.entities)
+    .innerJoin(t.entityMembers, eq(t.entityMembers.entityId, t.entities.id))
+    .where(and(eq(t.entities.id, entityId), eq(t.entityMembers.userId, userId), eq(t.entities.status, 'active')));
+  return row && { db, userId, ...row };
+}
+
+export async function getEntity(db: Db, userId: string, entityId: string) {
+  const scope = await openEntity(db, userId, entityId);
+  if (!scope) throw notFound('Entity');
+  return toEntity(scope.entity, scope.role);
+}
+
+export async function listEntities(db: Db, userId: string) {
+  const rows = await db.select({ entity: t.entities, role: t.entityMembers.role }).from(t.entityMembers)
+    .innerJoin(t.entities, eq(t.entityMembers.entityId, t.entities.id))
+    .where(and(eq(t.entityMembers.userId, userId), eq(t.entities.status, 'active')))
+    .orderBy(t.entities.createdAt, t.entities.id);
+  return rows.map((r) => toEntity(r.entity, r.role));
+}
+
+export type EntityCreate = {
+  kind: 'personal' | 'business'; name: string; country: string; base_currency: string; timezone: string;
+  fiscal_year_start_month: number; starter_categories: boolean;
+};
+
+export async function createEntity(db: Db, userId: string, input: EntityCreate, op: Operation) {
+  const id = await once({ db, userId }, op, async () => {
+    const id = newId();
+    const now = nowIso();
+    const common = { entityId: id, currency: input.base_currency, createdAt: now, updatedAt: now };
+    const accounts: (typeof t.accounts.$inferInsert)[] = [
+      { ...common, id: newId(), type: 'asset', subtype: 'cash', name: 'Cash' },
+      { ...common, id: newId(), type: 'equity', subtype: 'other', systemKey: 'opening_balances', name: 'Opening balances' },
+      { ...common, id: newId(), type: 'equity', subtype: 'other', systemKey: 'balance_adjustments', name: 'Balance adjustments' },
+      ...(input.starter_categories
+        ? STARTER_CATEGORIES.map((c, i) => ({ ...common, ...c, id: newId(), subtype: 'category', sortOrder: i }))
+        : []),
+    ];
+    return {
+      id,
+      entityId: id,
+      statements: [
+        db.insert(t.entities).values({
+          id, kind: input.kind, name: input.name, country: input.country, baseCurrency: input.base_currency,
+          timezone: input.timezone, fiscalYearStartMonth: input.fiscal_year_start_month, createdAt: now, updatedAt: now,
+        }),
+        db.insert(t.entityMembers).values({ entityId: id, userId, role: 'owner', createdAt: now, updatedAt: now }),
+        ...insertMany(db, t.accounts, accounts),
+        audit({ db, userId, entity: { id } }, 'entity.create', id, { after: input }),
+      ],
+    };
+  });
+  return getEntity(db, userId, id);
+}
+
+export type EntityUpdate = {
+  name?: string; base_currency?: string; timezone?: string; fiscal_year_start_month?: number;
+  tax_registered?: boolean; tax_number?: string | null; locked_through?: string | null;
+};
+
+export async function updateEntity(scope: Scope, input: EntityUpdate) {
+  const { db, entity, userId, role } = scope;
+  const currency = input.base_currency !== entity.baseCurrency ? input.base_currency : undefined;
+  const unused = sql`NOT EXISTS (SELECT 1 FROM ${t.journalEntries} WHERE ${t.journalEntries.entityId} = ${entity.id})`;
+  const set = {
+    name: input.name,
+    baseCurrency: currency,
+    timezone: input.timezone,
+    fiscalYearStartMonth: input.fiscal_year_start_month,
+    taxRegistered: input.tax_registered,
+    taxNumber: input.tax_number,
+    lockedThrough: input.locked_through,
+    updatedAt: nowIso(),
+  };
+  if (currency) {
+    const [posted] = await db.select({ id: t.journalEntries.id }).from(t.journalEntries)
+      .where(eq(t.journalEntries.entityId, entity.id)).limit(1);
+    if (posted) throw new ApiError('currency_fixed', 'The currency cannot change once something has been posted');
+  }
+  const statements: Statement[] = [
+    db.update(t.entities).set(set).where(and(eq(t.entities.id, entity.id), currency ? unused : undefined)),
+    audit(scope, 'entity.update', entity.id, { before: toEntity(entity, role), after: input }),
+  ];
+  if (currency) {
+    statements.push(db.update(t.accounts).set({ currency })
+      .where(and(eq(t.accounts.entityId, entity.id), eq(t.accounts.currency, entity.baseCurrency), unused)));
+  }
+  await commit(db, statements);
+  return getEntity(db, userId, entity.id);
+}
+
+// ---------------------------------------------------------------- members
+
+const memberColumns = {
+  user_id: t.entityMembers.userId,
+  name: t.authUser.name,
+  email: t.authUser.email,
+  role: t.entityMembers.role,
+  created_at: t.entityMembers.createdAt,
+};
+
+const selectMembers = ({ db, entity }: Scope, userId?: string) =>
+  db.select(memberColumns).from(t.entityMembers)
+    .innerJoin(t.authUser, eq(t.authUser.id, t.entityMembers.userId))
+    .where(and(eq(t.entityMembers.entityId, entity.id), userId ? eq(t.entityMembers.userId, userId) : undefined))
+    .orderBy(t.entityMembers.createdAt);
+
+export const listMembers = (scope: Scope) => selectMembers(scope);
+
+async function getMember(scope: Scope, userId: string) {
+  const [member] = await selectMembers(scope, userId);
+  if (!member) throw notFound('Member');
+  return member;
+}
+
+const isMember = (scope: Scope, userId: string) =>
+  and(eq(t.entityMembers.entityId, scope.entity.id), eq(t.entityMembers.userId, userId));
+
+/** Part of the write itself, so two owners leaving at once cannot both succeed. */
+const notLastOwner = (scope: Scope) =>
+  sql`(${t.entityMembers.role} <> 'owner' OR (SELECT COUNT(*) FROM entity_members m WHERE m.entity_id = ${scope.entity.id} AND m.role = 'owner') > 1)`;
+
+const soleOwner = () => new ApiError('sole_owner', 'An entity needs at least one owner. Make someone else an owner first.');
+
+export async function updateMember(scope: Scope, userId: string, role: Role) {
+  const member = await getMember(scope, userId);
+  if ((member.role === 'owner' || role === 'owner') && scope.role !== 'owner') {
+    throw new ApiError('forbidden', 'Only an owner can grant or remove the owner role');
+  }
+  if (member.role === role) return member;
+  const changed = await scope.db.update(t.entityMembers).set({ role, updatedAt: nowIso() })
+    .where(and(isMember(scope, userId), notLastOwner(scope))).returning();
+  if (!changed.length) throw soleOwner();
+  await audit(scope, 'member.update', userId, { before: { role: member.role }, after: { role } });
+  return { ...member, role };
+}
+
+export async function removeMember(scope: Scope, userId: string): Promise<void> {
+  if (userId !== scope.userId && scope.role !== 'owner' && scope.role !== 'admin') {
+    throw new ApiError('forbidden', 'Your role does not allow this');
+  }
+  const member = await getMember(scope, userId);
+  if (member.role === 'owner' && scope.role !== 'owner') throw new ApiError('forbidden', 'Only an owner can remove an owner');
+  const removed = await scope.db.delete(t.entityMembers).where(and(isMember(scope, userId), notLastOwner(scope))).returning();
+  if (!removed.length) throw soleOwner();
+  await audit(scope, 'member.remove', userId, { before: { role: member.role } });
+}
+
+// ---------------------------------------------------------------- invites
+
+const inviteColumns = {
+  id: t.entityInvites.id,
+  email: t.entityInvites.email,
+  role: t.entityInvites.role,
+  expires_at: t.entityInvites.expiresAt,
+  created_at: t.entityInvites.createdAt,
+};
+
+export const listInvites = ({ db, entity }: Scope) =>
+  db.select(inviteColumns).from(t.entityInvites)
+    .where(and(eq(t.entityInvites.entityId, entity.id), isNull(t.entityInvites.acceptedAt), gt(t.entityInvites.expiresAt, nowIso())))
+    .orderBy(t.entityInvites.createdAt);
+
+export async function createInvite(scope: Scope, input: { email: string; role: 'admin' | 'bookkeeper' | 'viewer' }, webOrigin: string) {
+  const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const now = new Date();
+  const invite = {
+    id: newId(),
+    email: input.email.toLowerCase(),
+    role: input.role,
+    expiresAt: new Date(now.getTime() + INVITE_DAYS * 86_400_000).toISOString(),
+    createdAt: now.toISOString(),
+  };
+  await commit(scope.db, [
+    scope.db.insert(t.entityInvites).values({ ...invite, entityId: scope.entity.id, tokenHash: await sha256(token), invitedBy: scope.userId }),
+    audit(scope, 'invite.create', invite.id, { after: { email: invite.email, role: invite.role } }),
+  ]);
+  return {
+    invite: { id: invite.id, email: invite.email, role: invite.role, expires_at: invite.expiresAt, created_at: invite.createdAt },
+    // In the fragment, so the token never reaches a server log.
+    url: `${webOrigin}/invite#${token}`,
+  };
+}
+
+export async function revokeInvite(scope: Scope, inviteId: string): Promise<void> {
+  const removed = await scope.db.delete(t.entityInvites)
+    .where(and(eq(t.entityInvites.entityId, scope.entity.id), eq(t.entityInvites.id, inviteId), isNull(t.entityInvites.acceptedAt)))
+    .returning({ email: t.entityInvites.email });
+  if (!removed.length) throw notFound('Invite');
+  await audit(scope, 'invite.revoke', inviteId, { before: removed[0] });
+}
+
+export async function acceptInvite(db: Db, user: { id: string; email: string; emailVerified: boolean }, token: string) {
+  const [invite] = await db.select().from(t.entityInvites)
+    .where(and(eq(t.entityInvites.tokenHash, await sha256(token)), isNull(t.entityInvites.acceptedAt)));
+  if (!invite) throw notFound('Invite');
+  if (invite.expiresAt <= nowIso()) throw new ApiError('invite_expired', 'This invite has expired. Ask for a new one.');
+  if (!user.emailVerified || user.email.toLowerCase() !== invite.email) {
+    throw new ApiError('email_mismatch', 'This invite is for a different email address');
+  }
+  if (await openEntity(db, user.id, invite.entityId)) throw new ApiError('already_member', 'You are already a member');
+  const now = nowIso();
+  await commit(db, [
+    // Copies the role from the invite only if it is still open, in case it was revoked meanwhile.
+    db.insert(t.entityMembers).select(
+      db.select({
+        entityId: t.entityInvites.entityId, userId: sql<string>`${user.id}`.as('user_id'), role: t.entityInvites.role,
+        createdAt: sql<string>`${now}`.as('created_at'), updatedAt: sql<string>`${now}`.as('updated_at'),
+      }).from(t.entityInvites).where(and(eq(t.entityInvites.id, invite.id), isNull(t.entityInvites.acceptedAt))),
+    ),
+    db.update(t.entityInvites).set({ acceptedAt: now }).where(eq(t.entityInvites.id, invite.id)),
+    audit({ db, userId: user.id, entity: { id: invite.entityId } }, 'invite.accept', invite.id),
+  ]);
+  return getEntity(db, user.id, invite.entityId);
+}
+
+// ---------------------------------------------------------------- deletion
+
+const markForPurge = (db: Db, entityId: string): Statement =>
+  db.update(t.entities).set({ status: 'purging' }).where(eq(t.entities.id, entityId));
+
+/** Hides the entity at once. `purge` then removes the data. */
+export const deleteEntity = (scope: Scope) => commit(scope.db, [markForPurge(scope.db, scope.entity.id)]);
+
+/** Deletes the login and returns the entities that now need purging. */
+export async function deleteUser(db: Db, userId: string): Promise<string[]> {
+  const others = sql<number>`(SELECT COUNT(*) FROM entity_members m WHERE m.entity_id = ${t.entities.id} AND m.user_id <> ${userId})`;
+  const otherOwners = sql<number>`(SELECT COUNT(*) FROM entity_members m WHERE m.entity_id = ${t.entities.id} AND m.user_id <> ${userId} AND m.role = 'owner')`;
+  const mine = await db.select({ id: t.entities.id, name: t.entities.name, role: t.entityMembers.role, others, otherOwners })
+    .from(t.entityMembers).innerJoin(t.entities, eq(t.entities.id, t.entityMembers.entityId))
+    .where(and(eq(t.entityMembers.userId, userId), ne(t.entities.status, 'purging')));
+  const stuck = mine.find((e) => e.others > 0 && e.role === 'owner' && e.otherOwners === 0);
+  if (stuck) throw new ApiError('sole_owner', `Make someone else an owner of ${stuck.name}, or delete it, first`);
+  const alone = mine.filter((e) => e.others === 0).map((e) => e.id);
+  await commit(db, [
+    ...alone.map((id) => markForPurge(db, id)),
+    db.delete(t.entityMembers).where(eq(t.entityMembers.userId, userId)),
+    db.delete(t.authSession).where(eq(t.authSession.userId, userId)),
+    db.delete(t.authAccount).where(eq(t.authAccount.userId, userId)),
+    db.delete(t.authUser).where(eq(t.authUser.id, userId)),
+  ]);
+  return alone;
+}
+
+/** Permanently removes an entity already marked for deletion. Safe to repeat. */
+export async function purge(env: Pick<Env, 'FILES'>, db: Db, entityId: string): Promise<void> {
+  for (;;) {
+    const { objects } = await env.FILES.list({ prefix: `${entityId}/` });
+    if (!objects.length) break;
+    await env.FILES.delete(objects.map((o) => o.key));
+  }
+  const tables = [
+    t.attachments, t.entryItems, t.journalLines, t.journalEntries, t.files, t.accounts, t.contacts,
+    t.taxRates, t.entityInvites, t.entityMembers, t.operations, t.auditLog,
+  ];
+  await commit(db, [
+    ...tables.map((table): Statement => db.delete(table).where(eq(table.entityId, entityId))),
+    db.delete(t.entities).where(and(eq(t.entities.id, entityId), eq(t.entities.status, 'purging'))),
+  ]);
+}
+
+export async function listPurging(db: Db): Promise<string[]> {
+  const rows = await db.select({ id: t.entities.id }).from(t.entities).where(eq(t.entities.status, 'purging')).limit(20);
+  return rows.map((r) => r.id);
+}

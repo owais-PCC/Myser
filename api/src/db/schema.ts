@@ -1,0 +1,294 @@
+// Source of truth for the tables that exist. Design notes: docs/ledger-data-model.md.
+// Integrity triggers cannot be expressed here; they are in migrations/0001_guards.sql.
+import { sql } from 'drizzle-orm';
+import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
+
+const bool = (name: string) => integer(name, { mode: 'boolean' });
+const authTime = (name: string) => integer(name, { mode: 'timestamp_ms' });
+
+// ---------------------------------------------------------------- Better Auth
+
+export const authUser = sqliteTable('auth_user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: bool('email_verified').notNull().default(false),
+  image: text('image'),
+  createdAt: authTime('created_at').notNull(),
+  updatedAt: authTime('updated_at').notNull(),
+});
+
+export const authSession = sqliteTable('auth_session', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => authUser.id),
+  token: text('token').notNull().unique(),
+  expiresAt: authTime('expires_at').notNull(),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+  createdAt: authTime('created_at').notNull(),
+  updatedAt: authTime('updated_at').notNull(),
+}, (t) => [index('auth_session_user').on(t.userId)]);
+
+export const authAccount = sqliteTable('auth_account', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => authUser.id),
+  accountId: text('account_id').notNull(),
+  providerId: text('provider_id').notNull(),
+  accessToken: text('access_token'),
+  refreshToken: text('refresh_token'),
+  idToken: text('id_token'),
+  accessTokenExpiresAt: authTime('access_token_expires_at'),
+  refreshTokenExpiresAt: authTime('refresh_token_expires_at'),
+  scope: text('scope'),
+  password: text('password'),
+  createdAt: authTime('created_at').notNull(),
+  updatedAt: authTime('updated_at').notNull(),
+}, (t) => [index('auth_account_user').on(t.userId), unique('auth_account_provider').on(t.providerId, t.accountId)]);
+
+export const authVerification = sqliteTable('auth_verification', {
+  id: text('id').primaryKey(),
+  identifier: text('identifier').notNull(),
+  value: text('value').notNull(),
+  expiresAt: authTime('expires_at').notNull(),
+  createdAt: authTime('created_at').notNull(),
+  updatedAt: authTime('updated_at').notNull(),
+}, (t) => [index('auth_verification_identifier').on(t.identifier)]);
+
+// ---------------------------------------------------------------- entities
+
+export const entities = sqliteTable('entities', {
+  id: text('id').primaryKey(),
+  kind: text('kind', { enum: ['personal', 'business'] }).notNull(),
+  name: text('name').notNull(),
+  country: text('country').notNull(),
+  baseCurrency: text('base_currency').notNull(),
+  timezone: text('timezone').notNull(),
+  fiscalYearStartMonth: integer('fiscal_year_start_month').notNull().default(7),
+  taxRegistered: bool('tax_registered').notNull().default(false),
+  taxNumber: text('tax_number'),
+  lockedThrough: text('locked_through'),
+  status: text('status', { enum: ['active', 'purging'] }).notNull().default('active'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => [
+  check('entities_kind', sql`${t.kind} IN ('personal', 'business')`),
+  check('entities_status', sql`${t.status} IN ('active', 'purging')`),
+  check('entities_fiscal_month', sql`${t.fiscalYearStartMonth} BETWEEN 1 AND 12`),
+]);
+
+export const entityMembers = sqliteTable('entity_members', {
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  userId: text('user_id').notNull(), // no foreign key: see the data model doc
+  role: text('role', { enum: ['owner', 'admin', 'bookkeeper', 'viewer'] }).notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.entityId, t.userId] }),
+  index('entity_members_user').on(t.userId),
+  check('entity_members_role', sql`${t.role} IN ('owner', 'admin', 'bookkeeper', 'viewer')`),
+]);
+
+export const entityInvites = sqliteTable('entity_invites', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  email: text('email').notNull(),
+  role: text('role', { enum: ['admin', 'bookkeeper', 'viewer'] }).notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  invitedBy: text('invited_by').notNull(),
+  expiresAt: text('expires_at').notNull(),
+  acceptedAt: text('accepted_at'),
+  createdAt: text('created_at').notNull(),
+}, (t) => [
+  index('entity_invites_entity').on(t.entityId),
+  check('entity_invites_role', sql`${t.role} IN ('admin', 'bookkeeper', 'viewer')`),
+]);
+
+// ---------------------------------------------------------------- accounts and contacts
+
+export const accounts = sqliteTable('accounts', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  parentId: text('parent_id'),
+  type: text('type', { enum: ['asset', 'liability', 'equity', 'income', 'expense'] }).notNull(),
+  subtype: text('subtype').notNull(),
+  systemKey: text('system_key'),
+  code: text('code'),
+  name: text('name').notNull(),
+  currency: text('currency').notNull(),
+  color: text('color'),
+  icon: text('icon'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  balanceConfirmedAt: text('balance_confirmed_at'),
+  archivedAt: text('archived_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => [
+  unique('accounts_entity_id').on(t.entityId, t.id),
+  unique('accounts_system_key').on(t.entityId, t.systemKey, t.currency),
+  unique('accounts_code').on(t.entityId, t.code),
+  foreignKey({ columns: [t.entityId, t.parentId], foreignColumns: [t.entityId, t.id] }),
+  check('accounts_type', sql`${t.type} IN ('asset', 'liability', 'equity', 'income', 'expense')`),
+]);
+
+export const contacts = sqliteTable('contacts', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  name: text('name').notNull(),
+  isCustomer: bool('is_customer').notNull().default(false),
+  isVendor: bool('is_vendor').notNull().default(false),
+  email: text('email'),
+  phone: text('phone'),
+  address: text('address'),
+  taxNumber: text('tax_number'),
+  paymentTermsDays: integer('payment_terms_days'),
+  notes: text('notes'),
+  archivedAt: text('archived_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => [unique('contacts_entity_id').on(t.entityId, t.id)]);
+
+export const taxRates = sqliteTable('tax_rates', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  name: text('name').notNull(),
+  ratePpm: integer('rate_ppm').notNull(),
+  treatment: text('treatment', { enum: ['taxable', 'zero_rated', 'exempt'] }).notNull(),
+  archivedAt: text('archived_at'),
+  createdAt: text('created_at').notNull(),
+}, (t) => [
+  unique('tax_rates_entity_id').on(t.entityId, t.id),
+  check('tax_rates_rate', sql`${t.ratePpm} >= 0`),
+  check('tax_rates_treatment', sql`${t.treatment} IN ('taxable', 'zero_rated', 'exempt')`),
+]);
+
+// ---------------------------------------------------------------- ledger
+
+export const ENTRY_KINDS = [
+  'expense', 'income', 'transfer', 'opening', 'adjustment',
+  'invoice', 'bill', 'credit_note', 'vendor_credit', 'payment', 'reversal',
+] as const;
+
+export const journalEntries = sqliteTable('journal_entries', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  entryNo: integer('entry_no').notNull(),
+  entryDate: text('entry_date').notNull(),
+  kind: text('kind', { enum: ENTRY_KINDS }).notNull(),
+  status: text('status', { enum: ['pending', 'posted'] }).notNull().default('pending'),
+  payee: text('payee'),
+  contactId: text('contact_id'),
+  description: text('description'),
+  notes: text('notes'),
+  notedTaxMinor: integer('noted_tax_minor'),
+  reversesEntryId: text('reverses_entry_id').unique('journal_entries_reverses'),
+  replacesEntryId: text('replaces_entry_id').unique('journal_entries_replaces'),
+  createdBy: text('created_by').notNull(),
+  createdAt: text('created_at').notNull(),
+  postedAt: text('posted_at'),
+}, (t) => [
+  unique('journal_entries_entity_id').on(t.entityId, t.id),
+  unique('journal_entries_no').on(t.entityId, t.entryNo),
+  index('journal_entries_date').on(t.entityId, t.entryDate, t.entryNo),
+  foreignKey({ columns: [t.entityId, t.contactId], foreignColumns: [contacts.entityId, contacts.id] }),
+  foreignKey({ columns: [t.entityId, t.reversesEntryId], foreignColumns: [t.entityId, t.id] }),
+  foreignKey({ columns: [t.entityId, t.replacesEntryId], foreignColumns: [t.entityId, t.id] }),
+  check('journal_entries_status', sql`${t.status} IN ('pending', 'posted')`),
+  check('journal_entries_kind', sql`${t.kind} IN ('expense', 'income', 'transfer', 'opening', 'adjustment', 'invoice', 'bill', 'credit_note', 'vendor_credit', 'payment', 'reversal')`),
+  check('journal_entries_reversal', sql`(${t.kind} = 'reversal') = (${t.reversesEntryId} IS NOT NULL)`),
+]);
+
+export const journalLines = sqliteTable('journal_lines', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull(),
+  entryId: text('entry_id').notNull(),
+  lineNo: integer('line_no').notNull(),
+  entryDate: text('entry_date').notNull(),
+  accountId: text('account_id').notNull(),
+  amountMinor: integer('amount_minor').notNull(),
+  baseMinor: integer('base_minor').notNull(),
+  // A split as the user entered it, when the paying account isn't in the base currency (ADR-017).
+  enteredMinor: integer('entered_minor'),
+  contactId: text('contact_id'),
+  taxRateId: text('tax_rate_id'),
+  taxRole: text('tax_role', { enum: ['base', 'tax'] }),
+  description: text('description'),
+}, (t) => [
+  unique('journal_lines_no').on(t.entryId, t.lineNo),
+  index('journal_lines_account').on(t.entityId, t.accountId, t.entryDate, t.amountMinor, t.baseMinor),
+  index('journal_lines_contact').on(t.entityId, t.contactId, t.accountId).where(sql`${t.contactId} IS NOT NULL`),
+  foreignKey({ columns: [t.entityId, t.entryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
+  foreignKey({ columns: [t.entityId, t.accountId], foreignColumns: [accounts.entityId, accounts.id] }),
+  foreignKey({ columns: [t.entityId, t.contactId], foreignColumns: [contacts.entityId, contacts.id] }),
+  foreignKey({ columns: [t.entityId, t.taxRateId], foreignColumns: [taxRates.entityId, taxRates.id] }),
+  check('journal_lines_not_zero', sql`${t.amountMinor} <> 0 OR ${t.baseMinor} <> 0`),
+  // SQLite would otherwise store 5.5 in an INTEGER column. Not needed on Postgres.
+  check('journal_lines_whole', sql`typeof(${t.amountMinor}) = 'integer' AND typeof(${t.baseMinor}) = 'integer'`),
+  check('journal_lines_tax', sql`(${t.taxRateId} IS NULL) = (${t.taxRole} IS NULL)`),
+]);
+
+export const entryItems = sqliteTable('entry_items', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull(),
+  entryId: text('entry_id').notNull(),
+  position: integer('position').notNull(),
+  accountId: text('account_id').notNull(),
+  name: text('name').notNull(),
+  quantity: text('quantity').notNull().default('1'),
+  unitPrice: text('unit_price'),
+  totalMinor: integer('total_minor').notNull(),
+}, (t) => [
+  unique('entry_items_position').on(t.entryId, t.position),
+  foreignKey({ columns: [t.entityId, t.entryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
+  foreignKey({ columns: [t.entityId, t.accountId], foreignColumns: [accounts.entityId, accounts.id] }),
+]);
+
+// ---------------------------------------------------------------- files
+
+export const files = sqliteTable('files', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  r2Key: text('r2_key').notNull().unique(),
+  fileName: text('file_name').notNull(),
+  mimeType: text('mime_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  sha256: text('sha256').notNull(),
+  createdBy: text('created_by').notNull(),
+  createdAt: text('created_at').notNull(),
+}, (t) => [
+  unique('files_entity_id').on(t.entityId, t.id),
+  index('files_sha256').on(t.entityId, t.sha256),
+  index('files_created').on(t.createdAt),
+]);
+
+export const attachments = sqliteTable('attachments', {
+  entryId: text('entry_id').notNull(),
+  fileId: text('file_id').notNull(),
+  entityId: text('entity_id').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.entryId, t.fileId] }),
+  index('attachments_file').on(t.fileId),
+  foreignKey({ columns: [t.entityId, t.fileId], foreignColumns: [files.entityId, files.id] }),
+  foreignKey({ columns: [t.entityId, t.entryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
+]);
+
+// ---------------------------------------------------------------- control
+
+export const operations = sqliteTable('operations', {
+  userId: text('user_id').notNull(),
+  opId: text('op_id').notNull(), // the Idempotency-Key header
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  requestHash: text('request_hash').notNull(),
+  resultId: text('result_id').notNull(), // id of what was created; a retry reads it again
+  createdAt: text('created_at').notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.opId] }), index('operations_entity').on(t.entityId)]);
+
+export const auditLog = sqliteTable('audit_log', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  userId: text('user_id').notNull(),
+  action: text('action').notNull(),
+  targetId: text('target_id').notNull(),
+  before: text('before', { mode: 'json' }),
+  after: text('after', { mode: 'json' }),
+  createdAt: text('created_at').notNull(),
+}, (t) => [index('audit_log_target').on(t.entityId, t.targetId)]);
