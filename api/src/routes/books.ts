@@ -1,11 +1,13 @@
-// Accounts, summary, transactions, transfers, receipts and the journal of one entity.
+// Accounts, summary, budgets, reports, transactions, transfers, receipts and the journal of one entity.
 import { Hono } from 'hono';
 import * as z from 'zod';
 import { ApiError, invalid } from '../lib/errors.ts';
 import { isCurrency, sha256 } from '../lib/util.ts';
 import * as accounts from '../repo/accounts.ts';
+import { getBudgets, setBudget } from '../repo/budgets.ts';
 import * as journal from '../repo/journal.ts';
 import * as receipts from '../repo/receipts.ts';
+import { incomeAndSpending, netWorth } from '../repo/reports.ts';
 import { getSummary } from '../repo/summary.ts';
 import * as transactions from '../repo/transactions.ts';
 import { field, pageFields, readBody, readOperation, readQuery, readWrite, scopeFor, type AppEnv } from './http.ts';
@@ -100,6 +102,10 @@ const journalInput = z.strictObject({
   })).min(2).max(100),
 });
 
+const month = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'Must be a month as YYYY-MM');
+const period = z.object({ from: field.date, to: field.date });
+const budget = z.strictObject({ month, account_id: field.id.nullable(), amount_minor: field.signedMinor.min(0).nullable() });
+
 const accountQuery = z.object({ type: z.array(accountType).optional(), include_archived: z.enum(['true', 'false']).default('false') });
 const transactionQuery = z.object({
   ...pageFields,
@@ -128,7 +134,16 @@ export const books = new Hono<AppEnv>()
   })
 
   .get('/summary', async (c) =>
-    c.json(await getSummary(scopeFor(c, 'viewer'), readQuery(c, z.object({ from: field.date, to: field.date })))))
+    c.json(await getSummary(scopeFor(c, 'viewer'), readQuery(c, period))))
+  .get('/reports/income-and-spending', async (c) => c.json(await incomeAndSpending(scopeFor(c, 'viewer'), readQuery(c, period))))
+  .get('/reports/net-worth', async (c) => c.json(await netWorth(scopeFor(c, 'viewer'), readQuery(c, period))))
+
+  // budgets
+  .get('/budgets', async (c) => c.json(await getBudgets(scopeFor(c, 'viewer'), readQuery(c, z.object({ month })).month)))
+  .put('/budgets', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await setBudget(s, await readBody(c, budget)));
+  })
 
   // transactions and transfers
   .get('/transactions', async (c) =>

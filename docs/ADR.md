@@ -26,11 +26,13 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [014](#adr-014) | No offline support or sync in the first version | 2026-12-31 | Accepted |
 | [015](#adr-015) | API conventions | 2026-12-31 | Accepted |
 | [016](#adr-016) | Receipts upload through the API | 2026-12-31 | Accepted |
-| [017](#adr-017) | Keep the amounts typed when paying from a foreign wallet | 2026-12-31 | Proposed |
-| [018](#adr-018) | Balance corrections are not income or spending | 2026-12-31 | Proposed |
-| [019](#adr-019) | Backend layout and tests | 2026-12-31 | Proposed |
-| [020](#adr-020) | How the web app is built | 2026-12-31 | Proposed |
-| [021](#adr-021) | Email sign-in only on localhost | 2026-12-31 | Proposed |
+| [017](#adr-017) | Keep the amounts typed when paying from a foreign wallet | 2026-12-31 | Accepted |
+| [018](#adr-018) | Balance corrections are not income or spending | 2026-12-31 | Accepted |
+| [019](#adr-019) | Backend layout and tests | 2026-12-31 | Accepted |
+| [020](#adr-020) | How the web app is built | 2026-12-31 | Accepted |
+| [021](#adr-021) | Email sign-in only on localhost | 2026-12-31 | Accepted |
+| [022](#adr-022) | How budgets work | 2026-12-31 | Proposed |
+| [023](#adr-023) | Personal reports and exports | 2026-12-31 | Proposed |
 
 ---
 
@@ -177,7 +179,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-018"></a>
 ## ADR-018: Balance corrections are not income or spending
-2026-12-31 · Proposed (built)
+2026-12-31 · Accepted
 
 **Decision.** The first time a user states an account's real balance, the difference posts to Opening balances. Later differences post to a second equity account, Balance adjustments.
 **Why.** An unexplained difference isn't a known expense or income, so it shouldn't change spending totals or budgets.
@@ -185,7 +187,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-019"></a>
 ## ADR-019: Backend layout and tests
-2026-12-31 · Proposed (built)
+2026-12-31 · Accepted
 
 **Decision.**
 - The backend is its own package in `api/`, separate from the frozen beta.
@@ -197,7 +199,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-020"></a>
 ## ADR-020: How the web app is built
-2026-12-31 · Proposed (built)
+2026-12-31 · Accepted
 
 **Decision.**
 - The web app is its own package in `web/`. Data loading uses TanStack Query, and pages use React Router.
@@ -211,7 +213,31 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-021"></a>
 ## ADR-021: Email sign-in only on localhost
-2026-12-31 · Proposed (built)
+2026-12-31 · Accepted
 
 **Decision.** Email and password sign-in works only when the API runs on `http://localhost`. The built web app doesn't contain the form. Everyone else signs in with Google or Apple.
 **Why.** Developers can run everything without provider keys. Offering it to users would need an email service for verification and password resets.
+
+<a id="adr-022"></a>
+## ADR-022: How budgets work
+2026-12-31 · Proposed (built)
+
+**Decision.**
+- A budget is an amount per month from a chosen month onward, until a later month has its own. Changing or removing it leaves earlier months as they were.
+- There can be one overall monthly limit and one budget per spending category. They are independent: category budgets don't have to add up to the limit.
+- What is left over doesn't move to the next month.
+- Bookkeepers and above can set budgets.
+
+**Why.** Most budgets stay the same for months, so nobody should have to enter them again. Keeping earlier months fixed means past results don't change. Carrying amounts over can be added later without changing stored data.
+
+<a id="adr-023"></a>
+## ADR-023: Personal reports and exports
+2026-12-31 · Proposed (built)
+
+**Decision.**
+- The first two reports are income and spending by category and month, and net worth at each month's end. The server calculates every total and comparison.
+- A period is compared with the one just before it: whole months with as many whole months, otherwise as many days.
+- CSV files are made in the browser. PDF is the browser's own print function with a print layout, instead of a PDF library.
+
+**Why.** Printing gives the same result as the screen without a second layout to maintain. The beta needed a separate report generator. Trial balance, balance sheet and other business reports come with business mode.
+**Consequences.** Emailing reports on a schedule would need PDFs made on the server.

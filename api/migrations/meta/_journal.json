@@ -15,6 +15,13 @@
       "when": 1798713278451,
       "tag": "0001_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798715246366,
+      "tag": "0002_budgets",
+      "breakpoints": true
     }
   ]
 }

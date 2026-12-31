@@ -307,6 +307,85 @@ describe('balances and journal', () => {
   });
 });
 
+test('budgets', async () => {
+  await fresh();
+  const other = await openBooks(me);
+  const set = (month: string, account_id: string | null, amount_minor: number | null) => me.ok('PUT', `${b.at}/budgets`, { month, account_id, amount_minor });
+  const get = (month: string) => me.ok('GET', `${b.at}/budgets?month=${month}`);
+  await me.ok('POST', `${b.at}/transactions`, expense({ date: '2026-10-31' }));
+  await me.ok('POST', `${b.at}/transactions`, expense({ date: '2026-11-01', splits: [{ category_id: b.food, amount_minor: 700 }, { category_id: b.household, amount_minor: 40 }] }));
+  await me.ok('POST', `${b.at}/transactions`, expense({ date: '2026-11-02', kind: 'income', splits: [{ category_id: b.salary, amount_minor: 9 }] }));
+  expect(await get('2026-10')).toEqual({ month: '2026-10', spending_minor: 50000, overall: null, categories: [], categories_budget_minor: 0, unbudgeted_spending_minor: 50000 });
+
+  await set('2026-10', b.food, 60000);
+  expect(await set('2026-10', b.food, 60001)).toMatchObject({ categories: [{ budget_minor: 60001 }] }); // the same month again
+  await set('2026-11', b.food, 500);
+  await set('2026-10', null, 1000);
+  await set('2026-12', null, null);
+  expect(await get('2026-09')).toMatchObject({ overall: null, categories: [] });
+  expect(await get('2026-10')).toMatchObject({ overall: { remaining_minor: -49000 }, categories: [{ from_month: '2026-10', remaining_minor: 10001 }] });
+  expect(await get('2026-11')).toEqual({
+    month: '2026-11', spending_minor: 740, overall: { from_month: '2026-10', budget_minor: 1000, spent_minor: 740, remaining_minor: 260 },
+    categories: [{ account_id: b.food, from_month: '2026-11', budget_minor: 500, spent_minor: 700, remaining_minor: -200 }],
+    categories_budget_minor: 500, unbudgeted_spending_minor: 40,
+  });
+  expect(await get('2030-01')).toMatchObject({ overall: null, categories: [{ budget_minor: 500, spent_minor: 0 }] });
+
+  const put = (over: object) => code('/budgets', { month: '2026-12', account_id: b.household, amount_minor: 5, ...over }, 'PUT');
+  expect(await put({ account_id: b.salary })).toEqual([422, 'invalid', 'account_id']);
+  expect(await put({ account_id: other.food })).toEqual([422, 'invalid', 'account_id']);
+  expect(await put({ month: '2026-13' })).toEqual([422, 'invalid', 'month']);
+  expect(await put({ amount_minor: -1 })).toEqual([422, 'invalid', 'amount_minor']);
+  expect(await put({ amount_minor: null })).toEqual([422, 'invalid', 'amount_minor']); // nothing to end
+  await me.ok('PATCH', `${b.at}/accounts/${b.food}`, { archived: true });
+  expect(await put({ account_id: b.food })).toEqual([409, 'account_archived']);
+  expect(await set('2026-12', b.food, null)).toMatchObject({ categories: [] });
+});
+
+test('reports', async () => {
+  await fresh();
+  const card = await b.add('liability', 'credit_card', 'Visa');
+  const add = (date: string, category_id: string, amount_minor: number, over = {}) =>
+    me.ok('POST', `${b.at}/transactions`, expense({ date, splits: [{ category_id, amount_minor }], ...over }));
+  await add('2026-08-31', b.food, 1000);
+  await add('2026-09-15', b.household, 30);
+  await add('2026-10-01', b.salary, 9000, { kind: 'income' });
+  await add('2026-10-31', b.food, 200, { account_id: card });
+  await add('2026-11-30', b.food, 300);
+  const gone = await add('2026-11-30', b.household, 5);
+  await me.ok('DELETE', `${b.at}/transactions/${gone.id}`);
+  const get = (name: string, from: string, to: string) => me.ok('GET', `${b.at}/reports/${name}?from=${from}&to=${to}`);
+
+  expect(await get('income-and-spending', '2026-10-01', '2026-11-30')).toEqual({
+    from: '2026-10-01', to: '2026-11-30', previous: { from: '2026-08-01', to: '2026-09-30' }, months: ['2026-10', '2026-11'],
+    income: { total_minor: 9000, previous_minor: 0, months: [9000, 0], categories: [{ account_id: b.salary, total_minor: 9000, previous_minor: 0, months: [9000, 0] }] },
+    spending: {
+      total_minor: 500, previous_minor: 1030, months: [200, 300],
+      categories: [{ account_id: b.food, total_minor: 500, previous_minor: 1000, months: [200, 300] }, { account_id: b.household, total_minor: 0, previous_minor: 30, months: [0, 0] }],
+    },
+    saved: { total_minor: 8500, previous_minor: -1030, months: [8800, -300] },
+  });
+  const previous = async (from: string, to: string) => Object.values((await get('income-and-spending', from, to)).previous);
+  expect(await previous('2026-03-01', '2026-03-31')).toEqual(['2026-02-01', '2026-02-28']);
+  expect(await previous('2026-01-01', '2026-12-31')).toEqual(['2025-01-01', '2025-12-31']);
+  expect(await previous('2026-03-01', '2026-03-10')).toEqual(['2026-02-19', '2026-02-28']);
+
+  expect(await get('net-worth', '2026-09-10', '2026-11-15')).toEqual({
+    from: '2026-09-10', to: '2026-11-15',
+    points: [
+      { date: '2026-09-30', owned_minor: -1030, owed_minor: 0, net_worth_minor: -1030 },
+      { date: '2026-10-31', owned_minor: 7970, owed_minor: 200, net_worth_minor: 7770 },
+      { date: '2026-11-15', owned_minor: 7970, owed_minor: 200, net_worth_minor: 7770 },
+    ],
+    accounts: [{ account_id: b.cash, type: 'asset', balances: [-1030, 7970, 7970] }, { account_id: card, type: 'liability', balances: [0, 200, 200] }],
+  });
+  expect(await get('net-worth', '2990-01-01', '2990-02-01')).toMatchObject({ points: [], accounts: [] });
+  for (const name of ['income-and-spending', 'net-worth']) {
+    expect(await code(`/reports/${name}?from=2026-12-02&to=2026-12-01`, undefined, 'GET')).toEqual([422, 'invalid', 'to']);
+    expect(await code(`/reports/${name}?from=2001-01-01&to=2026-12-01`, undefined, 'GET')).toEqual([422, 'invalid', 'to']);
+  }
+});
+
 test('summary', async () => {
   await fresh();
   const aud = await b.add('asset', 'bank', 'Aussie', 'AUD');

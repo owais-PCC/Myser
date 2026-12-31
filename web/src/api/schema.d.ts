@@ -267,6 +267,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/entities/{entityId}/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** Budgets in force in a month, and what was spent */
+        get: operations["getBudgets"];
+        /**
+         * Set or end one budget (bookkeeper)
+         * @description Applies from `month` onward, until a later month that has its own amount. Earlier months keep theirs. Repeating the request changes nothing, so it needs no Idempotency-Key.
+         */
+        put: operations["setBudget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/reports/income-and-spending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Income and spending per category and month
+         * @description Covers up to 60 calendar months. Compared with the period of the same length just before: whole months with whole months, otherwise as many days.
+         */
+        get: operations["getIncomeAndSpending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/reports/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What was owned and owed at the end of each month
+         * @description Covers up to 60 calendar months. The last point is on `to`, or today if that is earlier. Foreign accounts count at the value they were recorded at.
+         */
+        get: operations["getNetWorth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/entities/{entityId}/transactions": {
         parameters: {
             query?: never;
@@ -698,6 +765,104 @@ export interface components {
                 month: string;
                 income_minor: components["schemas"]["SignedMinor"];
                 spending_minor: components["schemas"]["SignedMinor"];
+            }[];
+        };
+        /** @example 2026-12 */
+        Month: string;
+        BudgetInput: {
+            month: components["schemas"]["Month"];
+            /** @description An expense category. Null for the overall limit. */
+            account_id: string | null;
+            /**
+             * Format: int64
+             * @description Null ends the budget from this month.
+             */
+            amount_minor: number | null;
+        };
+        Budgets: {
+            month: components["schemas"]["Month"];
+            spending_minor: components["schemas"]["SignedMinor"];
+            /** @description The limit on all spending, or null if none is set. */
+            overall: {
+                from_month: components["schemas"]["Month"];
+                /** Format: int64 */
+                budget_minor: number;
+                spent_minor: components["schemas"]["SignedMinor"];
+                remaining_minor: components["schemas"]["SignedMinor"];
+            } | null;
+            /** @description Largest budget first. Each counts only what is recorded in that category itself. */
+            categories: {
+                account_id: components["schemas"]["Id"];
+                from_month: components["schemas"]["Month"];
+                /** Format: int64 */
+                budget_minor: number;
+                spent_minor: components["schemas"]["SignedMinor"];
+                /** @description Negative when over budget. */
+                remaining_minor: components["schemas"]["SignedMinor"];
+            }[];
+            /**
+             * Format: int64
+             * @description All category budgets together.
+             */
+            categories_budget_minor: number;
+            /** @description Spent in categories without a budget. */
+            unbudgeted_spending_minor: components["schemas"]["SignedMinor"];
+        };
+        Period: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
+        ReportSection: {
+            total_minor: components["schemas"]["SignedMinor"];
+            previous_minor: components["schemas"]["SignedMinor"];
+            months: components["schemas"]["SignedMinor"][];
+            /** @description Largest first. Only those with an amount in this period or the previous one. */
+            categories: {
+                account_id: components["schemas"]["Id"];
+                total_minor: components["schemas"]["SignedMinor"];
+                previous_minor: components["schemas"]["SignedMinor"];
+                months: components["schemas"]["SignedMinor"][];
+            }[];
+        };
+        IncomeAndSpending: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            previous: components["schemas"]["Period"];
+            /** @description The columns. Every `months` list below has one amount for each of these. */
+            months: components["schemas"]["Month"][];
+            income: components["schemas"]["ReportSection"];
+            spending: components["schemas"]["ReportSection"];
+            /** @description Income minus spending. */
+            saved: {
+                total_minor: components["schemas"]["SignedMinor"];
+                previous_minor: components["schemas"]["SignedMinor"];
+                months: components["schemas"]["SignedMinor"][];
+            };
+        };
+        NetWorth: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description Oldest first. Months in the future are left out. */
+            points: {
+                /** Format: date */
+                date: string;
+                owned_minor: components["schemas"]["SignedMinor"];
+                owed_minor: components["schemas"]["SignedMinor"];
+                net_worth_minor: components["schemas"]["SignedMinor"];
+            }[];
+            /** @description Only those that ever had a balance in these months. */
+            accounts: {
+                account_id: components["schemas"]["Id"];
+                /** @enum {string} */
+                type: "asset" | "liability";
+                /** @description One per point. What is owned or owed, in the entity's currency. */
+                balances: components["schemas"]["SignedMinor"][];
             }[];
         };
         Split: {
@@ -1477,6 +1642,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Summary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getBudgets: {
+        parameters: {
+            query: {
+                month: components["schemas"]["Month"];
+            };
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budgets"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    setBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetInput"];
+            };
+        };
+        responses: {
+            /** @description All budgets of that month */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budgets"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getIncomeAndSpending: {
+        parameters: {
+            query: {
+                /** @description First date included. */
+                from: string;
+                /** @description Last date included. */
+                to: string;
+            };
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomeAndSpending"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getNetWorth: {
+        parameters: {
+            query: {
+                /** @description A date in the first month. */
+                from: string;
+                /** @description Last date included. */
+                to: string;
+            };
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetWorth"];
                 };
             };
             401: components["responses"]["Unauthorized"];

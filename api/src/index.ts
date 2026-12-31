@@ -24,7 +24,7 @@ app.use('*', (c, next) =>
     origin: c.env.WEB_ORIGIN,
     credentials: true,
     allowHeaders: ['Content-Type', 'Idempotency-Key'],
-    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     maxAge: 86_400,
   })(c, next));
 app.use('*', async (c, next) => {

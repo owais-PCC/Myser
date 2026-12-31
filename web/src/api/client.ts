@@ -12,6 +12,11 @@ export type TransactionDetails = S['TransactionDetails'];
 export type TransferInput = S['TransferInput'];
 export type Receipt = S['Receipt'];
 export type Summary = S['Summary'];
+export type Budgets = S['Budgets'];
+export type BudgetInput = S['BudgetInput'];
+export type IncomeAndSpending = S['IncomeAndSpending'];
+export type NetWorth = S['NetWorth'];
+type Range = { from: string; to: string };
 type Page<T> = { data: T[]; next_cursor: string | null };
 
 export const API_ORIGIN: string = import.meta.env.VITE_API_ORIGIN ?? 'http://localhost:8787';
@@ -83,8 +88,16 @@ export const api = {
   setBalance: (id: string, accountId: string, body: { date: string; balance_minor: number; base_balance_minor?: number }, key: string): Promise<Account> =>
     write('POST', `/entities/${id}/accounts/${accountId}/balance`, body, key),
 
-  summary: (id: string, range: { from: string; to: string }, signal?: AbortSignal): Promise<Summary> =>
+  summary: (id: string, range: Range, signal?: AbortSignal): Promise<Summary> =>
     get(`/entities/${id}/summary${query(range)}`, signal),
+
+  incomeAndSpending: (id: string, range: Range, signal?: AbortSignal): Promise<IncomeAndSpending> =>
+    get(`/entities/${id}/reports/income-and-spending${query(range)}`, signal),
+  netWorth: (id: string, range: Range, signal?: AbortSignal): Promise<NetWorth> => get(`/entities/${id}/reports/net-worth${query(range)}`, signal),
+
+  budgets: (id: string, month: string, signal?: AbortSignal): Promise<Budgets> => get(`/entities/${id}/budgets${query({ month })}`, signal),
+  /** Repeating this changes nothing, so it needs no key. */
+  setBudget: (id: string, body: BudgetInput): Promise<Budgets> => write('PUT', `/entities/${id}/budgets`, body),
 
   transactions: (id: string, filter: TransactionFilter, cursor: string | undefined, signal?: AbortSignal): Promise<Page<Transaction>> =>
     get(`/entities/${id}/transactions${query({ ...filter, cursor })}`, signal),

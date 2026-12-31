@@ -1,7 +1,7 @@
 // Source of truth for the tables that exist. Design notes: docs/ledger-data-model.md.
 // Integrity triggers cannot be expressed here; they are in migrations/0001_guards.sql.
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
+import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 const bool = (name: string) => integer(name, { mode: 'boolean' });
 const authTime = (name: string) => integer(name, { mode: 'timestamp_ms' });
@@ -269,6 +269,24 @@ export const attachments = sqliteTable('attachments', {
   index('attachments_file').on(t.fileId),
   foreignKey({ columns: [t.entityId, t.fileId], foreignColumns: [files.entityId, files.id] }),
   foreignKey({ columns: [t.entityId, t.entryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
+]);
+
+// ---------------------------------------------------------------- planning
+
+/** A row applies from its month until a later row for the same category. No category: the overall monthly limit. */
+export const budgets = sqliteTable('budgets', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  accountId: text('account_id'),
+  fromMonth: text('from_month').notNull(), // YYYY-MM
+  amountMinor: integer('amount_minor'), // null: the budget stops here
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => [
+  uniqueIndex('budgets_overall').on(t.entityId, t.fromMonth).where(sql`${t.accountId} IS NULL`),
+  uniqueIndex('budgets_account').on(t.entityId, t.accountId, t.fromMonth).where(sql`${t.accountId} IS NOT NULL`),
+  foreignKey({ columns: [t.entityId, t.accountId], foreignColumns: [accounts.entityId, accounts.id] }),
+  check('budgets_amount', sql`${t.amountMinor} >= 0`),
 ]);
 
 // ---------------------------------------------------------------- control

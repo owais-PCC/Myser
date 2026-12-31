@@ -1,7 +1,7 @@
 -- Myser ledger: reference schema v0 (P0-4). Explained in ledger-data-model.md.
 -- This is the design reference. For tables that are already built, the source of
 -- truth is api/src/db/schema.ts and api/migrations. Still only designed here:
--- documents, document_lines, allocations, budgets, recurring_rules,
+-- documents, document_lines, allocations, recurring_rules,
 -- recurring_occurrences and payee_rules.
 --
 -- Conventions

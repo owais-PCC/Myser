@@ -24,6 +24,15 @@ export const useAccounts = (id: string) => useQuery({ queryKey: inEntity(id, 'ac
 export const useSummary = (id: string, range: { from: string; to: string }) =>
   useQuery({ queryKey: inEntity(id, 'summary', range), queryFn: ({ signal }) => api.summary(id, range, signal), placeholderData: keepPreviousData });
 
+export const useIncomeAndSpending = (id: string, range: { from: string; to: string }) =>
+  useQuery({ queryKey: inEntity(id, 'income-and-spending', range), queryFn: ({ signal }) => api.incomeAndSpending(id, range, signal) });
+
+export const useNetWorth = (id: string, range: { from: string; to: string }) =>
+  useQuery({ queryKey: inEntity(id, 'net-worth', range), queryFn: ({ signal }) => api.netWorth(id, range, signal) });
+
+export const useBudgets = (id: string, month: string) =>
+  useQuery({ queryKey: inEntity(id, 'budgets', month), queryFn: ({ signal }) => api.budgets(id, month, signal) });
+
 export const useTransactions = (id: string, filter: TransactionFilter) =>
   useInfiniteQuery({
     queryKey: inEntity(id, 'transactions', filter),

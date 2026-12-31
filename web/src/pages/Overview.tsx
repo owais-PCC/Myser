@@ -1,15 +1,15 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import { useBooks, useSummary, useTransactions } from '@/api/queries';
+import { Link } from 'react-router';
+import { useBooks, useBudgets, useSummary, useTransactions } from '@/api/queries';
+import { MonthNav, useMonth } from '@/components/MonthNav';
 import { MonthsChart } from '@/components/MonthsChart';
 import { SetBalanceDialog } from '@/components/AccountDialogs';
 import { TransactionTable } from '@/components/TransactionTable';
 import { Button } from '@/components/ui/button';
 import { Card, CategoryIcon, Empty, LoadError, Skeleton, Title } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { addMonths, monthRange, showMonth, today } from '@/lib/dates';
-import { decimalsOf, money } from '@/lib/money';
+import { addMonths, monthRange, showMonth } from '@/lib/dates';
+import { money } from '@/lib/money';
 
 const Stat = ({ label, value, note, className }: { label: string; value?: string; note?: ReactNode; className?: string }) => (
   <Card className="p-5">
@@ -26,16 +26,12 @@ const Heading = ({ children, link }: { children: ReactNode; link?: ReactNode }) 
 export function Overview() {
   const { entity, accounts, canPost } = useBooks();
   const currency = entity.base_currency;
-  const thisMonth = today(entity.timezone).slice(0, 7);
-  const [params, setParams] = useSearchParams();
-  const asked = params.get('month') ?? '';
-  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : thisMonth;
-  const go = (by: number) => setParams({ month: addMonths(month, by) }, { replace: true });
-
+  const { month, thisMonth } = useMonth();
   const range = monthRange(month);
   const summary = useSummary(entity.id, range);
   const trend = useSummary(entity.id, { from: `${addMonths(month, -5)}-01`, to: range.to });
   const recent = useTransactions(entity.id, { ...range, limit: 5 });
+  const limit = useBudgets(entity.id, month).data?.overall;
   const [settingBalance, setSettingBalance] = useState(false);
 
   const s = summary.data;
@@ -52,24 +48,22 @@ export function Overview() {
 
   return (
     <div className="grid gap-4">
-      <Title actions={(
-        <div className="flex items-center rounded-lg border bg-card">
-          <Button variant="ghost" size="icon" aria-label="Previous month" onClick={() => go(-1)}><ChevronLeft /></Button>
-          <span className="min-w-36 text-center text-sm font-medium" aria-live="polite">{showMonth(month)}</span>
-          <Button variant="ghost" size="icon" aria-label="Next month" disabled={month >= thisMonth} onClick={() => go(1)}><ChevronRight /></Button>
-        </div>
-      )}>Overview</Title>
+      <Title actions={<MonthNav last={thisMonth} />}>Overview</Title>
 
       {unconfirmed && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-3 text-sm text-accent-foreground">
-          <p>Tell Myserly how much is in <strong>{unconfirmed.name}</strong> so your net worth is right.</p>
+          <p>Tell Myserly how much {unconfirmed.type === 'liability' ? 'you owe on' : 'is in'} <strong>{unconfirmed.name}</strong> so your net worth is right.</p>
           <Button size="sm" onClick={() => setSettingBalance(true)}>Set balance</Button>
           {settingBalance && <SetBalanceDialog account={unconfirmed} onClose={() => setSettingBalance(false)} />}
         </div>
       )}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Spent" value={s && money(s.spending_minor, currency)} note={before && `${money(before.spending_minor, currency)} in ${showMonth(before.month)}`} />
+        <Stat label="Spent" value={s && money(s.spending_minor, currency)} note={limit ? (
+          <Link to={`../budgets?month=${month}`} className={cn('underline underline-offset-4', limit.remaining_minor < 0 && 'text-destructive')}>
+            {money(Math.abs(limit.remaining_minor), currency)} {limit.remaining_minor < 0 ? 'over your limit' : 'left of your limit'}
+          </Link>
+        ) : before && `${money(before.spending_minor, currency)} in ${showMonth(before.month)}`} />
         <Stat label="Income" value={s && money(s.income_minor, currency)} note={before && `${money(before.income_minor, currency)} in ${showMonth(before.month)}`} />
         <Stat label="Net worth" value={s && money(s.net_worth_minor, currency)} note={month === thisMonth ? 'Today' : `End of ${showMonth(month)}`} />
       </div>
@@ -101,9 +95,9 @@ export function Overview() {
           )}
         </Card>
         <Card>
-          <Heading>Last six months</Heading>
+          <Heading link={<Link to="../reports" className="text-accent-foreground underline-offset-4 hover:underline">See as a table</Link>}>Last six months</Heading>
           <div className="p-5">
-            {trend.data ? <MonthsChart months={trend.data.months} currency={currency} unit={10 ** decimalsOf(currency)} /> : <Skeleton className="h-60" />}
+            {trend.data ? <MonthsChart months={trend.data.months} currency={currency} /> : <Skeleton className="h-60" />}
           </div>
         </Card>
       </div>

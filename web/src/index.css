@@ -22,7 +22,8 @@
   --chart-spending: #4338ca;
   --chart-income: #059669;
 }
-@media (prefers-color-scheme: dark) {
+/* Not for print, which always uses the light colours. */
+@media screen and (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
     --background: #0f0f12;
@@ -41,6 +42,14 @@
     --chart-spending: #818cf8;
     --chart-income: #10b981;
   }
+}
+
+@page { size: landscape; margin: 12mm; }
+@media print {
+  :root { --background: #ffffff; }
+  tr { break-inside: avoid; }
+  * { print-color-adjust: exact; }
+  [data-sonner-toaster] { display: none; }
 }
 
 @theme inline {

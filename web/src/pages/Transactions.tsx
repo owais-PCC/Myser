@@ -1,11 +1,15 @@
+import { useMutation } from '@tanstack/react-query';
+import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { toast } from 'sonner';
 import { useBooks, useTransactions } from '@/api/queries';
 import { AccountOptions } from '@/components/AccountOptions';
 import { TransactionTable } from '@/components/TransactionTable';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/form';
 import { Card, Empty, LoadError, Skeleton, Title } from '@/components/ui/misc';
+import { allTransactions, download, toCsv, transactionRows } from '@/lib/csv';
 
 const FILTERS = ['q', 'kind', 'account', 'from', 'to'] as const;
 
@@ -31,15 +35,23 @@ export function Transactions() {
     return () => clearTimeout(timer);
   }, [typed]);
 
-  const list = useTransactions(entity.id, {
-    q, kind: value('kind'), account_id: value('account'), from: value('from'), to: value('to'), limit: 50,
+  const filter = { q, kind: value('kind'), account_id: value('account'), from: value('from'), to: value('to') };
+  const list = useTransactions(entity.id, { ...filter, limit: 50 });
+  const save = useMutation({
+    mutationFn: () => allTransactions(entity.id, filter),
+    onSuccess: (all) => download(`${entity.name} transactions`, toCsv(transactionRows(all, accounts, entity.base_currency))),
+    onError: (error) => toast.error(error.message),
   });
   const rows = list.data?.pages.flatMap((p) => p.data);
   const filtered = FILTERS.some((name) => value(name));
 
   return (
     <div className="grid gap-4">
-      <Title>Transactions</Title>
+      <Title actions={(
+        <Button variant="outline" size="sm" busy={save.isPending} disabled={!rows?.length} onClick={() => save.mutate()}>
+          <Download /> {filtered ? 'Download these' : 'Download all'}
+        </Button>
+      )}>Transactions</Title>
       <Card className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-5">
         <Input label="Search" type="search" value={typed} maxLength={100} onChange={(e) => setTyped(e.target.value)} placeholder="Payee or notes" className="max-lg:col-span-2" />
         <Select label="Type" value={value('kind')} onChange={(e) => set('kind', e.target.value)}>

@@ -16,6 +16,23 @@ export function monthRange(month: string): { from: string; to: string } {
   return { from: `${month}-01`, to: `${month}-${pad(new Date(Date.UTC(year, m, 0)).getUTCDate())}` };
 }
 
+/** The periods a report can be opened for. The financial year starts in the month set for the books. */
+export function periods(now: string, yearStart: number) {
+  const month = now.slice(0, 7);
+  const span = (key: string, label: string, first: string, last: string) => ({ key, label, from: `${first}-01`, to: monthRange(last).to });
+  const thisYearsStart = `${month.slice(0, 4)}-${pad(yearStart)}`;
+  const start = thisYearsStart <= month ? thisYearsStart : addMonths(thisYearsStart, -12);
+  return [
+    span('month', 'This month', month, month),
+    span('last-month', 'Last month', addMonths(month, -1), addMonths(month, -1)),
+    span('3-months', 'Last 3 months', addMonths(month, -2), month),
+    span('6-months', 'Last 6 months', addMonths(month, -5), month),
+    span('12-months', 'Last 12 months', addMonths(month, -11), month),
+    span('year', 'This financial year', start, addMonths(start, 11)),
+    span('last-year', 'Last financial year', addMonths(start, -12), addMonths(start, -1)),
+  ];
+}
+
 const print = (date: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...options }).format(new Date(`${date}T00:00:00Z`));
 

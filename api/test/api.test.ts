@@ -106,7 +106,7 @@ describe('entities', () => {
     const b = await openBooks(me);
     for (const { method, path } of operations.filter((o) => o.path.startsWith('/entities/'))) {
       const url = path.replace('{entityId}', b.entity.id).replace(/\{\w+\}/g, b.cash);
-      const reply = await stranger.call(method.toUpperCase(), url, method === 'post' || method === 'patch' ? { body: {} } : {});
+      const reply = await stranger.call(method.toUpperCase(), url, ['post', 'patch', 'put'].includes(method) ? { body: {} } : {});
       expect([method, path, reply.status]).toEqual([method, path, 404]);
     }
   });
@@ -126,6 +126,9 @@ describe('entities', () => {
     expect(await status(viewer, 'GET', '/transactions')).toBe(200);
     expect(await status(viewer, 'POST', '/transactions', spend(b))).toBe(403);
     expect(await status(keeper, 'POST', '/transactions', spend(b))).toBe(201);
+    const budget = { month: '2026-12', account_id: null, amount_minor: 5 };
+    expect(await status(viewer, 'PUT', '/budgets', budget)).toBe(403);
+    expect(await status(keeper, 'PUT', '/budgets', budget)).toBe(200);
     expect(await status(keeper, 'POST', '/accounts', { type: 'expense', subtype: 'category', name: 'X' })).toBe(403);
     expect(await status(admin, 'POST', '/accounts', { type: 'expense', subtype: 'category', name: 'X' })).toBe(201);
     expect(await status(keeper, 'PATCH', '', { locked_through: '2026-01-01' })).toBe(403);
@@ -249,13 +252,14 @@ describe('receipts', () => {
 });
 
 describe('deletion', () => {
-  const TABLES = ['attachments', 'entry_items', 'journal_lines', 'journal_entries', 'files', 'accounts', 'entity_members', 'entity_invites', 'operations', 'audit_log'];
+  const TABLES = ['budgets', 'attachments', 'entry_items', 'journal_lines', 'journal_entries', 'files', 'accounts', 'entity_members', 'entity_invites', 'operations', 'audit_log'];
   const fill = async (me: Awaited<ReturnType<World['signUp']>>, name: string) => {
     const b = await openBooks(me, { name });
     const r = await me.ok('POST', `${b.at}/receipts`, undefined, upload(png(name)));
     const tx = await me.ok('POST', `${b.at}/transactions`, spend(b, { receipt_ids: [r.id], items: [{ name: 'i', category_id: b.food, total_minor: 100 }] }));
     await me.ok('POST', `${b.at}/transactions/${tx.id}/replace`, spend(b));
     await me.ok('POST', `${b.at}/invites`, { email: 'a@example.com', role: 'viewer' });
+    await me.ok('PUT', `${b.at}/budgets`, { month: '2026-12', account_id: b.food, amount_minor: 1 });
     return b;
   };
   const left = async (entityId: string) => {
@@ -301,6 +305,14 @@ test('unexpected errors stay private', async () => {
   const reply = await worker.fetch!(new Request('http://localhost:8787/v1/me', { headers: { authorization: `Bearer ${me.token}` } }) as any, broken, {} as any);
   expect(reply.status).toBe(500);
   expect(await reply.text()).not.toContain('secret');
+});
+
+test('browsers may use every method in the contract', async () => {
+  const reply = await app.fetch(new Request('http://localhost:8787/v1/me', {
+    method: 'OPTIONS', headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'PUT' },
+  }), w.env);
+  const allowed = reply.headers.get('access-control-allow-methods')!.split(',').map((m) => m.trim().toLowerCase());
+  expect([...new Set(operations.map((o) => o.method))].filter((m) => !allowed.includes(m))).toEqual([]);
 });
 
 test('every operation in the contract was exercised', () => {

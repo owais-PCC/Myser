@@ -9,7 +9,9 @@ import { Layout } from './components/Layout';
 import { LoadError, Skeleton } from './components/ui/misc';
 import './index.css';
 import { Accounts } from './pages/Accounts';
+import { Budgets } from './pages/Budgets';
 import { Overview } from './pages/Overview';
+import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
 import { SignIn } from './pages/SignIn';
 import { Transactions } from './pages/Transactions';
@@ -40,6 +42,8 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Overview /> },
       { path: 'transactions', element: <Transactions /> },
+      { path: 'budgets', element: <Budgets /> },
+      { path: 'reports', element: <Reports /> },
       { path: 'accounts', element: <Accounts /> },
       { path: 'settings', element: <Settings /> },
     ],

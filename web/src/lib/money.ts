@@ -50,5 +50,12 @@ export function money(minor: number, currency: string, { exact = false } = {}): 
   return format(currency, exact || text.includes('.') ? decimalsOf(currency) : 0, false).format(text as Intl.StringNumericLiteral);
 }
 
+/** The number alone, for tables whose heading names the currency. */
+export function plainMoney(minor: number, currency: string): string {
+  const text = toText(minor, currency);
+  const decimals = text.includes('.') ? decimalsOf(currency) : 0;
+  return new Intl.NumberFormat(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(text as Intl.StringNumericLiteral);
+}
+
 export const compactMoney = (minor: number, currency: string) =>
   format(currency, 0, true).format(toText(minor, currency) as Intl.StringNumericLiteral);

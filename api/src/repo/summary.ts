@@ -1,27 +1,12 @@
 import { and, eq, gte, inArray, lte, sql, sum as sqlSum } from 'drizzle-orm';
 import type { Scope } from '../db/client.ts';
 import { accounts, journalLines } from '../db/schema.ts';
-import { invalid } from '../lib/errors.ts';
+import { monthsBetween } from '../lib/periods.ts';
 import { todayIn } from '../lib/util.ts';
-
-const MAX_MONTHS = 60;
-
-function monthsBetween(from: string, to: string): string[] {
-  const [year, month] = from.split('-').map(Number) as [number, number];
-  const last = to.slice(0, 7);
-  const months: string[] = [];
-  for (let i = month - 1; ; i++) {
-    const key = `${year + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
-    if (key > last) return months;
-    if (months.length === MAX_MONTHS) throw invalid('to', `At most ${MAX_MONTHS} months at a time`);
-    months.push(key);
-  }
-}
 
 /** Income, spending and net worth in the entity's currency. */
 export async function getSummary({ db, entity }: Scope, { from, to }: { from: string; to: string }) {
-  if (from > to) throw invalid('to', 'Must not be before from');
-  const months = monthsBetween(from, to);
+  const months = monthsBetween({ from, to });
   const today = todayIn(entity.timezone);
   const month = sql<string>`substr(${journalLines.entryDate}, 1, 7)`;
   const total = sqlSum(journalLines.baseMinor).mapWith(Number);
