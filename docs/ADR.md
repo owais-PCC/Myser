@@ -34,7 +34,8 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [022](#adr-022) | How budgets work | 2026-12-31 | Accepted |
 | [023](#adr-023) | Personal reports and exports | 2026-12-31 | Accepted |
 | [024](#adr-024) | How recurring entries work | 2026-12-31 | Accepted |
-| [025](#adr-025) | How people are invited | 2026-12-31 | Proposed |
+| [025](#adr-025) | How people are invited | 2026-12-31 | Accepted |
+| [026](#adr-026) | One Worker serves the web app and the API | 2026-12-31 | Proposed |
 
 ---
 
@@ -73,7 +74,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 ## ADR-005: React + Vite web app
 2026-12-16 · Accepted
 
-**Decision.** A React and Vite single-page app on Cloudflare Pages.
+**Decision.** A React and Vite single-page app on Cloudflare Pages. (The hosting part is replaced by [ADR-026](#adr-026).)
 **Why.** Not recorded in the plan.
 
 <a id="adr-006"></a>
@@ -263,7 +264,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-025"></a>
 ## ADR-025: How people are invited
-2026-12-31 · Proposed (built)
+2026-12-31 · Accepted
 
 **Decision.**
 - An owner or admin enters an email address and a role, and gets a link to send themselves. Myserly sends no email.
@@ -275,3 +276,15 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** Sending email needs a provider, a verified domain and handling of bounces. People can send the link with any app they already use. Binding it to an address means a forwarded link is useless to anyone else.
 **Consequences.** Someone who hides their address with Apple has to be invited at the address Apple made for them. The app shows it to them. Sending the link by email can be added without changing stored data.
+
+<a id="adr-026"></a>
+## ADR-026: One Worker serves the web app and the API
+2026-12-31 · Proposed (built, not deployed yet) · Replaces the Cloudflare Pages part of ADR-005
+
+**Decision.**
+- Online, the web app's files are served by the API's Worker, at one address. `/v1`, `/auth` and `/health` go to the API and everything else to the app. Local development keeps two addresses.
+- There is a separate `test` environment with its own database, file storage and secrets, at a free `workers.dev` address.
+- A script deploys: it builds, updates the database, puts the Worker online and checks it. Secrets are never in the repository.
+
+**Why.** New information since ADR-005: browsers treat `pages.dev` and `workers.dev` addresses as different sites, so the sign-in cookie would not be sent from one to the other. Pages would need our own domain from the first test on. One address also means the app and API are always the same version, and no cross-site rules to keep right.
+**Consequences.** Every deploy replaces both. The database is updated first, so each migration must also suit the code that is still running. The free plan allows 50 database queries per run, so many recurring entries due in the same hour are spread over several hours there. Real users need the paid plan.

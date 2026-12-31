@@ -9,7 +9,7 @@ Status: APPROVED 2026-12-31. Decisions, dates and reasons are kept in [docs/ADR.
 | ERP / POS integration | Out of scope for now. Revisit only after Myser stands on its own. Keep the API clean enough that it is possible later. |
 | Backend | Cloudflare: Workers (API) + D1 (data) + R2 (files). VPS + Postgres is a possible later migration, so keep data access behind a repository layer. |
 | Auth | Replace Firebase. Better Auth (D1 adapter) or equivalent; Google + Apple OAuth directly. |
-| Web | React + Vite SPA (hosted on Cloudflare Pages). Decided 2026-12-16. |
+| Web | React + Vite SPA, served by the API's Worker (ADR-026). Decided 2026-12-16, hosting changed 2026-12-31. |
 | Markets | Pakistan (PKR, sales tax) and Australia (AUD, GST) first. Tax rates are per-entity data, not hard-coded. |
 | Tiers | Both personal and business have a free tier. Paid-tier contents still open. |
 | Android | Native Kotlin + Jetpack Compose. |
@@ -53,7 +53,7 @@ Status: APPROVED 2026-12-31. Decisions, dates and reasons are kept in [docs/ADR.
 |---|---|---|
 | 0 | Cleanup + design | Commit in-flight work. Remove `logcat.txt` and `scratch/`. Fix README links. Write data model, OpenAPI spec, design system, screen list. Freeze the Capacitor app as the beta. |
 | 1 | Backend core | Workers + D1 project, auth, entities and roles, ledger tables, posting service, audit log, full tests. **Built 2026-12-31 in [api/](./api/README.md); not deployed yet.** |
-| 2 | Web app | React web app for personal mode: dashboard, transactions, budgets, reports, receipts. Responsive, keyboard-friendly, data tables. *Started 2026-12-31 in `web/`: sign-in, overview, transactions, accounts, receipts, budgets, reports, recurring, members. Personal mode is complete; nothing is deployed yet.* |
+| 2 | Web app | React web app for personal mode: dashboard, transactions, budgets, reports, receipts. Responsive, keyboard-friendly, data tables. *Started 2026-12-31 in `web/`: sign-in, overview, transactions, accounts, receipts, budgets, reports, recurring, members. Personal mode is complete; a test deployment is prepared in [docs/DEPLOY.md](./docs/DEPLOY.md).* |
 | 3 | Data migration | Import path for existing Firebase beta users into the new ledger. |
 | 4 | Android (Kotlin) | Personal mode to parity with today's app, then ML Kit receipts, share-target. USB-device testing. |
 | 5 | Business mode | Contacts, invoices, bills, payments, tax, reports, reconciliation. Web first, then Android. |

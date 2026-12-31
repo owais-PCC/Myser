@@ -5,14 +5,36 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // The settings outside "env" are for local development.
   "vars": {
     "API_ORIGIN": "http://localhost:8787",
     "WEB_ORIGIN": "http://localhost:5173"
   },
   "d1_databases": [
-    // Replace database_id with the output of `wrangler d1 create myser` before deploying.
     { "binding": "DB", "database_name": "myser", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "myser-files" }],
-  "triggers": { "crons": ["17 * * * *"] }
+  "triggers": { "crons": ["17 * * * *"] },
+  "env": {
+    // Online, but only for trying things out. Deploy with `npm run deploy:test`. See docs/DEPLOY.md.
+    "test": {
+      "name": "myser-test",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": {
+        "API_ORIGIN": "https://myser-test.SET-ME.workers.dev",
+        "WEB_ORIGIN": "https://myser-test.SET-ME.workers.dev"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "myser-test", "database_id": "SET-ME", "migrations_dir": "migrations" }
+      ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "myser-test-files" }],
+      // The same Worker serves the web app, so both have one address (ADR-026).
+      "assets": {
+        "directory": "../web/dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/v1/*", "/auth/*", "/health"]
+      }
+    }
+  }
 }

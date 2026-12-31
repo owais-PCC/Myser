@@ -19,7 +19,7 @@ Open http://localhost:5173 and create an account with any email. That form exist
 
 ## Settings
 
-`.env.example` lists them. Set `VITE_API_ORIGIN` to the API's address when building for production.
+`.env.example` lists them. Online, the API serves the app from its own address, so nothing needs setting. How to put it online is in [docs/DEPLOY.md](../docs/DEPLOY.md).
 
 ## Where things are
 

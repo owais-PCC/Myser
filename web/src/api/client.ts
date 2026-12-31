@@ -24,7 +24,8 @@ export type InvitePreview = S['InvitePreview'];
 type Range = { from: string; to: string };
 type Page<T> = { data: T[]; next_cursor: string | null };
 
-export const API_ORIGIN: string = import.meta.env.VITE_API_ORIGIN ?? 'http://localhost:8787';
+/** Online, the API has the same address as the app. */
+export const API_ORIGIN: string = import.meta.env.VITE_API_ORIGIN ?? (import.meta.env.DEV ? 'http://localhost:8787' : '');
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {

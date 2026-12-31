@@ -33,11 +33,6 @@ npm run dev
 
 If a migration ever rebuilds `journal_entries`, `journal_lines` or `audit_log`, SQLite drops their triggers. Create them again in the same migration.
 
-## First deploy
+## Put it online
 
-1. `npx wrangler d1 create myser` and put the id in `wrangler.jsonc`.
-2. `npx wrangler r2 bucket create myser-files`.
-3. Set `API_ORIGIN` and `WEB_ORIGIN` in `wrangler.jsonc`. Both should be subdomains of the same domain, or browsers will not send the sign-in cookie.
-4. `npx wrangler secret put BETTER_AUTH_SECRET`, and the same for each Google and Apple key.
-5. In the Google and Apple consoles, allow the redirect URLs `<API_ORIGIN>/auth/callback/google` and `<API_ORIGIN>/auth/callback/apple`.
-6. `npx wrangler d1 migrations apply DB --remote`, then `npm run deploy`.
+See [docs/DEPLOY.md](../docs/DEPLOY.md).

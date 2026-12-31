@@ -27,7 +27,8 @@ function createAuth(env: Env) {
     // For trying the app locally without provider keys. Those logins count as verified, so invites work too.
     emailAndPassword: { enabled: local },
     ...(local && { databaseHooks: { user: { create: { before: async (user) => ({ data: { ...user, emailVerified: true } }) } } } }),
-    socialProviders: { ...(google && { google }), ...(apple && { apple }) },
+    // Always asks which Google account. Otherwise "Use another account" would return with the same one.
+    socialProviders: { ...(google && { google: { ...google, prompt: 'select_account' as const } }), ...(apple && { apple }) },
     plugins: [bearer({ requireSignature: true })],
     advanced: { cookiePrefix: 'myser', ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
     telemetry: { enabled: false },

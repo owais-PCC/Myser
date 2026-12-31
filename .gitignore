@@ -43,6 +43,7 @@ yarn-error.log*
 .env*
 # .env.example is a template with no real secrets - safe and useful to commit
 !receipt-scan-api/.env.example
+!web/.env.example
 
 # receipt-scan-api (standalone Vercel backend, MYS-9/MYS-10) build output,
 # deps, and local-only test fixtures

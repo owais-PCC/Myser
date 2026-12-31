@@ -8,7 +8,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:local": "wrangler d1 migrations apply DB --local",
-    "deploy": "wrangler deploy"
+    "deploy:test": "node scripts/deploy.mjs test"
   },
   "dependencies": {
     "better-auth": "^1.7.32",
