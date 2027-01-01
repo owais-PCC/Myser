@@ -1,0 +1,7 @@
+{
+  "name": "myserly-course",
+  "private": true,
+  "type": "module",
+  "scripts": { "seed": "node seed.mjs", "shots": "NODE_PATH=$(npm root -g) node shoot.cjs", "check": "node check-practice.mjs", "build": "node build.mjs && NODE_PATH=$(npm root -g) node check-pages.cjs" },
+  "devDependencies": { "@fontsource-variable/geist": "^5.2.8", "marked": "^16.0.0", "sharp": "^0.34.0" }
+}

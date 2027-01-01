@@ -50,6 +50,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [038](#adr-038) | Excel is read by the server, PDFs by the device | 2027-01-01 | Accepted |
 | [039](#adr-039) | A balance check is kept only when it agrees | 2027-01-01 | Accepted |
 | [040](#adr-040) | Dropdowns and calendars of our own on the website | 2027-01-01 | Accepted |
+| [041](#adr-041) | The course is a static folder made from this repository | 2027-01-01 | Accepted |
 
 ---
 
@@ -508,3 +509,15 @@ What we decided, when, and why. Newest decisions are at the bottom.
 **Why.** The browser's lists ignore our colours and shapes and look different on each system. Base UI keeps the keyboard and screen reader support that made us use the native ones at first.
 
 **Consequences.** On phones, the website no longer opens the system's own pickers. The phone app is not affected.
+
+## ADR-041: The course is a static folder made from this repository
+
+2027-01-01 · Accepted
+
+**Decision.**
+- The course lives in `course/`, as Markdown. A small script turns it into plain web pages, a PDF workbook, and text for AI assistants (`llms.txt`, `llms-full.txt`, and a `.md` next to each lesson). The result is uploaded to the company website as it is.
+- A script takes every screenshot, with its numbers, from a local server with made-up books. Another does every exercise against the server and compares with the printed answers.
+
+**Why.** A course is only useful while it matches the software. Next to the code, a change to a screen and its lesson can go together, and the pictures and answers can be made and checked again with one command. Plain files work on any website, and search engines and AI assistants can read them without running scripts.
+
+**Consequences.** A change to a screen, a button's name or a rule should update its lesson in the same change. The course has its own address on the company website and isn't part of the app's deployment.
