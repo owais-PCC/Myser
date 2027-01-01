@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart' hide Fake;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myserly/pdf.dart';
 import 'package:myserly/connection.dart';
 import 'package:myserly/main.dart';
 import 'package:myserly/motion.dart';
@@ -84,6 +85,8 @@ class FakePhone extends Phone {
   Future<XFile?> pick(ReceiptFrom from) async => XFile.fromData(jpeg, name: 'receipt.jpg', path: 'receipt.jpg');
   @override
   Future<XFile?> statement() async => XFile.fromData(utf8.encode(file), name: 'october.csv', path: 'october.csv');
+  @override
+  Future<String> pdfWords(Uint8List pdf, String? password) async => password == 'secret' ? '{"pages":[]}' : throw const PasswordNeeded();
   @override
   Future<XFile?> shared() async => share ? pick(ReceiptFrom.files) : null;
   @override

@@ -16,6 +16,7 @@ import 'data.dart';
 import 'dates.dart';
 import 'forms.dart';
 import 'motion.dart';
+import 'pdf.dart';
 import 'scan.dart';
 import 'widgets.dart';
 
@@ -39,6 +40,9 @@ class Phone {
 
   /// A statement downloaded from a bank. Phones disagree about what kind of file these are, so every file can be chosen and the server says what it can’t read.
   Future<XFile?> statement() => openFile();
+
+  /// The words of a PDF, as the server takes them.
+  Future<String> pdfWords(Uint8List pdf, String? password) => wordsOfPdf(pdf, password);
 
   /// What was shared to the app from another one, once.
   Future<XFile?> shared() async {

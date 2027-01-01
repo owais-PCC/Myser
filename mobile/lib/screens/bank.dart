@@ -13,8 +13,8 @@ import '../money.dart';
 import '../motion.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'accounts.dart';
 import 'add.dart';
+import 'check.dart';
 import 'statement.dart';
 
 /// The server takes this many lines at a time.
@@ -185,7 +185,7 @@ class _BankPageState extends ConsumerState<BankPage> with Working {
           ? ListView(children: [
               Narrow(child: Loaded(imports, retry: () => ref.invalidate(bankImportsProvider), builder: (_) => Nothing(
                 'Let your bank do the typing', icon: Icons.account_balance_outlined,
-                text: 'Download a statement from your bank as CSV or OFX and bring it in here. Myserly finds what you already entered, suggests a category for the rest, and you confirm. Nothing is added to your books until you do.',
+                text: 'Download a statement from your bank as Excel, CSV, PDF or OFX and bring it in here. Myserly finds what you already entered, suggests a category for the rest, and you confirm. Nothing is added to your books until you do.',
                 child: can ? FilledButton(onPressed: _import, child: const Text('Choose a file')) : null,
               ))),
             ])
@@ -212,6 +212,7 @@ class _BankPageState extends ConsumerState<BankPage> with Working {
           _done = v;
           _gone.clear();
         })),
+        if (ref.watch(accountByIdProvider)[account] case final a?) CheckedLine(a, onTap: a.archived || !ref.watch(entityProvider).canPost ? null : () => openPage<void>(context, CheckPage(a))),
         if (used.length > 1) ActionChip(avatar: const Icon(Icons.account_balance_wallet_outlined, size: 18), label: Text(ref.watch(accountByIdProvider)[account]?.name ?? 'All accounts'), tooltip: 'Account', onPressed: () => _pick(used)),
         if (sure > 1) Text('$sure are ready: already in your books, or with a category. Check them, then confirm them together.', style: TextStyle(color: scheme.onSurfaceVariant)),
         Failure(error),
@@ -221,8 +222,8 @@ class _BankPageState extends ConsumerState<BankPage> with Working {
 
   Widget _finished(Account? a, bool can) => Nothing(
     'Everything is dealt with', icon: Icons.done_all_rounded,
-    text: a == null ? null : 'Your books say ${a.name} ${a.type == AccountType.liability ? 'owes' : 'has'} ${money(a.balanceMinor.value, a.currency.value)}. If your bank says something else, set the balance.',
-    child: a == null || !can || a.archived ? null : OutlinedButton(onPressed: () => openSheet<void>(context, (_) => BalanceForm(a)), child: const Text('Set balance')),
+    text: a == null ? null : 'Your books say ${a.name} ${a.type == AccountType.liability ? 'owes' : 'has'} ${money(a.balanceMinor.value, a.currency.value)}. Does your bank say the same?',
+    child: a == null || !can || a.archived ? null : FilledButton.icon(onPressed: () => openPage<void>(context, CheckPage(a)), icon: const Icon(Icons.balance_rounded), label: const Text('Check the balance')),
   );
 
   Widget _folding(BankLine line, Widget child) {

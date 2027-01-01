@@ -149,7 +149,7 @@ class _ConfirmState extends ConsumerState<_Confirm> with Working {
 }
 
 class TextBox extends StatelessWidget {
-  const TextBox(this.label, this.controller, {super.key, this.error, this.help, this.hint, this.type, this.max = 200, this.lines = 1, this.onChanged, this.capital = TextCapitalization.sentences, this.enabled = true, this.focus = false});
+  const TextBox(this.label, this.controller, {super.key, this.error, this.help, this.hint, this.type, this.max = 200, this.lines = 1, this.onChanged, this.capital = TextCapitalization.sentences, this.enabled = true, this.focus = false, this.secret = false});
   final String label;
   final TextEditingController controller;
   final String? error, help, hint;
@@ -157,13 +157,13 @@ class TextBox extends StatelessWidget {
   final int max, lines;
   final ValueChanged<String>? onChanged;
   final TextCapitalization capital;
-  final bool enabled, focus;
+  final bool enabled, focus, secret;
 
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller, maxLength: max, minLines: 1, maxLines: lines, onChanged: onChanged, enabled: enabled, autofocus: focus,
     keyboardType: type ?? (lines > 1 ? TextInputType.multiline : null), textCapitalization: type == null ? capital : TextCapitalization.none,
-    autocorrect: type == null,
+    autocorrect: type == null && !secret, obscureText: secret, enableSuggestions: !secret,
     decoration: InputDecoration(labelText: label, hintText: hint, errorText: error, helperText: help, helperMaxLines: 4, errorMaxLines: 3, counterText: ''),
   );
 }
@@ -348,18 +348,21 @@ class AddButton extends StatelessWidget {
 
 /// A part of a page: a heading and a card.
 class Section extends StatelessWidget {
-  const Section({super.key, this.title, this.action, this.order = 0, required this.children, this.padded = false});
+  const Section({super.key, this.title, this.action, this.order = 0, required this.children, this.padded = false, this.inset = 16});
   final String? title;
   final Widget? action;
   final int order;
   final List<Widget> children;
   final bool padded;
 
+  /// Room at the sides. None on a page that has its own.
+  final double inset;
+
   @override
   Widget build(BuildContext context) => Enter(
     order: order,
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: inset),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (title != null)
           Padding(

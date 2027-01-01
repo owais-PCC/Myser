@@ -176,6 +176,11 @@ final documentProvider = FutureProvider.autoDispose.family<Document, String>((re
 
 final bankImportsProvider = FutureProvider.autoDispose<BankImports>((ref) => ref.watch(apiProvider).bank.listBankImports(entityId: ref.watch(entityProvider).id));
 
+final bankChecksProvider = FutureProvider.autoDispose<List<BankCheck>>((ref) async => (await ref.watch(apiProvider).bank.listBankChecks(entityId: ref.watch(entityProvider).id)).data);
+
+/// The books and the bank on a day.
+final bankComparisonProvider = FutureProvider.autoDispose.family<BankComparison, ({String account, String date})>((ref, at) => ref.watch(apiProvider).bank.compareWithBank(entityId: ref.watch(entityProvider).id, accountId: Id(at.account), date: at.date));
+
 typedef BankFilter = ({String? account, bool done});
 final bankLinesProvider = AsyncNotifierProvider.autoDispose.family<BankLines, Page<BankLine>, BankFilter>(BankLines.new);
 
@@ -193,7 +198,7 @@ class BankLines extends Paged<BankLine> {
 /// Loads again what saving or deleting something can change. What isn't on a screen waits until it is.
 void refreshBooks(void Function(ProviderOrFamily) invalidate) => <ProviderOrFamily>[
   accountsProvider, summaryProvider, latestProvider, transactionsProvider, budgetsProvider, recurringProvider, contactsProvider, taxRatesProvider, documentsProvider, documentProvider, //
-  incomeReportProvider, netWorthProvider, taxReportProvider, balanceSheetProvider, trialBalanceProvider, agedProvider, membersProvider, invitesProvider, bankImportsProvider, bankLinesProvider,
+  incomeReportProvider, netWorthProvider, taxReportProvider, balanceSheetProvider, trialBalanceProvider, agedProvider, membersProvider, invitesProvider, bankImportsProvider, bankLinesProvider, bankChecksProvider, bankComparisonProvider,
 ].forEach(invalidate);
 
 /// Changes that send exactly this. The generated classes leave out null, which here takes a value away.

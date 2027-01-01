@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,7 @@ import '../dates.dart';
 import '../forms.dart';
 import '../money.dart';
 import '../motion.dart';
+import '../pdf.dart';
 import '../receipts.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -28,6 +30,8 @@ class StatementPage extends ConsumerStatefulWidget {
 class _StatementPageState extends ConsumerState<StatementPage> with Working {
   late String? _account = widget.account;
   ({String name, String content})? _file;
+  ({String name, Uint8List bytes, bool wrong})? _locked;
+  final _password = TextEditingController();
   BankColumns? _columns;
   BankPreview? _preview;
   Object? _problem;
@@ -38,6 +42,12 @@ class _StatementPageState extends ConsumerState<StatementPage> with Working {
   /// Only the answer to the last question counts.
   int _asked = 0;
   String get _last => 'statement ${ref.read(entityProvider).id.value}';
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -70,14 +80,34 @@ class _StatementPageState extends ConsumerState<StatementPage> with Working {
         error = null;
         _problem = null;
         _file = null;
+        _locked = null;
+        _password.clear();
       });
-      if (bytes.length > 1024 * 1024) throw const Problem('This file is over 1 MB. Download a shorter period from your bank.');
-      _file = (name: chosen.name.length > 200 ? chosen.name.substring(0, 200) : chosen.name, content: base64Encode(bytes));
-      await _read();
+      if (bytes.length > 20 * 1024 * 1024) throw const Problem('This file is over 20 MB. Download a shorter period from your bank.');
+      await _open(chosen.name.length > 200 ? chosen.name.substring(0, 200) : chosen.name, bytes);
     } on Problem catch (e) {
       if (mounted) setState(() => _problem = e);
     } on PlatformException {
       if (mounted) setState(() => _problem = const Problem('The phone couldn’t open this file. Save it to the phone first, then choose it again.'));
+    }
+  }
+
+  /// A PDF is read here, so that neither it nor its password leaves the phone.
+  Future<void> _open(String name, Uint8List bytes, [String? password]) async {
+    setState(() => _reading = true);
+    try {
+      final sent = isPdf(bytes) ? utf8.encode(await ref.read(phoneProvider).pdfWords(bytes, password)) : bytes;
+      if (!mounted) return;
+      if (sent.length > 1024 * 1024) throw const Problem('This file is over 1 MB. Download a shorter period from your bank.');
+      _locked = null;
+      _file = (name: name, content: base64Encode(sent));
+      await _read();
+    } on PasswordNeeded {
+      if (mounted) setState(() => _locked = (name: name, bytes: bytes, wrong: password != null));
+    } on Problem catch (e) {
+      if (mounted) setState(() => _problem = e);
+    } finally {
+      if (mounted) setState(() => _reading = false);
     }
   }
 
@@ -128,6 +158,7 @@ class _StatementPageState extends ConsumerState<StatementPage> with Working {
     ref.watch(accountByIdProvider);
     final account = _wallet;
     final preview = _preview;
+    final name = _file?.name ?? _locked?.name;
     // The balance someone stated already includes what came before it. If nothing came after, they want the history.
     final takeAll = _all ?? (preview == null || preview.beforeBalance == preview.newLines);
     final count = preview == null ? 0 : preview.newLines - (takeAll ? 0 : preview.beforeBalance);
@@ -149,25 +180,30 @@ class _StatementPageState extends ConsumerState<StatementPage> with Working {
                   unawaited(_read());
                 }),
                 Semantics(
-                  button: true, label: _file == null ? 'Choose the file from your bank' : 'Choose another file. Now: ${_file!.name}', excludeSemantics: true, onTap: busy ? null : _choose,
+                  button: true, label: name == null ? 'Choose the file from your bank' : 'Choose another file. Now: $name', excludeSemantics: true, onTap: busy ? null : _choose,
                   child: Springy(
                     onTap: busy ? null : _choose, depth: 0.97,
                     child: Container(
-                      padding: EdgeInsets.symmetric(horizontal: 18, vertical: _file == null ? 28 : 14),
+                      padding: EdgeInsets.symmetric(horizontal: 18, vertical: name == null ? 28 : 14),
                       decoration: BoxDecoration(color: scheme.primaryContainer.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(24), border: Border.all(color: scheme.primary.withValues(alpha: 0.35), width: 1.5)),
                       child: Row(spacing: 14, children: [
                         Container(width: 48, height: 48, decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(17)), child: Icon(Icons.upload_file_rounded, color: scheme.onPrimaryContainer)),
                         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(_file?.name ?? 'Choose the file from your bank', style: text.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
-                          Text(_file == null ? 'Download it from your bank’s website or app as CSV or OFX first.' : 'Choose another file', style: TextStyle(color: scheme.onSurfaceVariant)),
+                          Text(name ?? 'Choose the file from your bank', style: text.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          Text(name == null ? 'Excel, CSV, PDF or OFX. Download it from your bank’s website or app first.' : 'Choose another file', style: TextStyle(color: scheme.onSurfaceVariant)),
                         ])),
                       ]),
                     ),
                   ),
                 ),
+                if (_locked case final locked?) ...[
+                  TextBox('Password of this PDF', _password, secret: true, focus: true, onChanged: (_) => setState(() {}),
+                    error: locked.wrong && !_reading ? 'That isn’t the password. Try again.' : null, help: 'Your bank sets it, often from your date of birth or ID number. It stays on this phone.'),
+                  BusyButton(busy: _reading, onPressed: _password.text.isEmpty ? null : () => _open(locked.name, locked.bytes, _password.text), child: const Text('Open')),
+                ],
                 Failure(_problem),
                 if (_problem != null && _file != null && !_reading) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _read, child: const Text('Try again'))),
-                if (_reading && preview == null) const Loading(),
+                if (_reading && preview == null && _locked == null) const Loading(),
                 if (preview != null) ..._found(preview, account.currency.value, takeAll),
                 Failure(error),
               ]),
@@ -218,12 +254,19 @@ class _StatementPageState extends ConsumerState<StatementPage> with Working {
               ),
           ]),
         ))),
+        if (p.misfits case final misfits?)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+            Icon(misfits == 0 ? Icons.check_circle_outline_rounded : Icons.warning_amber_rounded, size: 20, color: misfits == 0 ? MoneyColors.of(context).moneyIn : scheme.error),
+            Expanded(child: Text(misfits == 0
+                ? 'Every line fits the running balance${p.closing == null ? '' : ', which ends at ${money(p.closing!.balanceMinor.value, currency)}'}.'
+                : '${misfits == 1 ? 'In one place' : 'In $misfits places'} the lines don’t add up to the balance in the file. Compare them with your statement before you go on.')),
+          ]),
       ] else const Text('We couldn’t tell which columns hold the date and the amount. Choose them below.'),
       if (columns != null && understood && !_adjusting)
         Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => setState(() => _adjusting = true), icon: const Icon(Icons.tune_rounded, size: 18), label: const Text('Something looks wrong'))),
       if (columns != null && (_adjusting || !understood)) ..._fix(p, columns),
       if (understood && p.beforeBalance > 0 && p.balanceDate != null)
-        Section(padded: true, children: [
+        Section(padded: true, inset: 0, children: [
           Text('${p.beforeBalance == p.newLines ? 'All of these are' : p.beforeBalance == 1 ? '1 of these is' : '${p.beforeBalance} of these are'} from up to ${showDate(p.balanceDate!)}, the day you set this account’s balance. That balance already includes them.'),
           const SizedBox(height: 12),
           Toggle(options: const {false: 'Leave out', true: 'Bring in too'}, value: takeAll, onChanged: (v) => setState(() {
@@ -245,11 +288,12 @@ class _StatementPageState extends ConsumerState<StatementPage> with Working {
       Chooser<String>('Dates such as 03/04 mean', value: now.dayOrder.toJson(), onChanged: busy ? null : (v) => _change({'day_order': v}), options: [option('dmy', '3 April (day first)'), option('mdy', 'March 4 (month first)')]),
       column('Description', 'description', now.description, optional: true),
       Chooser<String>(
-        'Money in and out', value: now.amount == null ? 'two' : now.reversed ? 'reversed' : 'one',
-        options: [option('one', 'One column, minus is out'), option('reversed', 'One column, minus is in'), option('two', 'Two columns')],
-        onChanged: busy ? null : (v) => _change(v == 'two' ? {'amount': null, 'direction': null, 'reversed': false}
-            : {'amount': now.amount ?? now.moneyOut ?? now.moneyIn ?? 0, 'money_in': null, 'money_out': null, 'reversed': v == 'reversed'}),
+        'Money in and out', value: now.amount == null ? 'two' : now.byBalance ? 'balance' : now.reversed ? 'reversed' : 'one',
+        options: [option('one', 'One column, minus is out'), option('reversed', 'One column, minus is in'), option('balance', 'One column, the balance tells'), option('two', 'Two columns')],
+        onChanged: busy ? null : (v) => _change(v == 'two' ? {'amount': null, 'direction': null, 'reversed': false, 'by_balance': false}
+            : {'amount': now.amount ?? now.moneyOut ?? now.moneyIn ?? 0, 'money_in': null, 'money_out': null, 'reversed': v == 'reversed', 'by_balance': v == 'balance', if (v == 'balance') ...{'direction': null, 'balance': now.balance ?? p.names.length - 1}}),
       ),
+      column('Balance after each line', 'balance', now.balance, optional: true),
       if (now.amount == null) ...[column('Money out', 'money_out', now.moneyOut), column('Money in', 'money_in', now.moneyIn)]
       else ...[column('Amount', 'amount', now.amount), column('Says debit or credit', 'direction', now.direction, optional: true)],
     ];

@@ -89,8 +89,12 @@ class _AccountSheet extends ConsumerWidget {
 
 /// Says what an account really holds.
 class BalanceForm extends ConsumerStatefulWidget {
-  const BalanceForm(this.account, {super.key});
+  const BalanceForm(this.account, {super.key, this.date, this.minor});
   final Account account;
+
+  /// The day and the balance to begin with.
+  final String? date;
+  final int? minor;
 
   @override
   ConsumerState<BalanceForm> createState() => BalanceFormState();
@@ -98,9 +102,9 @@ class BalanceForm extends ConsumerStatefulWidget {
 
 class BalanceFormState extends ConsumerState<BalanceForm> with Working {
   final _key = newKey();
-  late final _balance = TextEditingController(text: widget.account.balanceConfirmedAt == null ? '' : toText(widget.account.balanceMinor.value, widget.account.currency.value));
+  late final _balance = TextEditingController(text: widget.minor != null ? toText(widget.minor!, widget.account.currency.value) : widget.account.balanceConfirmedAt == null ? '' : toText(widget.account.balanceMinor.value, widget.account.currency.value));
   final _worth = TextEditingController();
-  String _date = today();
+  late String _date = widget.date ?? today();
   bool _checked = false;
 
   @override

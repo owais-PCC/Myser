@@ -115,7 +115,6 @@ test('who it was', async () => {
 });
 
 const fixture = (name: string) => new Uint8Array(readFileSync(`${import.meta.dirname}/files/${name}`));
-const pdf = (name: string, hints?: Partial<Hints>) => read(fixture(`${name}.pdf.json`), hints);
 const rows = (s: Statement) => s.lines.map((l) => [l.date, l.amount, l.description]);
 
 describe('balances', () => {
@@ -171,7 +170,10 @@ describe('Excel', () => {
   });
 });
 
-describe('PDF', () => {
+// The same files, as the website and as the phone read them.
+describe.each(['web', 'phone'])('PDF from the %s', (from) => {
+  const pdf = (name: string, hints?: Partial<Hints>) => read(fixture(`${name}.${from}.json`), hints);
+
   test('two pages, two dates, and text over several lines', async () => {
     const found = await pdf('bank');
     expect(rows(found)).toEqual([
