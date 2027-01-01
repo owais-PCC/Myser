@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, FileUp, SlidersHorizontal } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CircleCheck, FileUp, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { api, newKey, type BankColumns, type BankFile } from '@/api/client';
@@ -6,16 +6,17 @@ import { useBankPreview, useBooks, useWrite } from '@/api/queries';
 import { cn } from '@/lib/cn';
 import { showDate } from '@/lib/dates';
 import { money } from '@/lib/money';
-import { AccountOptions, isWallet } from './AccountOptions';
+import { isPdf, PasswordNeeded, wordsOfPdf } from '@/lib/pdf';
+import { accountOptions, isWallet } from './accountOptions';
 import { Button } from './ui/button';
 import { Dialog } from './ui/dialog';
-import { FormError, Select } from './ui/form';
+import { FormError, Input } from './ui/form';
 import { Segments, Skeleton } from './ui/misc';
+import { Select } from './ui/select';
 
 const LAST = 'myser.last-statement';
 
-async function base64(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
+function base64(bytes: Uint8Array): string {
   let text = '';
   for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(text);
@@ -32,6 +33,9 @@ export function StatementDialog({ account: wanted, onDone, onClose }: { account?
   const [columns, setColumns] = useState<BankColumns>();
   const [adjusting, setAdjusting] = useState(false);
   const [all, setAll] = useState<boolean>();
+  const [locked, setLocked] = useState<{ name: string; bytes: Uint8Array; wrong: boolean }>();
+  const [password, setPassword] = useState('');
+  const [reading, setReading] = useState(false);
   const [over, setOver] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [key, setKey] = useState(newKey);
@@ -59,9 +63,26 @@ export function StatementDialog({ account: wanted, onDone, onClose }: { account?
     setAll(undefined);
     setKey(newKey());
     save.reset();
-    if (chosen.size > 1024 * 1024) return setProblem('This file is over 1 MB. Download a shorter period from your bank.');
+    setFile(undefined);
+    setLocked(undefined);
+    setPassword('');
     setProblem(undefined);
-    setFile({ key: newKey(), name: chosen.name.slice(0, 200), content: await base64(chosen) });
+    if (chosen.size > 20 * 1024 * 1024) return setProblem('This file is over 20 MB. Download a shorter period from your bank.');
+    await read(chosen.name.slice(0, 200), new Uint8Array(await chosen.arrayBuffer()));
+  }
+  async function read(name: string, bytes: Uint8Array, password?: string) {
+    setReading(true);
+    try {
+      const sent = isPdf(bytes) ? new TextEncoder().encode(await wordsOfPdf(bytes, password)) : bytes;
+      if (sent.length > 1024 * 1024) return setProblem('This file is over 1 MB. Download a shorter period from your bank.');
+      setLocked(undefined);
+      setFile({ key: newKey(), name, content: base64(sent) });
+    } catch (error) {
+      if (error instanceof PasswordNeeded) setLocked({ name, bytes, wrong: error.wrong });
+      else setProblem((error as Error).message);
+    } finally {
+      setReading(false);
+    }
   }
   /** What is sent changed, so this is another attempt. */
   function change(patch: Partial<BankColumns>) {
@@ -72,7 +93,7 @@ export function StatementDialog({ account: wanted, onDone, onClose }: { account?
   const now = preview?.columns;
   const understood = preview && preview.lines > 0;
   const column = (label: string, value: number | null, set: (at: number | null) => void, optional = false) => (
-    <Select label={label} value={value ?? ''} onChange={(e) => set(e.target.value === '' ? null : Number(e.target.value))}>
+    <Select label={label} value={value ?? ''} onChange={(v) => set(v === '' ? null : Number(v))}>
       <option value="">{optional ? 'None' : 'Choose'}</option>
       {preview!.names.map((name, i) => <option key={i} value={i}>{name}{preview!.examples[i] ? `: ${preview!.examples[i]!.slice(0, 30)}` : ''}</option>)}
     </Select>
@@ -81,23 +102,30 @@ export function StatementDialog({ account: wanted, onDone, onClose }: { account?
   return (
     <Dialog title="Import a bank statement" onClose={onClose} className="sm:max-w-xl">
       <div className="grid gap-4">
-        <Select label="Which account is it for?" value={account} onChange={(e) => { setAccount(e.target.value); setColumns(undefined); setAll(undefined); setKey(newKey()); }}>
-          <AccountOptions accounts={wallets} type="money" entityCurrency={entity.base_currency} />
+        <Select label="Which account is it for?" value={account} onChange={(v) => { setAccount(v); setColumns(undefined); setAll(undefined); setKey(newKey()); }}>
+          {accountOptions({ accounts: wallets, type: 'money', entityCurrency: entity.base_currency })}
         </Select>
 
         <label onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); void choose(e.dataTransfer.files[0]); }}
-          className={cn('springy flex cursor-pointer items-center gap-4 rounded-2xl border border-dashed border-input p-5 hover:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-accent-foreground', !file && 'flex-col py-9 text-center', over && 'scale-[1.02] bg-accent')}>
+          className={cn('springy flex cursor-pointer items-center gap-4 rounded-2xl border border-dashed border-input p-5 hover:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-accent-foreground', !file && !locked && 'flex-col py-9 text-center', over && 'scale-[1.02] bg-accent')}>
           <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground"><FileUp className="size-5" aria-hidden /></span>
           <span className="min-w-0 text-sm">
-            <span className="block font-medium wrap-anywhere">{file?.name ?? 'Choose the file from your bank'}</span>
-            <span className="block text-muted-foreground">{file ? 'Choose another file' : 'Download it from your bank’s website as CSV or OFX, then choose it here or drop it.'}</span>
+            <span className="block font-medium wrap-anywhere">{file?.name ?? locked?.name ?? 'Choose the file from your bank'}</span>
+            <span className="block text-muted-foreground">{file || locked ? 'Choose another file' : 'Excel, CSV, PDF or OFX, from your bank’s website or app. Choose it here or drop it.'}</span>
           </span>
-          <input type="file" className="sr-only" accept=".csv,.tsv,.txt,.ofx,.qfx,text/csv,text/plain,application/x-ofx" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ''; }} />
+          <input type="file" className="sr-only" accept=".csv,.tsv,.txt,.xlsx,.xls,.pdf,.ofx,.qfx,application/pdf,text/csv,text/plain,application/x-ofx" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
+        {locked && (
+          <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (password) void read(locked.name, locked.bytes, password); }}>
+            <Input label="Password of this PDF" type="password" autoComplete="off" autoFocus value={password} onChange={(e) => setPassword(e.target.value)}
+              error={locked.wrong && !reading ? 'That isn’t the password. Try again.' : null} hint="Your bank sets it, often from your date of birth or ID number. It stays on this device." />
+            <Button type="submit" className="justify-self-end" busy={reading} disabled={!password}>Open</Button>
+          </form>
+        )}
         <FormError error={problem ?? query.error} />
 
-        {file && !preview && !query.error && !problem && <Skeleton className="h-48" />}
+        {((file && !preview && !query.error) || (reading && !locked)) && !problem && <Skeleton className="h-48" />}
         {preview && !problem && (
           <div className="grid gap-4" aria-busy={query.isFetching}>
             {understood ? (
@@ -119,6 +147,12 @@ export function StatementDialog({ account: wanted, onDone, onClose }: { account?
                     </li>
                   ))}
                 </ul>
+                {preview.misfits !== null && (preview.misfits === 0 ? (
+                  <p className="flex items-start gap-2 text-sm"><CircleCheck className="mt-0.5 size-4 shrink-0 text-money-in" aria-hidden />Every line fits the running balance{preview.closing && `, which ends at ${money(preview.closing.balance_minor, currency)}`}.</p>
+                ) : (
+                  <p className="flex items-start gap-2 rounded-lg bg-muted px-4 py-3 text-sm"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    {preview.misfits === 1 ? 'In one place' : `In ${preview.misfits} places`} the lines don’t add up to the balance in the file. Compare them with your statement before you go on.</p>
+                ))}
               </>
             ) : <p className="rounded-lg bg-muted px-4 py-3 text-sm">We couldn’t tell which columns hold the date and the amount. Choose them below.</p>}
 
@@ -129,17 +163,20 @@ export function StatementDialog({ account: wanted, onDone, onClose }: { account?
               <fieldset className="grid items-start gap-4 sm:grid-cols-2">
                 <legend className="sr-only">What the columns are</legend>
                 {column('Date', now.date, (date) => change({ date }))}
-                <Select label="Dates such as 03/04 mean" value={now.day_order} onChange={(e) => change({ day_order: e.target.value as BankColumns['day_order'] })}>
+                <Select label="Dates such as 03/04 mean" value={now.day_order} onChange={(v) => change({ day_order: v as BankColumns['day_order'] })}>
                   <option value="dmy">3 April (day first)</option>
                   <option value="mdy">March 4 (month first)</option>
                 </Select>
                 {column('Description', now.description, (description) => change({ description }), true)}
-                <Select label="Money in and out" value={now.amount === null ? 'two' : now.reversed ? 'reversed' : 'one'} onChange={(e) => change(e.target.value === 'two'
-                  ? { amount: null, direction: null, reversed: false } : { amount: now.amount ?? now.money_out ?? now.money_in ?? 0, money_in: null, money_out: null, reversed: e.target.value === 'reversed' })}>
+                <Select label="Money in and out" value={now.amount === null ? 'two' : now.by_balance ? 'balance' : now.reversed ? 'reversed' : 'one'} onChange={(v) => change(v === 'two'
+                  ? { amount: null, direction: null, reversed: false, by_balance: false } : { amount: now.amount ?? now.money_out ?? now.money_in ?? 0, money_in: null, money_out: null, reversed: v === 'reversed',
+                  ...(v === 'balance' ? { by_balance: true, direction: null, balance: now.balance ?? preview.names.length - 1 } : { by_balance: false }) })}>
                   <option value="one">One column, minus is out</option>
                   <option value="reversed">One column, minus is in</option>
+                  <option value="balance">One column, the balance tells</option>
                   <option value="two">Two columns</option>
                 </Select>
+                {column('Balance after each line', now.balance, (balance) => change({ balance, by_balance: now.by_balance && balance !== null }), true)}
                 {now.amount === null ? (
                   <>
                     {column('Money out', now.money_out, (money_out) => change({ money_out }))}

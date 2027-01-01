@@ -1216,7 +1216,7 @@ paths:
       operationId: previewBankFile
       summary: See what a bank's file holds, without saving anything (bookkeeper)
       description: >
-        Reads CSV, and OFX or QFX, up to 1 MB and 2,000 lines. Without `columns` the server works them out,
+        Reads CSV, Excel, and OFX or QFX, up to 1 MB and 2,000 lines, and the words of a PDF. Without `columns` the server works them out,
         or takes those used for the last file of this account with the same columns. Send them to correct it.
       requestBody:
         required: true
@@ -1281,6 +1281,58 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /entities/{entityId}/bank-checks:
+    parameters: [{ $ref: '#/components/parameters/EntityId' }]
+    get:
+      tags: [Bank]
+      operationId: listBankChecks
+      summary: Days on which the books agreed with the bank, newest first
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/BankCheck' } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Bank]
+      operationId: saveBankCheck
+      summary: Record that the books agree with the bank on a day (bookkeeper)
+      description: >
+        The books less the `waiting` transactions must come to `balance_minor`, or this fails with
+        `balance_differs`. Another check of the same day is replaced.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BankCheckInput' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/BankCheck' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /entities/{entityId}/bank-checks/compare:
+    parameters: [{ $ref: '#/components/parameters/EntityId' }]
+    get:
+      tags: [Bank]
+      operationId: compareWithBank
+      summary: The balance in the books on a day, and what could explain another one at the bank
+      parameters:
+        - { name: account_id, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/BankComparison' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
 
   /entities/{entityId}/bank-lines:
     parameters: [{ $ref: '#/components/parameters/EntityId' }]
@@ -1940,8 +1992,8 @@ components:
         receipt_ids: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/Id' } }
     BankColumns:
       type: object
-      description: What the columns of a CSV file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`.
-      required: [date, description, amount, money_in, money_out, direction, day_order, reversed]
+      description: What the columns of a file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`.
+      required: [date, description, amount, money_in, money_out, direction, day_order, reversed, balance, by_balance]
       properties:
         date: { type: integer, minimum: 0, maximum: 39, nullable: true }
         description: { type: integer, minimum: 0, maximum: 39, nullable: true }
@@ -1951,13 +2003,21 @@ components:
         direction: { type: integer, minimum: 0, maximum: 39, nullable: true, description: 'Says debit or credit next to `amount`.' }
         day_order: { type: string, enum: [dmy, mdy], description: 'Whether 03/04 is the third of April or the fourth of March.' }
         reversed: { type: boolean, description: 'The file shows money going out as a positive `amount`, as many cards do.' }
+        balance: { type: integer, minimum: 0, maximum: 39, nullable: true, description: 'What was left after each line.' }
+        by_balance: { type: boolean, description: 'The `amount` has no sign. Whether `balance` went up or down tells its direction.' }
     BankFile:
       type: object
       required: [account_id, file_name, content]
       properties:
         account_id: { $ref: '#/components/schemas/Id' }
         file_name: { type: string, minLength: 1, maxLength: 200 }
-        content: { type: string, minLength: 1, maxLength: 1500000, description: The file in Base64. }
+        content:
+          type: string
+          minLength: 1
+          maxLength: 1500000
+          description: >
+            The file in Base64. The app reads a PDF itself and sends its words instead, as Base64 of the JSON
+            `{"pages": [[[x, y, width, "word"]]]}`: in points from the top left, with y at the baseline.
         columns: { $ref: '#/components/schemas/BankColumns' }
     BankFileImport:
       type: object
@@ -1965,14 +2025,20 @@ components:
       properties:
         account_id: { $ref: '#/components/schemas/Id' }
         file_name: { type: string, minLength: 1, maxLength: 200 }
-        content: { type: string, minLength: 1, maxLength: 1500000, description: The file in Base64. }
+        content:
+          type: string
+          minLength: 1
+          maxLength: 1500000
+          description: >
+            The file in Base64. The app reads a PDF itself and sends its words instead, as Base64 of the JSON
+            `{"pages": [[[x, y, width, "word"]]]}`: in points from the top left, with y at the baseline.
         columns: { $ref: '#/components/schemas/BankColumns' }
         after: { type: string, format: date, description: 'Leaves out lines up to and including this date, such as the `balance_date`.' }
     BankPreview:
       type: object
-      required: [format, names, examples, lines, new_lines, skipped, from, to, in_minor, out_minor, balance_date, before_balance, sample]
+      required: [format, names, examples, lines, new_lines, skipped, from, to, in_minor, out_minor, balance_date, before_balance, misfits, sample]
       properties:
-        format: { type: string, enum: [csv, ofx] }
+        format: { type: string, enum: [csv, ofx, excel, pdf] }
         columns: { allOf: [{ $ref: '#/components/schemas/BankColumns' }], description: Left out for a format that has no columns. }
         names: { type: array, items: { type: string }, description: What the columns are called. }
         examples: { type: array, items: { type: string }, description: What the first line has in each column. }
@@ -1985,10 +2051,56 @@ components:
         out_minor: { $ref: '#/components/schemas/SignedMinor' }
         balance_date: { type: string, format: date, nullable: true, description: The day whose balance someone stated last. That balance already includes everything up to then. }
         before_balance: { type: integer, description: New lines up to `balance_date`. Adding them changes the balance. }
+        closing: { allOf: [{ $ref: '#/components/schemas/BankClosing' }], description: The last balance the file shows. Left out if it shows none. }
+        misfits: { type: integer, nullable: true, description: 'How often the lines do not lead from one balance in the file to the next. Above 0, something was probably read wrong. Null if the file has no balances.' }
         sample:
           type: array
           description: The first lines, as they were understood.
           items: { $ref: '#/components/schemas/BankSample' }
+    BankClosing:
+      type: object
+      required: [date, balance_minor]
+      properties:
+        date: { type: string, format: date }
+        balance_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: 'As in an account: what is there, or for a debt what is owed.' }
+    BankCheck:
+      type: object
+      required: [id, account_id, date, balance_minor, waiting, difference_minor, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        account_id: { $ref: '#/components/schemas/Id' }
+        date: { type: string, format: date }
+        balance_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: What the bank said. }
+        waiting: { type: integer, description: Transactions the bank did not have yet. }
+        difference_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: What the books have more now. 0 as long as nothing was changed. }
+        created_at: { type: string, format: date-time }
+    BankCheckInput:
+      type: object
+      required: [account_id, date, balance_minor, waiting]
+      properties:
+        account_id: { $ref: '#/components/schemas/Id' }
+        date: { type: string, format: date }
+        balance_minor: { $ref: '#/components/schemas/SignedMinor' }
+        waiting: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/Id' }, description: Transactions the bank does not have yet. }
+    BankComparison:
+      type: object
+      required: [currency, books_minor, bank_minor, open_lines, open_minor, unseen]
+      properties:
+        currency: { $ref: '#/components/schemas/Currency' }
+        books_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: The balance in the books at the end of the day. }
+        bank_minor: { type: integer, format: int64, nullable: true, description: What an imported file says about that day. }
+        open_lines: { type: integer, description: Lines of statements up to that day that are still to review. }
+        open_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: What the balance grows by once they are added. }
+        unseen: { type: array, description: 'Transactions since the last check that no statement has, newest first, at most 50.', items: { $ref: '#/components/schemas/BankUnseen' } }
+    BankUnseen:
+      type: object
+      required: [id, kind, date, label, effect_minor]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/TransactionKind' }
+        date: { type: string, format: date }
+        label: { type: string, nullable: true }
+        effect_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: What it adds to the balance. }
     BankSample:
       type: object
       required: [date, description, amount_minor]
@@ -1998,13 +2110,14 @@ components:
         amount_minor: { $ref: '#/components/schemas/SignedMinor' }
     BankImport:
       type: object
-      required: [id, account_id, file_name, lines, open, created_at]
+      required: [id, account_id, file_name, lines, open, closing_date, created_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         account_id: { $ref: '#/components/schemas/Id' }
         file_name: { type: string }
         lines: { type: integer }
         open: { type: integer, description: Lines still to go through. }
+        closing_date: { type: string, format: date, nullable: true, description: The day of the last balance the file shows. }
         created_at: { type: string, format: date-time }
     BankImports:
       type: object
@@ -2503,7 +2616,7 @@ components:
           type: string
           description: >
             Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid,
-            unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account,
+            unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, balance_differs,
             currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, already_member, email_mismatch, invite_expired,
             idempotency_mismatch, too_large, internal.
         detail: { type: string }

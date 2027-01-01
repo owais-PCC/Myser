@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import type { AgedReport } from '@/api/client';
 import { useAged, useBooks, useBudgets, useRecurring, useSummary, useTransactions } from '@/api/queries';
 import { kindLabel, SetBalanceDialog } from '@/components/AccountDialogs';
-import { isWallet } from '@/components/AccountOptions';
+import { isWallet } from '@/components/accountOptions';
 import { Figure } from '@/components/Figure';
 import { Light } from '@/components/Light';
 import { MonthNav, useMonth } from '@/components/MonthNav';

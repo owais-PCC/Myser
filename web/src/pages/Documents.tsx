@@ -4,8 +4,9 @@ import type { DocumentType } from '@/api/client';
 import { useBooks, useContacts, useDocuments } from '@/api/queries';
 import { DocumentState } from '@/components/DocumentState';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/form';
+import { Input } from '@/components/ui/form';
 import { Card, Empty, LoadError, Segments, Skeleton, Title } from '@/components/ui/misc';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/cn';
 import { showDate } from '@/lib/dates';
 import { WORDS } from '@/lib/documents';
@@ -46,10 +47,10 @@ export function Documents({ type }: { type: DocumentType }) {
         options={[...(words.sale ? SALES : PURCHASES)].map((t) => ({ value: t, label: WORDS[t].many }))} />
       <Card className="grid grid-cols-2 gap-3 p-4 md:grid-cols-3">
         <Input label="Search" type="search" value={typed} maxLength={100} onChange={(e) => setTyped(e.target.value)} placeholder={`Number or ${words.contact.toLowerCase()}`} className="max-md:col-span-2" />
-        <Select label="Status" value={value('state')} onChange={(e) => set('state', e.target.value)}>
+        <Select label="Status" value={value('state')} onChange={(v) => set('state', v)}>
           <option value="">All</option>{states.map(([state, label]) => <option key={state} value={state}>{label}</option>)}
         </Select>
-        <Select label={words.contact} value={value('contact')} onChange={(e) => set('contact', e.target.value)}>
+        <Select label={words.contact} value={value('contact')} onChange={(v) => set('contact', v)}>
           <option value="">All</option>
           {contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>

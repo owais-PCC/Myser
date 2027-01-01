@@ -276,7 +276,7 @@ describe('receipts', () => {
 });
 
 describe('deletion', () => {
-  const TABLES = ['bank_imports', 'bank_lines', 'recurring_rules', 'recurring_occurrences', 'budgets', 'attachments', 'entry_items', 'journal_lines', 'journal_entries', 'files', 'accounts', 'entity_members', 'entity_invites', 'operations', 'audit_log'];
+  const TABLES = ['bank_checks', 'bank_imports', 'bank_lines', 'recurring_rules', 'recurring_occurrences', 'budgets', 'attachments', 'entry_items', 'journal_lines', 'journal_entries', 'files', 'accounts', 'entity_members', 'entity_invites', 'operations', 'audit_log'];
   const fill = async (me: Awaited<ReturnType<World['signUp']>>, name: string) => {
     const b = await openBooks(me, { name });
     const r = await me.ok('POST', `${b.at}/receipts`, undefined, upload(png(name)));
@@ -290,6 +290,7 @@ describe('deletion', () => {
     await me.ok('POST', `${b.at}/bank-imports`, file);
     const { data: [line] } = await me.ok('GET', `${b.at}/bank-lines`);
     await me.ok('POST', `${b.at}/bank-lines/settle`, { lines: [{ id: line.id, category_id: b.food }] });
+    await me.ok('POST', `${b.at}/bank-checks`, { account_id: await b.add('liability', 'credit_card', 'Card'), date: '2026-12-02', balance_minor: 0, waiting: [] });
     return b;
   };
   const left = async (entityId: string) => {

@@ -6,10 +6,12 @@ import { useBooks, useDocuments, useWrite } from '@/api/queries';
 import { showDate, today } from '@/lib/dates';
 import { paysIn, WORDS } from '@/lib/documents';
 import { money, toMinor, toText } from '@/lib/money';
-import { AccountOptions, isWallet } from './AccountOptions';
+import { accountOptions, isWallet } from './accountOptions';
 import { Button } from './ui/button';
 import { Confirm, Dialog } from './ui/dialog';
-import { FormError, Input, Select, Textarea } from './ui/form';
+import { DateInput } from './ui/date-input';
+import { FormError, Input, Textarea } from './ui/form';
+import { Select } from './ui/select';
 
 /** Records money received for an invoice, paid for a bill, or a credit paid back, and for others of the same contact at once. */
 export function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
@@ -60,11 +62,11 @@ export function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void 
           </div>
         ))}
         <div className="grid items-start gap-4 border-t pt-4 sm:grid-cols-2">
-          <Input label="Date" type="date" value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
-          <Select label={incoming ? 'Paid into' : 'Paid from'} value={account} error={problems.account} onChange={(e) => setAccount(e.target.value)}
+          <DateInput label="Date" value={date} error={problems.date} onChange={setDate} />
+          <Select label={incoming ? 'Paid into' : 'Paid from'} value={account} error={problems.account} onChange={setAccount}
             hint={wallets.length ? undefined : `Add an account in ${currency} first.`}>
             <option value="">Choose</option>
-            <AccountOptions accounts={wallets} type="money" />
+            {accountOptions({ accounts: wallets, type: 'money' })}
           </Select>
         </div>
         <Textarea label="Notes" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />

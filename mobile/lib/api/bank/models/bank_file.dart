@@ -9,10 +9,10 @@ class BankFile {
     required this.accountId,
     required this.fileName,
 
-    /// The file in Base64.
+    /// The file in Base64. The app reads a PDF itself and sends its words instead, as Base64 of the JSON `{"pages": [[[x, y, width, "word"]]]}`: in points from the top left, with y at the baseline.
     required this.content,
 
-    /// What the columns of a CSV file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`.
+    /// What the columns of a file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`.
     this.columns,
     this.additionalProperties = const {},
   });
@@ -38,10 +38,10 @@ class BankFile {
 
   final String fileName;
 
-  /// The file in Base64.
+  /// The file in Base64. The app reads a PDF itself and sends its words instead, as Base64 of the JSON `{"pages": [[[x, y, width, "word"]]]}`: in points from the top left, with y at the baseline.
   final String content;
 
-  /// What the columns of a CSV file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`.
+  /// What the columns of a file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`.
   final BankColumns? columns;
 
   static const _knownKeys = <String>{"account_id", "file_name", "content", "columns"};

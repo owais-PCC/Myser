@@ -3,10 +3,12 @@ import { Download, Repeat } from 'lucide-react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { useBooks, useTransactions } from '@/api/queries';
-import { AccountOptions } from '@/components/AccountOptions';
+import { accountOptions } from '@/components/accountOptions';
 import { TransactionTable } from '@/components/TransactionTable';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/form';
+import { DateInput } from '@/components/ui/date-input';
+import { Input } from '@/components/ui/form';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/cn';
 import { Card, Empty, LoadError, Skeleton, Title } from '@/components/ui/misc';
 import { useFilters } from '@/lib/filters';
@@ -37,18 +39,18 @@ export function Transactions() {
       </>)}>Transactions</Title>
       <Card className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-5">
         <Input label="Search" type="search" value={typed} maxLength={100} onChange={(e) => setTyped(e.target.value)} placeholder="Payee or notes" className="max-lg:col-span-2" />
-        <Select label="Type" value={value('kind')} onChange={(e) => set('kind', e.target.value)}>
+        <Select label="Type" value={value('kind')} onChange={(v) => set('kind', v)}>
           <option value="">All</option><option value="expense">Expenses</option><option value="income">Income</option><option value="transfer">Transfers</option>
           {entity.kind === 'business' && <option value="payment">Payments</option>}
         </Select>
-        <Select label="Account or category" value={value('account')} onChange={(e) => set('account', e.target.value)}>
+        <Select label="Account or category" value={value('account')} onChange={(v) => set('account', v)}>
           <option value="">All</option>
-          <optgroup label="Accounts"><AccountOptions accounts={accounts} type="money" selected={value('account')} /></optgroup>
-          <optgroup label="Spending"><AccountOptions accounts={accounts} type="expense" selected={value('account')} /></optgroup>
-          <optgroup label="Income"><AccountOptions accounts={accounts} type="income" selected={value('account')} /></optgroup>
+          <optgroup label="Accounts">{accountOptions({ accounts, type: 'money', selected: value('account') })}</optgroup>
+          <optgroup label="Spending">{accountOptions({ accounts, type: 'expense', selected: value('account') })}</optgroup>
+          <optgroup label="Income">{accountOptions({ accounts, type: 'income', selected: value('account') })}</optgroup>
         </Select>
-        <Input label="From" type="date" value={value('from')} max={value('to') || undefined} onChange={(e) => set('from', e.target.value)} />
-        <Input label="To" type="date" value={value('to')} min={value('from') || undefined} onChange={(e) => set('to', e.target.value)} />
+        <DateInput label="From" value={value('from')} max={value('to') || undefined} onChange={(v) => set('from', v)} />
+        <DateInput label="To" value={value('to')} min={value('from') || undefined} onChange={(v) => set('to', v)} />
       </Card>
       <Card className="overflow-hidden" aria-busy={list.isFetching}>
         {list.error && !rows ? <LoadError error={list.error} retry={() => void list.refetch()} />

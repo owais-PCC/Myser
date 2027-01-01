@@ -7,7 +7,7 @@ import { Button, buttonVariants } from './button';
 import { FormError, Input } from './form';
 
 const backdrop = 'fixed inset-0 bg-[#052a22]/45 backdrop-blur-sm transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0';
-const popup = 'fixed z-10 flex flex-col bg-card shadow-2xl transition duration-300 ease-settle data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:opacity-0 motion-safe:max-sm:data-starting-style:translate-y-full motion-safe:sm:data-starting-style:scale-90 inset-x-0 bottom-0 max-h-[92dvh] rounded-t-[1.75rem] sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:max-h-[90dvh] sm:w-full sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[1.75rem]';
+const popup = 'fixed z-10 flex flex-col overflow-hidden bg-card shadow-2xl transition duration-300 ease-settle data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:opacity-0 motion-safe:max-sm:data-starting-style:translate-y-full motion-safe:sm:data-starting-style:scale-90 inset-x-0 bottom-0 max-h-[92dvh] rounded-t-[1.75rem] sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:max-h-[90dvh] sm:w-full sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[1.75rem]';
 
 /** A sheet from the bottom on phones, a centred window on larger screens. */
 export function Dialog({ title, onClose, children, className }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {

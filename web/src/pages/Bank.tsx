@@ -1,17 +1,18 @@
-import { ArrowLeftRight, Check, CheckCheck, Ellipsis, EyeOff, FileUp, Landmark, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeftRight, Check, CheckCheck, Ellipsis, EyeOff, FileUp, Landmark, Scale, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { api, newKey, type Account, type BankImport, type BankLine, type BankSettleLine } from '@/api/client';
-import { useBankImports, useBankLines, useBooks, useWrite } from '@/api/queries';
-import { SetBalanceDialog } from '@/components/AccountDialogs';
-import { AccountOptions } from '@/components/AccountOptions';
+import { api, newKey, type Account, type BankCheck, type BankImport, type BankLine, type BankSettleLine } from '@/api/client';
+import { useBankChecks, useBankImports, useBankLines, useBooks, useWrite } from '@/api/queries';
+import { accountOptions } from '@/components/accountOptions';
+import { BankCheckDialog } from '@/components/BankCheckDialog';
 import { StatementDialog } from '@/components/StatementDialog';
 import { TransactionDialog } from '@/components/TransactionDialog';
 import { Button } from '@/components/ui/button';
 import { Confirm, Dialog } from '@/components/ui/dialog';
-import { FormError, Select } from '@/components/ui/form';
+import { FormError } from '@/components/ui/form';
 import { Card, CategoryIcon, Empty, LoadError, Segments, Skeleton, Title } from '@/components/ui/misc';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/cn';
 import { showDate } from '@/lib/dates';
 import { money } from '@/lib/money';
@@ -34,6 +35,8 @@ export function Bank() {
   const used = accounts.filter((a) => imports.data?.data.some((i) => i.account_id === a.id));
   const account = accounts.find((a) => a.id === params.get('account')) ?? (used.length === 1 ? used[0] : undefined);
   const [removing, setRemoving] = useState<BankImport>();
+  const checks = useBankChecks(entity.id);
+  const [checking, setChecking] = useState<Account>();
   const importing = params.has('import') && canPost;
   const set = (name: string, value?: string) => setParams((old) => {
     const next = new URLSearchParams(old);
@@ -51,7 +54,7 @@ export function Bank() {
           <Card className="grid justify-items-center gap-4 px-6 py-14 text-center">
             <span className="grid size-16 place-items-center rounded-2xl bg-accent text-accent-foreground"><Landmark className="size-7" aria-hidden /></span>
             <h2 className="text-xl font-semibold tracking-tight">Let your bank do the typing</h2>
-            <p className="max-w-md text-sm text-muted-foreground">Download a statement from your bank as CSV or OFX and bring it in here. Myserly finds what you already entered, suggests a category for the rest, and you confirm. Nothing is added to your books until you do.</p>
+            <p className="max-w-md text-sm text-muted-foreground">Download a statement from your bank as Excel, CSV, PDF or OFX and bring it in here. Myserly finds what you already entered, suggests a category for the rest, and you confirm. Nothing is added to your books until you do.</p>
             {canPost && <Button onClick={() => set('import', '1')}><FileUp /> Choose a file</Button>}
           </Card>
         ) : (
@@ -60,13 +63,19 @@ export function Bank() {
               <Segments label="Show" value={state} onChange={(v) => set('show', v === 'done' ? v : undefined)}
                 options={[{ value: 'open', label: waiting ? `To review (${waiting})` : 'To review' }, { value: 'done', label: 'Done' }]} />
               {used.length > 1 && (
-                <Select label={<span className="sr-only">Account</span>} className="w-full sm:w-56" value={account?.id ?? ''} onChange={(e) => set('account', e.target.value || undefined)}>
+                <Select label={<span className="sr-only">Account</span>} className="w-full sm:w-56" value={account?.id ?? ''} onChange={(v) => set('account', v || undefined)}>
                   <option value="">All accounts</option>
                   {used.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </Select>
               )}
             </div>
-            <Lines key={`${entity.id} ${account?.id} ${state}`} account={account} state={state} named={used.length > 1 && !account} />
+            <Lines key={`${entity.id} ${account?.id} ${state}`} account={account} state={state} named={used.length > 1 && !account} onCheck={setChecking} />
+            <Card>
+              <h2 className="px-5 pt-4 text-sm font-semibold">Do your books match the bank?</h2>
+              <ul className="divide-y">
+                {(account ? [account] : used).map((a) => <Checked key={a.id} account={a} check={checks.data?.data.find((c) => c.account_id === a.id)} onCheck={canPost && !a.archived ? () => setChecking(a) : undefined} />)}
+              </ul>
+            </Card>
             <Card>
               <details>
                 <summary className="px-5 py-4 text-sm font-semibold">Imported files</summary>
@@ -88,8 +97,28 @@ export function Bank() {
       {importing && (
         <StatementDialog account={account?.id} onClose={() => set('import')} onDone={(id) => setParams({ account: id }, { replace: true })} />
       )}
+      {checking && imports.data && (
+        <BankCheckDialog account={checking} imports={imports.data.data} onClose={() => setChecking(undefined)}
+          onReview={() => { setChecking(undefined); setParams({ account: checking.id }, { replace: true }); }} />
+      )}
       {removing && <TakeBack item={removing} onClose={() => setRemoving(undefined)} />}
     </div>
+  );
+}
+
+/** The last day on which an account agreed with the bank, and whether it still does. */
+function Checked({ account, check, onCheck }: { account: Account; check?: BankCheck; onCheck?: () => void }) {
+  const off = check?.difference_minor ?? 0;
+  const Icon = !check ? Scale : off ? TriangleAlert : Check;
+  return (
+    <li className="flex items-center gap-3 px-5 py-3.5 text-sm">
+      <span className={cn('grid size-10 shrink-0 place-items-center rounded-[0.875rem]', check && !off ? 'bg-accent text-accent-foreground' : 'bg-muted text-muted-foreground')}><Icon className="size-4" aria-hidden /></span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">{account.name}</p>
+        <p className="text-muted-foreground">{!check ? 'Not checked yet' : off ? `Matched on ${showDate(check.date)}, but something up to that day changed by ${money(Math.abs(off), account.currency)} since` : `Matches up to ${showDate(check.date)}`}</p>
+      </div>
+      {onCheck && <Button size="sm" variant="outline" aria-label={`Check ${account.name}`} onClick={onCheck}>Check</Button>}
+    </li>
   );
 }
 
@@ -103,7 +132,7 @@ function TakeBack({ item, onClose }: { item: BankImport; onClose: () => void }) 
   );
 }
 
-function Lines({ account, state, named }: { account?: Account; state: 'open' | 'done'; named: boolean }) {
+function Lines({ account, state, named, onCheck }: { account?: Account; state: 'open' | 'done'; named: boolean; onCheck: (account: Account) => void }) {
   const { entity, accounts, canPost } = useBooks();
   const query = useBankLines(entity.id, { account_id: account?.id, state });
   const [choices, setChoices] = useState<Record<string, Choice>>({});
@@ -111,7 +140,6 @@ function Lines({ account, state, named }: { account?: Account; state: 'open' | '
   const [progress, setProgress] = useState<{ done: number; of: number }>();
   const [form, setForm] = useState<Form>();
   const [asking, setAsking] = useState<BankLine>();
-  const [balancing, setBalancing] = useState(false);
   const lines = query.data?.pages.flatMap((p) => p.data) ?? [];
 
   /** What a line becomes with one tap, if that is known. */
@@ -183,13 +211,12 @@ function Lines({ account, state, named }: { account?: Account; state: 'open' | '
             <p className="font-medium">Everything is dealt with</p>
             {account && (
               <>
-                <p className="max-w-sm text-sm text-muted-foreground">Your books say {account.name} {account.type === 'liability' ? 'owes' : 'has'} {money(account.balance_minor, account.currency)}. If your bank says something else, set the balance.</p>
-                {canPost && !account.archived && <Button variant="outline" size="sm" onClick={() => setBalancing(true)}>Set balance</Button>}
+                <p className="max-w-sm text-sm text-muted-foreground">Your books say {account.name} {account.type === 'liability' ? 'owes' : 'has'} {money(account.balance_minor, account.currency)}. Does your bank say the same?</p>
+                {canPost && !account.archived && <Button size="sm" onClick={() => onCheck(account)}><Scale /> Check the balance</Button>}
               </>
             )}
           </div>
         )}
-        {balancing && account && <SetBalanceDialog account={account} onClose={() => setBalancing(false)} />}
       </Card>
     );
   }
@@ -280,9 +307,9 @@ function Decide({ line, choice, busy, onChoose, onConfirm, onPay, onMore }: {
           <button type="button" className="shrink-0 rounded-full px-2 py-1 text-xs underline-offset-4 hover:underline" aria-label={`Not this: ${about}`} onClick={() => onChoose({ refused: true })}>Not this</button>
         </div>
       ) : (
-        <Select label={<span className="sr-only">Category for {about}</span>} className="flex-1 gap-0" value={category} onChange={(e) => onChoose({ category: e.target.value })}>
+        <Select label={<span className="sr-only">Category for {about}</span>} className="flex-1 gap-0" value={category} onChange={(v) => onChoose({ category: v })}>
           <option value="">Choose a category</option>
-          <AccountOptions accounts={accounts} type={line.amount_minor < 0 ? 'expense' : 'income'} selected={category} />
+          {accountOptions({ accounts, type: line.amount_minor < 0 ? 'expense' : 'income', selected: category })}
         </Select>
       )}
       <Button size="sm" variant={(known && (sure || document)) || (!known && category) ? 'default' : 'outline'} disabled={busy || (!known && !category)} aria-label={`${known ? known.action : 'Add'} ${about}`} onClick={known ? known.run : onConfirm}>{known ? known.action : 'Add'}</Button>

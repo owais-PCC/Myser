@@ -5,7 +5,7 @@ import { payeeIn, readStatement, sameness, type Columns, type StatementLine } fr
 import { audit, commit, once, type Operation, type Scope, type Statement } from '../db/client.ts';
 import * as t from '../db/schema.ts';
 import { bankLineHandled, invalid, notFound } from '../lib/errors.ts';
-import { chunk, newId, nowIso } from '../lib/util.ts';
+import { chunk, newId, nowIso, todayIn } from '../lib/util.ts';
 import { usable } from './accounts.ts';
 import { linkLine, type BankLineRow } from './bank-links.ts';
 import { paid } from './documents.ts';
@@ -46,8 +46,8 @@ async function examine(scope: Scope, input: StatementFile) {
   } catch {
     throw invalid('content', 'Must be the file in Base64');
   }
-  const statement = readStatement(data, {
-    currency: account.currency, country: entity.country, card: account.subtype === 'credit_card', columns: input.columns,
+  const statement = await readStatement(data, {
+    currency: account.currency, country: entity.country, card: account.type === 'liability', today: todayIn(entity.timezone), columns: input.columns,
     remembered: (names) => (before?.layout && before.layout.names.join('\n') === names.join('\n') ? before.layout.columns : undefined),
   });
   const marks = fingerprints(statement.lines);
@@ -81,6 +81,8 @@ export async function previewStatement(scope: Scope, input: StatementFile) {
     out_minor: total(-1),
     balance_date: balanceDate,
     before_balance: balanceDate ? fresh.filter((l) => l.date <= balanceDate).length : 0,
+    closing: statement.closing ? { date: statement.closing.date, balance_minor: statement.closing.amount } : undefined,
+    misfits: statement.misfits,
     sample: statement.lines.slice(0, 5).map((l) => ({ date: l.date, description: l.description, amount_minor: l.amount })),
   };
 }
@@ -104,6 +106,7 @@ export async function importStatement(scope: Scope, input: StatementFile & { aft
       statements: [
         db.insert(t.bankImports).values({
           id, entityId: entity.id, accountId: account.id, fileName: input.file_name, createdBy: scope.userId, createdAt: nowIso(),
+          closingDate: statement.closing?.date, closingMinor: statement.closing?.amount,
           layout: statement.columns && { names: statement.names, columns: statement.columns },
         }),
         // One value for many rows, because D1 limits both the values of a statement and the statements of a request.
@@ -130,6 +133,7 @@ const imports = ({ db, entity }: Scope, filter?: SQL) => db.select({
   file_name: t.bankImports.fileName,
   lines: count(t.bankLines.id),
   open: sql<number>`COALESCE(SUM(${isOpen}), 0)`.mapWith(Number),
+  closing_date: t.bankImports.closingDate,
   created_at: t.bankImports.createdAt,
 }).from(t.bankImports).leftJoin(t.bankLines, eq(t.bankLines.importId, t.bankImports.id))
   .where(and(eq(t.bankImports.entityId, entity.id), filter)).groupBy(t.bankImports.id).orderBy(desc(t.bankImports.id)).limit(100);

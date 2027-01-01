@@ -5,8 +5,9 @@ import { api, newKey, type TaxRateInput } from '@/api/client';
 import { useBooks, useTaxRates, useWrite } from '@/api/queries';
 import { percent, toPpm } from '@/lib/documents';
 import { Button } from './ui/button';
-import { FormError, Input, Select, Textarea } from './ui/form';
+import { FormError, Input, Textarea } from './ui/form';
 import { Card } from './ui/misc';
+import { Select } from './ui/select';
 
 /** What is printed on invoices, and tax. */
 export function BusinessSettings() {
@@ -88,7 +89,7 @@ function Rates() {
           if (form.name.trim() && !badPercent) add.mutate({ name: form.name.trim(), rate_ppm: ppm!, treatment: form.treatment });
         }}>
           <Input label="Another rate" placeholder="Name" value={form.name} maxLength={50} onChange={(e) => setForm({ ...form, name: e.target.value })} error={checked && !form.name.trim() ? 'Enter a name' : null} />
-          <Select label="Kind" value={form.treatment} onChange={(e) => setForm({ ...form, treatment: e.target.value as TaxRateInput['treatment'] })}>
+          <Select label="Kind" value={form.treatment} onChange={(v) => setForm({ ...form, treatment: v as TaxRateInput['treatment'] })}>
             {Object.entries(TREATMENTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </Select>
           <Input label="Percent" inputMode="decimal" value={taxable ? form.percent : '0'} disabled={!taxable} onChange={(e) => setForm({ ...form, percent: e.target.value })} error={checked && badPercent ? 'Enter above 0, up to 100' : null} />

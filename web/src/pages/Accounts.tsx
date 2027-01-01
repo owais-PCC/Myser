@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import type { Account } from '@/api/client';
 import { useBankImports, useBooks } from '@/api/queries';
 import { AccountDialog, kindLabel, SetBalanceDialog } from '@/components/AccountDialogs';
-import { isWallet } from '@/components/AccountOptions';
+import { isWallet } from '@/components/accountOptions';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { Card, CategoryIcon, Segments, Title } from '@/components/ui/misc';

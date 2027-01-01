@@ -35,6 +35,8 @@ export type PaymentInput = S['PaymentInput'];
 export type BankColumns = S['BankColumns'];
 export type BankFile = S['BankFile'];
 export type BankPreview = S['BankPreview'];
+export type BankCheck = S['BankCheck'];
+export type BankComparison = S['BankComparison'];
 export type BankImport = S['BankImport'];
 export type BankImports = S['BankImports'];
 export type BankLine = S['BankLine'];
@@ -196,6 +198,9 @@ export const api = {
   removeBankImport: (id: string, bankImport: string): Promise<void> => write('DELETE', `/entities/${id}/bank-imports/${bankImport}`),
   bankLines: (id: string, filter: { account_id?: string; state: 'open' | 'done' }, cursor?: string, signal?: AbortSignal): Promise<Page<BankLine>> =>
     get(`/entities/${id}/bank-lines${query({ ...filter, cursor })}`, signal),
+  bankChecks: (id: string, signal?: AbortSignal): Promise<{ data: BankCheck[] }> => get(`/entities/${id}/bank-checks`, signal),
+  compareWithBank: (id: string, account_id: string, date: string, signal?: AbortSignal): Promise<BankComparison> => get(`/entities/${id}/bank-checks/compare${query({ account_id, date })}`, signal),
+  saveBankCheck: (id: string, body: S['BankCheckInput'], key: string): Promise<BankCheck> => write('POST', `/entities/${id}/bank-checks`, body, key),
   settleBankLines: (id: string, lines: BankSettleLine[], key: string): Promise<void> => write('POST', `/entities/${id}/bank-lines/settle`, { lines }, key),
   /** Repeating these two changes nothing, so they need no key. */
   ignoreBankLine: (id: string, line: string): Promise<void> => write('POST', `/entities/${id}/bank-lines/${line}/ignore`),

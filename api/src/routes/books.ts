@@ -5,6 +5,7 @@ import { ApiError, invalid } from '../lib/errors.ts';
 import { isCurrency, sha256 } from '../lib/util.ts';
 import * as accounts from '../repo/accounts.ts';
 import * as bank from '../repo/bank.ts';
+import * as checks from '../repo/bank-checks.ts';
 import { getBudgets, setBudget } from '../repo/budgets.ts';
 import * as journal from '../repo/journal.ts';
 import * as receipts from '../repo/receipts.ts';
@@ -128,9 +129,11 @@ const statementFile = z.strictObject({
   content: z.string().min(1).max(1_500_000),
   columns: z.strictObject({
     date: column, description: column, amount: column, money_in: column, money_out: column, direction: column,
-    day_order: z.enum(['dmy', 'mdy']), reversed: z.boolean(),
+    day_order: z.enum(['dmy', 'mdy']), reversed: z.boolean(), balance: column, by_balance: z.boolean(),
   }).optional(),
 });
+const compare = { account_id: field.id, date: field.date };
+const bankCheck = z.strictObject({ ...compare, balance_minor: field.signedMinor, waiting: z.array(field.id).max(50) });
 const settle = z.strictObject({
   lines: z.array(z.strictObject({
     id: field.id, transaction_id: field.id.optional(), category_id: field.id.optional(), payee: field.text(200).optional(),
@@ -250,6 +253,12 @@ export const books = new Hono<AppEnv>()
   .delete('/bank-imports/:id', async (c) => {
     await bank.removeImport(scopeFor(c, 'bookkeeper'), c.req.param('id'));
     return c.body(null, 204);
+  })
+  .get('/bank-checks', async (c) => c.json({ data: await checks.listChecks(scopeFor(c, 'viewer')) }))
+  .get('/bank-checks/compare', async (c) => c.json(await checks.compare(scopeFor(c, 'viewer'), readQuery(c, z.object(compare)))))
+  .post('/bank-checks', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await checks.saveCheck(s, ...(await readWrite(c, bankCheck))), 201);
   })
   .get('/bank-lines', async (c) => c.json(await bank.listBankLines(scopeFor(c, 'viewer'), readQuery(c, bankLineQuery))))
   .post('/bank-lines/settle', async (c) => {

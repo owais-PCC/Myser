@@ -8,11 +8,13 @@ import { cn } from '@/lib/cn';
 import { showDate, today } from '@/lib/dates';
 import { money, toMinor, toText } from '@/lib/money';
 import { every, planned, REPEATS } from '@/lib/recurring';
-import { AccountOptions, isWallet } from './AccountOptions';
+import { accountOptions, isWallet } from './accountOptions';
 import { Button } from './ui/button';
 import { Confirm, Dialog } from './ui/dialog';
-import { FormError, Input, Select, Textarea } from './ui/form';
+import { DateInput } from './ui/date-input';
+import { FormError, Input, Textarea } from './ui/form';
 import { Segments } from './ui/misc';
+import { Select } from './ui/select';
 
 /** Payments are shown by PaymentDetails instead. */
 type Kind = Exclude<Transaction['kind'], 'payment'>;
@@ -213,18 +215,18 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
             <>
               <Input label={`Amount (${currency})`} value={amount} onChange={(e) => setAmount(e.target.value)} error={problems.amount} autoFocus={!old} {...amountProps} />
               <div className="grid gap-4 sm:grid-cols-2">
-                <Select label="From" value={account} disabled={line && line.amount_minor < 0} onChange={(e) => {
-                  setAccount(e.target.value);
+                <Select label="From" value={account} disabled={line && line.amount_minor < 0} onChange={(v) => {
+                  setAccount(v);
                   // In another currency, what was sent isn’t what the bank’s line says.
-                  if (line) setAmount(currencyOf(e.target.value) === line.currency ? lineAmount : '');
+                  if (line) setAmount(currencyOf(v) === line.currency ? lineAmount : '');
                 }} error={problems.account}>
                   {line && <option value="">Choose</option>}
-                  <AccountOptions accounts={line && line.amount_minor > 0 ? accounts.filter((a) => a.id !== line.account_id) : accounts} type="money" selected={account} entityCurrency={base} />
+                  {accountOptions({ accounts: line && line.amount_minor > 0 ? accounts.filter((a) => a.id !== line.account_id) : accounts, type: 'money', selected: account, entityCurrency: base })}
                 </Select>
-                <Select label="To" value={to} disabled={line && line.amount_minor > 0} onChange={(e) => setTo(e.target.value)} error={problems.to}
+                <Select label="To" value={to} disabled={line && line.amount_minor > 0} onChange={setTo} error={problems.to}
                   hint={wallets.length < 2 ? 'Add a second account first, under Accounts.' : undefined}>
                   <option value="">Choose</option>
-                  <AccountOptions accounts={line && line.amount_minor < 0 ? accounts.filter((a) => a.id !== line.account_id) : accounts} type="money" selected={to} entityCurrency={base} />
+                  {accountOptions({ accounts: line && line.amount_minor < 0 ? accounts.filter((a) => a.id !== line.account_id) : accounts, type: 'money', selected: to, entityCurrency: base })}
                 </Select>
               </div>
               {needsReceived && (
@@ -238,9 +240,9 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
                   <Input label={splits.length > 1 ? `Amount ${i + 1}` : `Amount (${currency})`} value={s.amount} autoFocus={!old && i === 0}
                     onChange={(e) => change(s.key, { amount: e.target.value })} error={problems[`amount${s.key}`]} {...amountProps} />
                   <Select label={splits.length > 1 ? `Category ${i + 1}` : 'Category'} value={s.category}
-                    onChange={(e) => change(s.key, { category: e.target.value })} error={problems[`category${s.key}`]}>
+                    onChange={(v) => change(s.key, { category: v })} error={problems[`category${s.key}`]}>
                     <option value="">Choose</option>
-                    <AccountOptions accounts={accounts} type={kind} selected={s.category} />
+                    {accountOptions({ accounts, type: kind, selected: s.category })}
                   </Select>
                   {splits.length > 1 && (
                     <Button variant="ghost" size="icon" className="mt-6.5" aria-label={`Remove split ${i + 1}`}
@@ -258,8 +260,8 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
               )}
               <Input label={kind === 'income' ? 'From' : 'Paid to'} value={payee} maxLength={200} onChange={(e) => setPayee(e.target.value)}
                 placeholder={kind === 'income' ? 'Who paid you' : 'Shop or person'} />
-              <Select label={kind === 'income' ? 'Paid into' : 'Paid from'} value={account} disabled={Boolean(line)} onChange={(e) => setAccount(e.target.value)} error={problems.account}>
-                <AccountOptions accounts={accounts} type="money" selected={account} entityCurrency={base} />
+              <Select label={kind === 'income' ? 'Paid into' : 'Paid from'} value={account} disabled={Boolean(line)} onChange={setAccount} error={problems.account}>
+                {accountOptions({ accounts, type: 'money', selected: account, entityCurrency: base })}
               </Select>
             </>
           )}
@@ -268,10 +270,10 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
             <Input label={`Worth in ${base}`} value={baseTotal} onChange={(e) => setBaseTotal(e.target.value)} error={problems.base}
               hint={`What the total was worth in ${base}, for example from your bank statement.`} {...amountProps} />
           )}
-          <Input label={repeat ? 'First date' : 'Date'} type="date" value={date} onChange={(e) => setDate(e.target.value)} error={problems.date}
+          <DateInput label={repeat ? 'First date' : 'Date'} value={date} onChange={setDate} error={problems.date}
             hint={repeat && !editingRule && date && date < now ? 'The dates from then until today are included.' : undefined} />
           {!old && !due && !line && (
-            <Select label="Repeat" value={repeat} onChange={(e) => setRepeat(e.target.value)} disabled={receipts.length > 0}
+            <Select label="Repeat" value={repeat} onChange={setRepeat} disabled={receipts.length > 0}
               hint={receipts.length ? 'Remove the receipt first. A repeating entry can’t have one, but you can add it to each transaction later.' : undefined}>
               {!editingRule && <option value="">Doesn’t repeat</option>}
               {[...new Set([...REPEATS, ...(repeat ? [repeat] : [])])].map((r) => <option key={r} value={r}>{every(r)}</option>)}
@@ -279,12 +281,12 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
           )}
           {repeat && (
             <div className="grid items-start gap-4 sm:grid-cols-2">
-              <Select label="On each date" value={auto && !foreign ? 'auto' : 'ask'} disabled={foreign} onChange={(e) => setAuto(e.target.value === 'auto')}
+              <Select label="On each date" value={auto && !foreign ? 'auto' : 'ask'} disabled={foreign} onChange={(v) => setAuto(v === 'auto')}
                 hint={foreign ? 'You’ll be asked each time, because the exchange rate changes.' : undefined}>
                 <option value="auto">Add it automatically</option>
                 <option value="ask">Ask me first</option>
               </Select>
-              <Input label="Last date (optional)" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} error={problems.end} />
+              <DateInput label="Last date (optional)" value={endDate} onChange={setEndDate} error={problems.end} />
             </div>
           )}
           <Textarea label="Notes" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />

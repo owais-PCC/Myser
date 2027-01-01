@@ -937,7 +937,7 @@ export interface paths {
         put?: never;
         /**
          * See what a bank's file holds, without saving anything (bookkeeper)
-         * @description Reads CSV, and OFX or QFX, up to 1 MB and 2,000 lines. Without `columns` the server works them out, or takes those used for the last file of this account with the same columns. Send them to correct it.
+         * @description Reads CSV, Excel, and OFX or QFX, up to 1 MB and 2,000 lines, and the words of a PDF. Without `columns` the server works them out, or takes those used for the last file of this account with the same columns. Send them to correct it.
          */
         post: operations["previewBankFile"];
         delete?: never;
@@ -987,6 +987,48 @@ export interface paths {
          * @description Removes its lines that aren't in the books. Those that are stay, and then so does the import.
          */
         delete: operations["removeBankImport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/bank-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** Days on which the books agreed with the bank, newest first */
+        get: operations["listBankChecks"];
+        put?: never;
+        /**
+         * Record that the books agree with the bank on a day (bookkeeper)
+         * @description The books less the `waiting` transactions must come to `balance_minor`, or this fails with `balance_differs`. Another check of the same day is replaced.
+         */
+        post: operations["saveBankCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/bank-checks/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** The balance in the books on a day, and what could explain another one at the bank */
+        get: operations["compareWithBank"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1565,7 +1607,7 @@ export interface components {
             notes?: string;
             receipt_ids?: components["schemas"]["Id"][];
         };
-        /** @description What the columns of a CSV file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`. */
+        /** @description What the columns of a file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`. */
         BankColumns: {
             date: number | null;
             description: number | null;
@@ -1582,18 +1624,22 @@ export interface components {
             day_order: "dmy" | "mdy";
             /** @description The file shows money going out as a positive `amount`, as many cards do. */
             reversed: boolean;
+            /** @description What was left after each line. */
+            balance: number | null;
+            /** @description The `amount` has no sign. Whether `balance` went up or down tells its direction. */
+            by_balance: boolean;
         };
         BankFile: {
             account_id: components["schemas"]["Id"];
             file_name: string;
-            /** @description The file in Base64. */
+            /** @description The file in Base64. The app reads a PDF itself and sends its words instead, as Base64 of the JSON `{"pages": [[[x, y, width, "word"]]]}`: in points from the top left, with y at the baseline. */
             content: string;
             columns?: components["schemas"]["BankColumns"];
         };
         BankFileImport: {
             account_id: components["schemas"]["Id"];
             file_name: string;
-            /** @description The file in Base64. */
+            /** @description The file in Base64. The app reads a PDF itself and sends its words instead, as Base64 of the JSON `{"pages": [[[x, y, width, "word"]]]}`: in points from the top left, with y at the baseline. */
             content: string;
             columns?: components["schemas"]["BankColumns"];
             /**
@@ -1604,7 +1650,7 @@ export interface components {
         };
         BankPreview: {
             /** @enum {string} */
-            format: "csv" | "ofx";
+            format: "csv" | "ofx" | "excel" | "pdf";
             /** @description Left out for a format that has no columns. */
             columns?: components["schemas"]["BankColumns"];
             /** @description What the columns are called. */
@@ -1630,8 +1676,65 @@ export interface components {
             balance_date: string | null;
             /** @description New lines up to `balance_date`. Adding them changes the balance. */
             before_balance: number;
+            /** @description The last balance the file shows. Left out if it shows none. */
+            closing?: components["schemas"]["BankClosing"];
+            /** @description How often the lines do not lead from one balance in the file to the next. Above 0, something was probably read wrong. Null if the file has no balances. */
+            misfits: number | null;
             /** @description The first lines, as they were understood. */
             sample: components["schemas"]["BankSample"][];
+        };
+        BankClosing: {
+            /** Format: date */
+            date: string;
+            /** @description As in an account: what is there, or for a debt what is owed. */
+            balance_minor: components["schemas"]["SignedMinor"];
+        };
+        BankCheck: {
+            id: components["schemas"]["Id"];
+            account_id: components["schemas"]["Id"];
+            /** Format: date */
+            date: string;
+            /** @description What the bank said. */
+            balance_minor: components["schemas"]["SignedMinor"];
+            /** @description Transactions the bank did not have yet. */
+            waiting: number;
+            /** @description What the books have more now. 0 as long as nothing was changed. */
+            difference_minor: components["schemas"]["SignedMinor"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        BankCheckInput: {
+            account_id: components["schemas"]["Id"];
+            /** Format: date */
+            date: string;
+            balance_minor: components["schemas"]["SignedMinor"];
+            /** @description Transactions the bank does not have yet. */
+            waiting: components["schemas"]["Id"][];
+        };
+        BankComparison: {
+            currency: components["schemas"]["Currency"];
+            /** @description The balance in the books at the end of the day. */
+            books_minor: components["schemas"]["SignedMinor"];
+            /**
+             * Format: int64
+             * @description What an imported file says about that day.
+             */
+            bank_minor: number | null;
+            /** @description Lines of statements up to that day that are still to review. */
+            open_lines: number;
+            /** @description What the balance grows by once they are added. */
+            open_minor: components["schemas"]["SignedMinor"];
+            /** @description Transactions since the last check that no statement has, newest first, at most 50. */
+            unseen: components["schemas"]["BankUnseen"][];
+        };
+        BankUnseen: {
+            id: components["schemas"]["Id"];
+            kind: components["schemas"]["TransactionKind"];
+            /** Format: date */
+            date: string;
+            label: string | null;
+            /** @description What it adds to the balance. */
+            effect_minor: components["schemas"]["SignedMinor"];
         };
         BankSample: {
             /** Format: date */
@@ -1646,6 +1749,11 @@ export interface components {
             lines: number;
             /** @description Lines still to go through. */
             open: number;
+            /**
+             * Format: date
+             * @description The day of the last balance the file shows.
+             */
+            closing_date: string | null;
             /** Format: date-time */
             created_at: string;
         };
@@ -2266,7 +2374,7 @@ export interface components {
         Problem: {
             title: string;
             status: number;
-            /** @description Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal. */
+            /** @description Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, balance_differs, currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal. */
             code: string;
             detail?: string;
             errors?: {
@@ -4281,6 +4389,95 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listBankChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BankCheck"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveBankCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankCheckInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankCheck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    compareWithBank: {
+        parameters: {
+            query: {
+                account_id: components["schemas"]["Id"];
+                date: string;
+            };
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankComparison"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
         };
     };
     listBankLines: {

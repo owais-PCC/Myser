@@ -2,7 +2,9 @@
 
 enum BankPreviewFormatValue {
   csv("csv"),
-  ofx("ofx");
+  ofx("ofx"),
+  excel("excel"),
+  pdf("pdf");
 
   const BankPreviewFormatValue(this.value);
   final String value;
@@ -12,6 +14,8 @@ sealed class BankPreviewFormat {
   const BankPreviewFormat();
   static const csv = BankPreviewFormatKnown(BankPreviewFormatValue.csv);
   static const ofx = BankPreviewFormatKnown(BankPreviewFormatValue.ofx);
+  static const excel = BankPreviewFormatKnown(BankPreviewFormatValue.excel);
+  static const pdf = BankPreviewFormatKnown(BankPreviewFormatValue.pdf);
   factory BankPreviewFormat.fromJson(Object? json) {
     if (!(json is String)) {
       throw ArgumentError.value(json, "BankPreviewFormat");

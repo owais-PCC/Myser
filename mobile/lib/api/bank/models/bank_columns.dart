@@ -2,7 +2,7 @@
 
 import 'bank_columns_day_order.dart';
 
-/// What the columns of a CSV file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`.
+/// What the columns of a file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`.
 class BankColumns {
   const BankColumns({
     required this.date,
@@ -21,6 +21,12 @@ class BankColumns {
 
     /// The file shows money going out as a positive `amount`, as many cards do.
     required this.reversed,
+
+    /// What was left after each line.
+    required this.balance,
+
+    /// The `amount` has no sign. Whether `balance` went up or down tells its direction.
+    required this.byBalance,
     this.additionalProperties = const {},
   });
 
@@ -43,6 +49,9 @@ class BankColumns {
     if (!json.containsKey("direction")) {
       throw ArgumentError("Missing required property: direction");
     }
+    if (!json.containsKey("balance")) {
+      throw ArgumentError("Missing required property: balance");
+    }
     return BankColumns(
       date: json["date"] as int?,
       description: json["description"] as int?,
@@ -52,6 +61,8 @@ class BankColumns {
       direction: json["direction"] as int?,
       dayOrder: BankColumnsDayOrder.fromJson(json["day_order"]),
       reversed: json["reversed"] as bool,
+      balance: json["balance"] as int?,
+      byBalance: json["by_balance"] as bool,
       additionalProperties: {
         for (final entry in json.entries)
           if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -79,6 +90,12 @@ class BankColumns {
   /// The file shows money going out as a positive `amount`, as many cards do.
   final bool reversed;
 
+  /// What was left after each line.
+  final int? balance;
+
+  /// The `amount` has no sign. Whether `balance` went up or down tells its direction.
+  final bool byBalance;
+
   static const _knownKeys = <String>{
     "date",
     "description",
@@ -88,6 +105,8 @@ class BankColumns {
     "direction",
     "day_order",
     "reversed",
+    "balance",
+    "by_balance",
   };
 
   final Map<String, Object?> additionalProperties;
@@ -103,5 +122,7 @@ class BankColumns {
     "direction": this.direction,
     "day_order": this.dayOrder.toJson(),
     "reversed": this.reversed,
+    "balance": this.balance,
+    "by_balance": this.byBalance,
   };
 }

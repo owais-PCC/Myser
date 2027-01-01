@@ -468,6 +468,9 @@ export const bankImports = sqliteTable('bank_imports', {
   fileName: text('file_name').notNull(),
   // What the columns were called and what they hold, so the next file of this bank is understood at once.
   layout: text('layout', { mode: 'json' }).$type<{ names: string[]; columns: Columns }>(),
+  // The last balance the file shows, as in the everyday balance of the account: what is there, or what is owed.
+  closingDate: text('closing_date'),
+  closingMinor: integer('closing_minor'),
   createdBy: text('created_by').notNull(),
   createdAt: text('created_at').notNull(),
 }, (t) => [
@@ -503,6 +506,23 @@ export const bankLines = sqliteTable('bank_lines', {
   foreignKey({ columns: [t.entityId, t.entryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
   check('bank_lines_amount', sql`${t.amountMinor} <> 0`),
   check('bank_lines_state', sql`NOT (${t.ignored} AND ${t.entryId} IS NOT NULL) AND (${t.entryId} IS NOT NULL OR NOT ${t.added})`),
+]);
+
+/** Someone compared the books with the bank's balance on a day, and they agreed. Whether they still do is calculated. */
+export const bankChecks = sqliteTable('bank_checks', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  accountId: text('account_id').notNull(),
+  date: text('date').notNull(),
+  balanceMinor: integer('balance_minor').notNull(), // what the bank said, as in bank_imports.closing_minor
+  /** Entries the bank didn't have yet, and what they come to as in journal_lines. */
+  waiting: text('waiting', { mode: 'json' }).$type<string[]>().notNull(),
+  waitingMinor: integer('waiting_minor').notNull(),
+  createdBy: text('created_by').notNull(),
+  createdAt: text('created_at').notNull(),
+}, (t) => [
+  uniqueIndex('bank_checks_day').on(t.accountId, t.date),
+  foreignKey({ columns: [t.entityId, t.accountId], foreignColumns: [accounts.entityId, accounts.id] }),
 ]);
 
 // ---------------------------------------------------------------- control

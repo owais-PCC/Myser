@@ -20,6 +20,7 @@ const STATUS = {
   already_member: 409,
   email_mismatch: 409,
   invite_expired: 409,
+  balance_differs: 409,
   idempotency_mismatch: 409,
   too_large: 413,
   invalid: 422,

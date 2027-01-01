@@ -14,6 +14,9 @@ class BankImport {
 
     /// Lines still to go through.
     required this.open,
+
+    /// The day of the last balance the file shows.
+    required this.closingDate,
     required this.createdAt,
     this.additionalProperties = const {},
   });
@@ -25,12 +28,16 @@ class BankImport {
     if (!json.containsKey("account_id")) {
       throw ArgumentError("Missing required property: account_id");
     }
+    if (!json.containsKey("closing_date")) {
+      throw ArgumentError("Missing required property: closing_date");
+    }
     return BankImport(
       id: Id.fromJson(json["id"]),
       accountId: Id.fromJson(json["account_id"]),
       fileName: json["file_name"] as String,
       lines: json["lines"] as int,
       open: json["open"] as int,
+      closingDate: json["closing_date"] as String?,
       createdAt: DateTime.parse(json["created_at"] as String).toUtc(),
       additionalProperties: {
         for (final entry in json.entries)
@@ -52,9 +59,12 @@ class BankImport {
   /// Lines still to go through.
   final int open;
 
+  /// The day of the last balance the file shows.
+  final String? closingDate;
+
   final DateTime createdAt;
 
-  static const _knownKeys = <String>{"id", "account_id", "file_name", "lines", "open", "created_at"};
+  static const _knownKeys = <String>{"id", "account_id", "file_name", "lines", "open", "closing_date", "created_at"};
 
   final Map<String, Object?> additionalProperties;
 
@@ -66,6 +76,7 @@ class BankImport {
     "file_name": this.fileName,
     "lines": this.lines,
     "open": this.open,
+    "closing_date": this.closingDate,
     "created_at": this.createdAt.toUtc().toIso8601String(),
   };
 }

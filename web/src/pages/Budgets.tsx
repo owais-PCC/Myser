@@ -4,12 +4,13 @@ import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { api, type BudgetInput } from '@/api/client';
 import { useBooks, useBudgets, useWrite } from '@/api/queries';
-import { AccountOptions } from '@/components/AccountOptions';
+import { accountOptions } from '@/components/accountOptions';
 import { MonthNav, useMonth } from '@/components/MonthNav';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { FormError, Input, Select } from '@/components/ui/form';
+import { FormError, Input } from '@/components/ui/form';
 import { Card, CategoryIcon, Empty, LoadError, Skeleton, Title } from '@/components/ui/misc';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/cn';
 import { addMonths, monthRange, showMonth } from '@/lib/dates';
 import { money, toMinor, toText } from '@/lib/money';
@@ -128,9 +129,9 @@ function BudgetDialog({ category, amount, title, month, taken, onClose }: Editin
         if (!bad.amount && !bad.category) save.mutate(minor);
       }}>
         {category === undefined && (
-          <Select label="Category" value={chosen} onChange={(e) => setChosen(e.target.value)} error={checked && bad.category ? 'Choose a category' : null}>
+          <Select label="Category" value={chosen} onChange={setChosen} error={checked && bad.category ? 'Choose a category' : null}>
             <option value="">Choose</option>
-            <AccountOptions accounts={accounts.filter((a) => !taken.includes(a.id))} type="expense" />
+            {accountOptions({ accounts: accounts.filter((a) => !taken.includes(a.id)), type: 'expense' })}
           </Select>
         )}
         <Input label={`Amount per month (${currency})`} value={text} onChange={(e) => setText(e.target.value)} inputMode="decimal" autoComplete="off" autoFocus={category !== undefined}

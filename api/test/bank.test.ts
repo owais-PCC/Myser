@@ -23,6 +23,8 @@ async function setUp(overrides = {}) {
   return { me, b, bank: await b.add('asset', 'bank', 'Bank') };
 }
 
+const spend = (b: Books, account: string, date: string, amount: number, more = {}) => ({ kind: 'expense', date, account_id: account, splits: [{ category_id: b.food, amount_minor: amount }], ...more });
+
 describe('files', () => {
   test('a preview saves nothing, and says what it understood', async () => {
     const { me, b, bank } = await setUp();
@@ -105,7 +107,6 @@ describe('files', () => {
 });
 
 describe('suggestions', () => {
-  const spend = (b: Books, account: string, date: string, amount: number, more = {}) => ({ kind: 'expense', date, account_id: account, splits: [{ category_id: b.food, amount_minor: amount }], ...more });
 
   test('a transaction already in the books, the closest in time, and each only once', async () => {
     const { me, b, bank } = await setUp();
@@ -300,6 +301,43 @@ describe('recording lines', () => {
     const theirs = await openBooks(other);
     expect((await settle(other, theirs, { id: ride.id, category_id: theirs.food })).status).toBe(422);
     expect((await other.call('POST', `${theirs.at}/bank-lines/${ride.id}/ignore`)).status).toBe(404);
+  });
+});
+
+describe('comparing with the bank', () => {
+  const compare = (me: Person, b: Books, account: string, date: string) => me.ok('GET', `${b.at}/bank-checks/compare?account_id=${account}&date=${date}`);
+  const check = (me: Person, b: Books, body: object) => me.call('POST', `${b.at}/bank-checks`, { body });
+
+  test('what differs is explained, and an agreement is kept', async () => {
+    const { me, b, bank } = await setUp();
+    await me.ok('POST', `${b.at}/accounts/${bank}/balance`, { date: '2026-11-30', balance_minor: 100000 });
+    await me.ok('POST', `${b.at}/bank-imports`, file(bank, `Date,Details,Out,In,Balance\n2026-12-01,CAREEM,500.00,,500.00\n2026-12-03,Salary,,"1,000.00","1,500.00"`));
+    const cheque = await me.ok('POST', `${b.at}/transactions`, spend(b, bank, '2026-12-02', 7000, { payee: 'Cheque' }));
+    expect(await compare(me, b, bank, '2026-12-03')).toEqual({
+      currency: 'PKR', books_minor: 93000, bank_minor: 150000, open_lines: 2, open_minor: 50000,
+      unseen: [{ id: cheque.id, kind: 'expense', date: '2026-12-02', label: 'Cheque', effect_minor: -7000 }],
+    });
+    expect((await check(me, b, { account_id: bank, date: '2026-12-03', balance_minor: 150000, waiting: [cheque.id] })).body.code).toBe('balance_differs');
+    const lines = await open(me, b);
+    await settle(me, b, { id: lines[1].id, category_id: b.food }, { id: lines[0].id, category_id: b.salary });
+    const saved = await check(me, b, { account_id: bank, date: '2026-12-03', balance_minor: 150000, waiting: [cheque.id] });
+    expect([saved.status, saved.body]).toEqual([201, expect.objectContaining({ account_id: bank, balance_minor: 150000, waiting: 1, difference_minor: 0 })]);
+    // The cheque still waits the next time. What was checked isn't asked about again.
+    await me.ok('POST', `${b.at}/transactions`, spend(b, bank, '2026-12-03', 100, { payee: 'Later found' }));
+    expect((await compare(me, b, bank, '2026-12-31')).unseen.map((x: any) => x.label)).toEqual(['Cheque']);
+    expect((await me.ok('GET', `${b.at}/bank-checks`)).data).toEqual([expect.objectContaining({ id: saved.body.id, difference_minor: -100 })]);
+    const again = await check(me, b, { account_id: bank, date: '2026-12-03', balance_minor: 142900, waiting: [] });
+    expect((await me.ok('GET', `${b.at}/bank-checks`)).data).toEqual([again.body]);
+  });
+
+  test('a debt, other people’s transactions, and an account without statements', async () => {
+    const { me, b, bank } = await setUp();
+    const card = await b.add('liability', 'credit_card', 'Card');
+    const spent = await me.ok('POST', `${b.at}/transactions`, spend(b, card, '2026-12-02', 7000));
+    expect(await compare(me, b, card, '2026-12-03')).toMatchObject({ books_minor: 7000, bank_minor: null, open_lines: 0, open_minor: 0, unseen: [] });
+    expect((await check(me, b, { account_id: card, date: '2026-12-03', balance_minor: 0, waiting: [spent.id] })).body.balance_minor).toBe(0);
+    expect((await check(me, b, { account_id: bank, date: '2026-12-03', balance_minor: 0, waiting: [spent.id] })).status).toBe(422);
+    expect((await check(me, b, { account_id: b.food, date: '2026-12-03', balance_minor: 0, waiting: [] })).status).toBe(422);
   });
 });
 

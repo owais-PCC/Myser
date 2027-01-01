@@ -8,8 +8,10 @@ import { BusinessSettings } from '@/components/BusinessSettings';
 import { Members } from '@/components/Members';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/dialog';
-import { FormError, Input, Select } from '@/components/ui/form';
+import { DateInput } from '@/components/ui/date-input';
+import { FormError, Input } from '@/components/ui/form';
 import { Card, Title } from '@/components/ui/misc';
+import { Select } from '@/components/ui/select';
 import { signOut } from '@/lib/session';
 
 const zones = Intl.supportedValuesOf('timeZone');
@@ -54,10 +56,10 @@ export function Settings() {
           <fieldset disabled={!canManage || save.isPending} className="grid gap-4">
             <Input label="Name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} error={name.trim() ? null : 'Enter a name'} />
             <Input label="Currency" value={entity.base_currency} disabled hint="All totals are in this currency." />
-            <Select label="Timezone" value={timezone} onChange={(e) => setTimezone(e.target.value)} hint="Decides when a new day starts.">
+            <Select label="Timezone" value={timezone} onChange={setTimezone} hint="Decides when a new day starts.">
               {(zones.includes(timezone) ? zones : [timezone, ...zones]).map((z) => <option key={z}>{z}</option>)}
             </Select>
-            <Input label="Lock the books through" type="date" value={locked} onChange={(e) => setLocked(e.target.value)}
+            <DateInput label="Lock the books through" value={locked} onChange={setLocked}
               hint="Nothing on or before this date can be added or changed. Clear it to unlock." />
             <FormError error={save.error} />
             {canManage && <Button type="submit" busy={save.isPending} className="justify-self-start">Save</Button>}

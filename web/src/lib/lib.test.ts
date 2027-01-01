@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { addMonths, monthRange } from './dates.ts';
+import { addMonths, monthRange, sameDay, weeksOf } from './dates.ts';
 import { money, toMinor, toText } from './money.ts';
 
 test('typed amounts become exact minor units', () => {
@@ -24,4 +24,9 @@ test('amounts survive a round trip and print every digit', () => {
 test('months', () => {
   expect([addMonths('2026-01', -1), addMonths('2026-12', 1), addMonths('2026-03', -15)]).toEqual(['2025-12', '2027-01', '2024-12']);
   expect(monthRange('2028-02')).toEqual({ from: '2028-02-01', to: '2028-02-29' });
+});
+
+test('a calendar', () => {
+  expect([sameDay('2026-01-31', 1), sameDay('2026-03-15', -3), sameDay('2024-02-29', 12)]).toEqual(['2026-02-28', '2025-12-15', '2025-02-28']);
+  expect([weeksOf('2027-01-20', 1)[0]![0], weeksOf('2027-01-20', 7)[0]![0], weeksOf('2027-02-01', 1)[0]![0]]).toEqual(['2026-12-28', '2026-12-27', '2027-02-01']);
 });

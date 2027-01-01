@@ -85,6 +85,9 @@ export const useBankLines = (id: string, filter: { account_id?: string; state: '
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
+export const useBankChecks = (id: string) => useQuery({ queryKey: inEntity(id, 'bank-checks'), queryFn: ({ signal }) => api.bankChecks(id, signal) });
+export const useBankComparison = (id: string, account: string, date: string) =>
+  useQuery({ queryKey: inEntity(id, 'bank-comparison', account, date), queryFn: ({ signal }) => api.compareWithBank(id, account, date, signal), enabled: Boolean(date), placeholderData: keepPreviousData });
 /** What a file holds. `file.key` stands for its content, which is too long for a key. */
 export const useBankPreview = (id: string, file: { key: string; body: BankFile } | undefined) =>
   useQuery({

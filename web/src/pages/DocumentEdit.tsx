@@ -5,11 +5,13 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { toast } from 'sonner';
 import { api, newKey, type Contact, type Doc, type DocumentInput, type DocumentType, type TaxRates } from '@/api/client';
 import { useBooks, useContacts, useDocument, useDocuments, useTaxRates, useWrite } from '@/api/queries';
-import { AccountOptions } from '@/components/AccountOptions';
+import { accountOptions } from '@/components/accountOptions';
 import { ContactDialog } from '@/components/ContactDialog';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { FormError, Input, Select, Textarea } from '@/components/ui/form';
+import { DateInput } from '@/components/ui/date-input';
+import { FormError, Input, Textarea } from '@/components/ui/form';
 import { Card, LoadError, Skeleton, Title } from '@/components/ui/misc';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/cn';
 import { addDays, showDate, today } from '@/lib/dates';
 import { decimal, percent, WORDS } from '@/lib/documents';
@@ -135,15 +137,15 @@ function Form({ type, source, editing, about, estimate, contacts, rates }: { typ
       <form noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <fieldset disabled={save.isPending} className="grid min-w-0 gap-4">
           <Card className="grid items-start gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
-            <Select label={words.contact} value={contact} error={problems.contact} onChange={(e) => (e.target.value === 'new' ? setAdding(true) : choose(e.target.value))}>
+            <Select label={words.contact} value={contact} error={problems.contact} onChange={(v) => (v === 'new' ? setAdding(true) : choose(v))}>
               <option value="">Choose</option>
               {everyone.filter((c) => !c.archived || c.id === contact).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               <option value="new">Add someone new…</option>
             </Select>
             <Input label={`${words.one} number`} value={number} maxLength={50} onChange={(e) => setNumber(e.target.value)} placeholder={words.sale ? 'Next number' : 'From the vendor'} />
-            <Input label={`${words.one} date`} type="date" value={issued} error={problems.issued} onChange={(e) => { fixed('issued', 'due'); setIssued(e.target.value); suggestDue(e.target.value, termsOf(contact)); }} />
+            <DateInput label={`${words.one} date`} value={issued} error={problems.issued} onChange={(v) => { fixed('issued', 'due'); setIssued(v); suggestDue(v, termsOf(contact)); }} />
 {credits ? <About type={credits} contact={contact} value={corrects} onChange={setCorrects} />
-              : <Input label={offer ? 'Valid until' : 'Due date'} type="date" value={due} min={issued || undefined} error={problems.due} onChange={(e) => { fixed('due'); setDue(e.target.value); setOwnDue(true); }} />}
+              : <DateInput label={offer ? 'Valid until' : 'Due date'} value={due} min={issued || undefined} error={problems.due} onChange={(v) => { fixed('due'); setDue(v); setOwnDue(true); }} />}
           </Card>
 
           <Card className="min-w-0 p-5">
@@ -155,13 +157,13 @@ function Form({ type, source, editing, about, estimate, contacts, rates }: { typ
                     <Input label={heading('Description')} className="max-lg:col-span-6" value={l.description} maxLength={500} error={problems[`description${l.key}`]} onChange={(e) => change(l.key, { description: e.target.value })} />
                     <Input label={heading('Quantity')} className="max-lg:col-span-2" value={l.quantity} inputMode="decimal" autoComplete="off" error={problems[`quantity${l.key}`]} onChange={(e) => change(l.key, { quantity: e.target.value })} />
                     <Input label={heading('Unit price')} className="max-lg:col-span-4" value={l.price} inputMode="text" autoComplete="off" placeholder="0" error={problems[`price${l.key}`]} onChange={(e) => change(l.key, { price: e.target.value })} />
-                    <Select label={heading('Category')} className={taxed ? 'max-lg:col-span-3' : 'max-lg:col-span-6 lg:col-span-2'} value={l.account} error={problems[`account${l.key}`]} onChange={(e) => change(l.key, { account: e.target.value })}>
+                    <Select label={heading('Category')} className={taxed ? 'max-lg:col-span-3' : 'max-lg:col-span-6 lg:col-span-2'} value={l.account} error={problems[`account${l.key}`]} onChange={(v) => change(l.key, { account: v })}>
                       <option value="">Choose</option>
-                      <AccountOptions accounts={accounts} type={words.sale ? 'income' : 'expense'} selected={l.account} />
+                      {accountOptions({ accounts, type: words.sale ? 'income' : 'expense', selected: l.account })}
                       {assets.length > 0 && <optgroup label="Things you own">{assets.map((a) => (!a.archived || a.id === l.account) && <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}
                     </Select>
                     {taxed && (
-                      <Select label={heading('Tax')} className="max-lg:col-span-3" value={l.rate} onChange={(e) => change(l.key, { rate: e.target.value })}>
+                      <Select label={heading('Tax')} className="max-lg:col-span-3" value={l.rate} onChange={(v) => change(l.key, { rate: v })}>
                         <option value="">No tax</option>
                         {usableRates(l.rate).map((r) => <option key={r.id} value={r.id}>{r.name}{r.rate_ppm && !r.name.includes('%') ? ` (${percent(r.rate_ppm)})` : ''}</option>)}
                       </Select>
@@ -215,7 +217,7 @@ function About({ type, contact, value, onChange }: { type: 'invoice' | 'bill'; c
   const list = contact ? recent.filter((d) => d.state !== 'draft' && d.state !== 'void' && d.contact_id === contact) : [];
   const all = known && !list.some((d) => d.id === known.id) ? [known, ...list] : list;
   return (
-    <Select label={`For ${WORDS[type].lower}`} value={value} disabled={!contact} onChange={(e) => onChange(e.target.value)}>
+    <Select label={`For ${WORDS[type].lower}`} value={value} disabled={!contact} onChange={onChange}>
       <option value="">None in particular</option>
       {all.map((d) => <option key={d.id} value={d.id}>{d.number ?? showDate(d.issue_date)} · {money(d.total_minor, d.currency)}</option>)}
     </Select>

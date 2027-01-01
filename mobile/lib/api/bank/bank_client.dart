@@ -6,12 +6,16 @@ import 'package:http/http.dart' as http;
 
 import '../http_request_options.dart';
 import '../me/models/id.dart' as models show Id;
+import 'models/bank_check.dart' as models show BankCheck;
+import 'models/bank_check_input.dart' as models show BankCheckInput;
+import 'models/bank_comparison.dart' as models show BankComparison;
 import 'models/bank_file.dart' as models show BankFile;
 import 'models/bank_file_import.dart' as models show BankFileImport;
 import 'models/bank_import.dart' as models show BankImport;
 import 'models/bank_imports.dart' as models show BankImports;
 import 'models/bank_preview.dart' as models show BankPreview;
 import 'models/bank_settle.dart' as models show BankSettle;
+import 'models/list_bank_checks_response200.dart' as models show ListBankChecksResponse200;
 import 'models/list_bank_lines_response200.dart' as models show ListBankLinesResponse200;
 import 'models/list_bank_lines_state.dart' as models show ListBankLinesState;
 
@@ -46,7 +50,7 @@ class BankClient {
 
   /// See what a bank's file holds, without saving anything (bookkeeper)
   ///
-  /// Reads CSV, and OFX or QFX, up to 1 MB and 2,000 lines. Without `columns` the server works them out, or takes those used for the last file of this account with the same columns. Send them to correct it.
+  /// Reads CSV, Excel, and OFX or QFX, up to 1 MB and 2,000 lines, and the words of a PDF. Without `columns` the server works them out, or takes those used for the last file of this account with the same columns. Send them to correct it.
   Future<models.BankPreview> previewBankFile({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -291,6 +295,188 @@ class BankClient {
       throw http.ClientException('HTTP $_status', _url);
     }
     await response.stream.drain<void>();
+  }
+
+  /// Days on which the books agreed with the bank, newest first
+  Future<models.ListBankChecksResponse200> listBankChecks({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/v1"},
+      ],
+      "openapi.security": [
+        {"session": []},
+        {"bearer": []},
+      ],
+      "openapi.securitySchemes": {
+        "session": {
+          "type": "apiKey",
+          "name": "__Secure-myser.session_token",
+          "in": "cookie",
+          "description": "Web. HTTP-only cookie set by Better Auth; without the `__Secure-` prefix on local http. Changes sent with a cookie must come from the web app's own origin.\n",
+        },
+        "bearer": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "Mobile. The token Better Auth returns in the `set-auth-token` header at sign-in.",
+        },
+      },
+    },
+    Future<void>? abortTrigger,
+    HttpRequestOptions? options,
+    required models.Id entityId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent((entityId.toJson()).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _base = baseUrl.toString().replaceFirst(RegExp(r'/+$'), '');
+    var _url = Uri.parse(_base + ("/entities/" + Uri.encodeComponent((entityId.toJson()).toString()) + "/bank-checks"));
+    final request = http.AbortableRequest("GET", _url, abortTrigger: abortTrigger);
+    request.headers.addAll(
+      <String, Object?>{
+        ...?options?.headers,
+        'Accept': "application/json",
+      }.map((key, value) => MapEntry(key, value.toString())),
+    );
+    if (options?.followRedirects case final value?) request.followRedirects = value;
+    if (options?.maxRedirects case final value?) request.maxRedirects = value;
+    prepareRequest?.call(request, extra);
+    final response = await _transport.send(request);
+    final _status = response.statusCode;
+    if (!(_status == 200)) {
+      await response.stream.listen(null).cancel();
+      throw http.ClientException('HTTP $_status', _url);
+    }
+    return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      final Object? value = convert.jsonDecode(text);
+      return models.ListBankChecksResponse200.fromJson(value as Map<String, Object?>);
+    });
+  }
+
+  /// Record that the books agree with the bank on a day (bookkeeper)
+  ///
+  /// The books less the `waiting` transactions must come to `balance_minor`, or this fails with `balance_differs`. Another check of the same day is replaced.
+  Future<models.BankCheck> saveBankCheck({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/v1"},
+      ],
+      "openapi.security": [
+        {"session": []},
+        {"bearer": []},
+      ],
+      "openapi.securitySchemes": {
+        "session": {
+          "type": "apiKey",
+          "name": "__Secure-myser.session_token",
+          "in": "cookie",
+          "description": "Web. HTTP-only cookie set by Better Auth; without the `__Secure-` prefix on local http. Changes sent with a cookie must come from the web app's own origin.\n",
+        },
+        "bearer": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "Mobile. The token Better Auth returns in the `set-auth-token` header at sign-in.",
+        },
+      },
+    },
+    Future<void>? abortTrigger,
+    HttpRequestOptions? options,
+    required models.Id entityId,
+
+    /// A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`.
+    required String idempotencyKey,
+    required models.BankCheckInput body,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent((entityId.toJson()).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _base = baseUrl.toString().replaceFirst(RegExp(r'/+$'), '');
+    var _url = Uri.parse(_base + ("/entities/" + Uri.encodeComponent((entityId.toJson()).toString()) + "/bank-checks"));
+    final request = http.AbortableRequest("POST", _url, abortTrigger: abortTrigger);
+    request.bodyBytes = convert.utf8.encode(convert.jsonEncode(body));
+    request.headers.addAll(
+      <String, Object?>{
+        ...?options?.headers,
+        'Accept': "application/json",
+        "Idempotency-Key": idempotencyKey,
+        'Content-Type': "application/json",
+      }.map((key, value) => MapEntry(key, value.toString())),
+    );
+    if (options?.followRedirects case final value?) request.followRedirects = value;
+    if (options?.maxRedirects case final value?) request.maxRedirects = value;
+    prepareRequest?.call(request, extra);
+    final response = await _transport.send(request);
+    final _status = response.statusCode;
+    if (!(_status == 201)) {
+      await response.stream.listen(null).cancel();
+      throw http.ClientException('HTTP $_status', _url);
+    }
+    return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      final Object? value = convert.jsonDecode(text);
+      return models.BankCheck.fromJson(value as Map<String, Object?>);
+    });
+  }
+
+  /// The balance in the books on a day, and what could explain another one at the bank
+  Future<models.BankComparison> compareWithBank({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/v1"},
+      ],
+      "openapi.security": [
+        {"session": []},
+        {"bearer": []},
+      ],
+      "openapi.securitySchemes": {
+        "session": {
+          "type": "apiKey",
+          "name": "__Secure-myser.session_token",
+          "in": "cookie",
+          "description": "Web. HTTP-only cookie set by Better Auth; without the `__Secure-` prefix on local http. Changes sent with a cookie must come from the web app's own origin.\n",
+        },
+        "bearer": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "Mobile. The token Better Auth returns in the `set-auth-token` header at sign-in.",
+        },
+      },
+    },
+    Future<void>? abortTrigger,
+    HttpRequestOptions? options,
+    required models.Id entityId,
+    required models.Id accountId,
+    required String date,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent((entityId.toJson()).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _base = baseUrl.toString().replaceFirst(RegExp(r'/+$'), '');
+    var _url = Uri.parse(
+      _base + ("/entities/" + Uri.encodeComponent((entityId.toJson()).toString()) + "/bank-checks/compare"),
+    );
+    final _query = _httpQuery(<String, Object?>{"account_id": accountId.toJson(), "date": date});
+    if (_query.isNotEmpty) {
+      _url = _url.replace(query: [_url.query, _query].where((s) => s.isNotEmpty).join('&'));
+    }
+    final request = http.AbortableRequest("GET", _url, abortTrigger: abortTrigger);
+    request.headers.addAll(
+      <String, Object?>{
+        ...?options?.headers,
+        'Accept': "application/json",
+      }.map((key, value) => MapEntry(key, value.toString())),
+    );
+    if (options?.followRedirects case final value?) request.followRedirects = value;
+    if (options?.maxRedirects case final value?) request.maxRedirects = value;
+    prepareRequest?.call(request, extra);
+    final response = await _transport.send(request);
+    final _status = response.statusCode;
+    if (!(_status == 200)) {
+      await response.stream.listen(null).cancel();
+      throw http.ClientException('HTTP $_status', _url);
+    }
+    return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      final Object? value = convert.jsonDecode(text);
+      return models.BankComparison.fromJson(value as Map<String, Object?>);
+    });
   }
 
   /// Lines of bank statements, newest first, with what each one probably is

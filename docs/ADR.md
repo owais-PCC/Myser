@@ -47,6 +47,9 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [035](#adr-035) | What is cancelled stays in the books | 2027-01-01 | Accepted |
 | [036](#adr-036) | How estimates work | 2027-01-01 | Accepted |
 | [037](#adr-037) | How bank statement import works | 2027-01-01 | Accepted |
+| [038](#adr-038) | Excel is read by the server, PDFs by the device | 2027-01-01 | Accepted |
+| [039](#adr-039) | A balance check is kept only when it agrees | 2027-01-01 | Accepted |
+| [040](#adr-040) | Dropdowns and calendars of our own on the website | 2027-01-01 | Accepted |
 
 ---
 
@@ -465,3 +468,43 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** The owner wants what QuickBooks offers. Typing in every purchase is what makes people stop keeping books. Files work with nearly every bank in every country and cost nothing, while direct connections cost money per customer and need a provider per country.
 **Consequences.** Left out for now: Excel and PDF statements, comparing with the closing balance of the statement (reconciliation), rules that someone writes, and direct connections. Lines in a foreign currency are added with the details form, because the person has to say what they are worth. Identical purchases on one day are told apart by their order in the file.
+
+<a id="adr-038"></a>
+## ADR-038: Excel is read by the server, PDFs by the device
+
+2027-01-01 · Accepted. Adds to ADR-037, which left both out.
+
+**Decision.**
+- The server reads `.xlsx`, `.xls`, and the web pages and XML that some banks call `.xls`, with small readers of our own.
+- The website (PDF.js) and the phone app (PDFium) open a PDF themselves. They send its words with their places on the page as JSON, never the PDF or its password.
+- The server turns those words into rows and columns. From there every format goes through the same table reader, so correcting columns works for all.
+- Where a file shows a running balance, it decides the direction of amounts that have no sign, and every line is checked against it. The preview says whether all of them fit.
+
+**Why.** Many banks here offer only Excel or PDF, and PDFs are often locked with an ID number, which we don't want to receive. PDF libraries don't fit in the processor time of a free Worker. Spreadsheet libraries are large and do far more than reading cells. The running balance is the only proof that a PDF was read correctly.
+
+**Consequences.** Scanned PDFs can't be read, and people are told so. Each app needs a PDF library; the website loads it only when a PDF is chosen. Unusual PDF layouts will need fixes on the server, which then help both apps.
+
+<a id="adr-039"></a>
+## ADR-039: A balance check is kept only when it agrees
+
+2027-01-01 · Accepted
+
+**Decision.**
+- A check says: on this day the bank had this balance, and the books agree once these transactions, which the bank didn't have yet, are left out. The server refuses one that doesn't agree. One is kept per account and day.
+- A difference is explained first: lines still to review, and transactions that no statement has. What remains can be recorded with the existing "set balance".
+- Checks don't lock anything. Whether the books still agree is calculated each time, so a later change shows.
+
+**Why.** Accountants call this reconciliation, and it usually means ticking off every line. Here lines are already matched on import, so only the exceptions are left. Storing a result that can go stale would contradict ADR-008.
+
+**Consequences.** The date lock stays the way to close a period. Without an imported statement only the two balances are compared.
+
+<a id="adr-040"></a>
+## ADR-040: Dropdowns and calendars of our own on the website
+
+2027-01-01 · Accepted
+
+**Decision.** `Select` and `DateInput` open lists and calendars that we draw with Base UI, instead of those of the browser. Lists with more than 8 options can be searched. Dates can still be typed.
+
+**Why.** The browser's lists ignore our colours and shapes and look different on each system. Base UI keeps the keyboard and screen reader support that made us use the native ones at first.
+
+**Consequences.** On phones, the website no longer opens the system's own pickers. The phone app is not affected.

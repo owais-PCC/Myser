@@ -7,14 +7,16 @@ import { today } from '@/lib/dates';
 import { toMinor, toText } from '@/lib/money';
 import { Button } from './ui/button';
 import { Dialog } from './ui/dialog';
-import { FormError, Input, Select } from './ui/form';
+import { DateInput } from './ui/date-input';
+import { FormError, Input } from './ui/form';
+import { Select } from './ui/select';
 
-export function SetBalanceDialog({ account, onClose }: { account: Account; onClose: () => void }) {
+export function SetBalanceDialog({ account, on, minor: wanted, onClose }: { account: Account; /** The day and the balance to begin with. */ on?: string; minor?: number; onClose: () => void }) {
   const { entity } = useBooks();
   const foreign = account.currency !== entity.base_currency;
   const owed = account.type === 'liability';
-  const [date, setDate] = useState(today(entity.timezone));
-  const [balance, setBalance] = useState(account.balance_confirmed_at ? toText(account.balance_minor, account.currency) : '');
+  const [date, setDate] = useState(on ?? today(entity.timezone));
+  const [balance, setBalance] = useState(wanted !== undefined ? toText(wanted, account.currency) : account.balance_confirmed_at ? toText(account.balance_minor, account.currency) : '');
   const [worth, setWorth] = useState('');
   const [invalid, setInvalid] = useState(false);
   const [key] = useState(newKey);
@@ -40,7 +42,7 @@ export function SetBalanceDialog({ account, onClose }: { account: Account; onClo
         {foreign && (
           <Input label={`Worth in ${entity.base_currency}`} value={worth} onChange={(e) => setWorth(e.target.value)} autoComplete="off" error={invalid && base === null ? wrong : null} />
         )}
-        <Input label="As of the end of" type="date" value={date} onChange={(e) => setDate(e.target.value)} error={invalid && !date ? 'Choose a date' : null} />
+        <DateInput label="As of the end of" value={date} onChange={setDate} error={invalid && !date ? 'Choose a date' : null} />
         <FormError error={save.error} />
         <Button type="submit" busy={save.isPending} className="justify-self-end">Save</Button>
       </form>
@@ -97,10 +99,10 @@ export function AccountDialog({ account, category, onClose }: { account?: Accoun
         )}
         {!account && !category && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <Select label="Kind" value={kind} onChange={setKind}>
               {MONEY_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
             </Select>
-            <Select label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            <Select label="Currency" value={currency} onChange={setCurrency}>
               {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
             </Select>
           </div>

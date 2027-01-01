@@ -9,10 +9,10 @@ export type AccountRow = typeof accounts.$inferSelect;
 export type AccountType = AccountRow['type'];
 
 /** Liabilities, equity and income grow on the credit (negative) side; users see them as positive. */
-const everydaySign = (type: AccountType) => (type === 'asset' || type === 'expense' ? 1 : -1);
+export const everydaySign = (type: AccountType) => (type === 'asset' || type === 'expense' ? 1 : -1);
 const flip = (amount: number, sign: number) => (amount === 0 ? 0 : amount * sign);
 
-async function balances({ db, entity }: Scope, through: string, accountId?: string) {
+export async function balances({ db, entity }: Scope, through: string, accountId?: string) {
   const rows = await db.select({
     id: journalLines.accountId,
     amount: sqlSum(journalLines.amountMinor).mapWith(Number),

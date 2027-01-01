@@ -8,8 +8,8 @@ import { Brand } from './Brand';
 import { pagesFor, phonePagesFor } from './pages';
 import { NewMenu } from './NewMenu';
 import { Button } from './ui/button';
-import { Select } from './ui/form';
 import { LoadError, Skeleton } from './ui/misc';
+import { Select } from './ui/select';
 
 export function Layout({ me }: { me: Me }) {
   const { entityId = '' } = useParams();
@@ -43,7 +43,7 @@ export function Layout({ me }: { me: Me }) {
     me, entity, accounts: accounts.data, canPost, canManage: entity.role === 'owner' || entity.role === 'admin',
   };
   const switcher = (className: string) => (
-    <Select label={<span className="sr-only">Books</span>} className={className} value={entity.id} onChange={(e) => navigate(e.target.value === 'new' ? '/new' : `/e/${e.target.value}`)}>
+    <Select label={<span className="sr-only">Books</span>} className={className} value={entity.id} onChange={(v) => navigate(v === 'new' ? '/new' : `/e/${v}`)}>
       {me.entities.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
       <option value="new">New set of books…</option>
     </Select>
@@ -62,7 +62,7 @@ export function Layout({ me }: { me: Me }) {
       <div className="sticky top-0 hidden h-dvh p-3 pr-0 md:block print:hidden">
         <aside className="flex h-full flex-col gap-4 overflow-y-auto rounded-[1.75rem] bg-dock bg-[radial-gradient(90%_45%_at_100%_0%,rgb(53_192_136/0.38),transparent)] p-4 text-white [--accent-foreground:#a9ecd0]">
           <div className="px-2 pt-1"><Brand /></div>
-          {switcher('gap-0 [&_select]:bg-white/10 [&_select]:hover:bg-white/15 [&_option]:text-foreground [&_svg]:text-white/75')}
+          {switcher('gap-0 [&_button]:bg-white/10 [&_button]:hover:bg-white/15 [&_button]:outline-white [&_svg]:text-white/75')}
           {canPost && <Button disabled={!ready} onClick={() => setAdding(true)} aria-keyshortcuts="n" className="bg-white text-[#0b5a41] hover:bg-[#e3f5ec]"><Plus /> New <kbd className="rounded-md bg-[#0b5a41]/10 px-1.5 font-sans text-xs">N</kbd></Button>}
           <nav aria-label="Main" className="grid gap-1">{links('flex h-10 items-center gap-3 rounded-full px-4 text-sm font-medium')}</nav>
         </aside>

@@ -9,8 +9,9 @@ import { showDate } from '@/lib/dates';
 import { ROLES, type Role } from '@/lib/roles';
 import { Button } from './ui/button';
 import { Confirm, Dialog } from './ui/dialog';
-import { FormError, Input, Select } from './ui/form';
+import { FormError, Input } from './ui/form';
 import { Card, LoadError, Skeleton } from './ui/misc';
+import { Select } from './ui/select';
 
 type InviteRole = Invite['role'];
 type Opened = { invite: Partial<Invite> } | { change: Member } | { remove: Member } | { revoke: Invite };
@@ -88,7 +89,7 @@ const expiry = (at: string) => showDate(new Intl.DateTimeFormat('en-CA').format(
 
 function RoleSelect<R extends Role>({ who = 'They', value, roles, onChange }: { who?: string; value: R; roles: readonly R[]; onChange: (role: R) => void }) {
   return (
-    <Select label="Role" value={value} onChange={(e) => onChange(e.target.value as R)} hint={`${who} can ${ROLES[value].can}`}>
+    <Select label="Role" value={value} onChange={(v) => onChange(v as R)} hint={`${who} can ${ROLES[value].can}`}>
       {roles.map((r) => <option key={r} value={r}>{ROLES[r].label}</option>)}
     </Select>
   );

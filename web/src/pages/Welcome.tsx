@@ -4,8 +4,9 @@ import { Link, useNavigate } from 'react-router';
 import { api, newKey, type Me } from '@/api/client';
 import { Stage } from '@/components/Stage';
 import { Button } from '@/components/ui/button';
-import { FormError, Input, Select } from '@/components/ui/form';
+import { FormError, Input } from '@/components/ui/form';
 import { Card, Segments } from '@/components/ui/misc';
+import { Select } from '@/components/ui/select';
 import { COUNTRIES, CURRENCIES, guessCountry, localTimezone } from '@/lib/places';
 
 /** Creates a set of books: the first one after signing up, or another later. */
@@ -41,13 +42,13 @@ export function Welcome({ me }: { me: Me }) {
           <Segments label="Kind of books" value={kind} onChange={setKind} options={[{ value: 'personal', label: 'Personal' }, { value: 'business', label: 'Business' }]} />
           <Input label="Name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder={kind === 'personal' ? 'Personal' : 'Your business name'}
             error={missing && !name.trim() ? 'Enter a name' : null} />
-          <Select label="Country" value={country} onChange={(e) => {
-            setCountry(e.target.value);
-            setCurrency(COUNTRIES.find((c) => c.code === e.target.value)!.currency);
+          <Select label="Country" value={country} onChange={(v) => {
+            setCountry(v);
+            setCurrency(COUNTRIES.find((c) => c.code === v)!.currency);
           }}>
             {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
           </Select>
-          <Select label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} hint="Used for all totals. You can still add accounts in other currencies.">
+          <Select label="Currency" value={currency} onChange={setCurrency} hint="Used for all totals. You can still add accounts in other currencies.">
             {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
           </Select>
           <FormError error={create.error} />

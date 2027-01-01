@@ -13,6 +13,19 @@ export function addMonths(month: string, by: number): string {
 
 export const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
 
+/** The same day some months away, or the last day of a shorter month. */
+export function sameDay(date: string, months: number): string {
+  const { from, to } = monthRange(addMonths(date.slice(0, 7), months));
+  return [`${from.slice(0, 8)}${date.slice(8)}`, to].sort()[0]!;
+}
+
+/** The six weeks that show the month of a date. `first` is the day a week begins with: 1 for Monday, 7 for Sunday. */
+export function weeksOf(date: string, first: number): string[][] {
+  const start = `${date.slice(0, 7)}-01`;
+  const begin = addDays(start, -((new Date(start).getUTCDay() - first + 7) % 7));
+  return Array.from({ length: 6 }, (_, w) => Array.from({ length: 7 }, (_, d) => addDays(begin, w * 7 + d)));
+}
+
 export function monthRange(month: string): { from: string; to: string } {
   const [year, m] = month.split('-').map(Number) as [number, number];
   return { from: `${month}-01`, to: `${month}-${pad(new Date(Date.UTC(year, m, 0)).getUTCDate())}` };

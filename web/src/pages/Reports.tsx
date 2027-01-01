@@ -5,8 +5,9 @@ import { AgedDebtReport, BalanceSheetReport, TaxOwedReport, TrialBalanceReport }
 import { MonthsChart } from '@/components/MonthsChart';
 import { NetWorthChart } from '@/components/NetWorthChart';
 import { first, number, Report, Scroll } from '@/components/Report';
-import { Input, Select } from '@/components/ui/form';
+import { DateInput } from '@/components/ui/date-input';
 import { Card, Empty, Title } from '@/components/ui/misc';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/cn';
 import { Amount } from '@/lib/csv';
 import { periods, showDate, showMonth, showShortMonth, today } from '@/lib/dates';
@@ -42,20 +43,20 @@ export function Reports() {
     <div className="grid gap-4">
       <Title>Reports</Title>
       <div className="flex flex-wrap items-end gap-3 print:hidden">
-        <Select label="Report" className="w-full sm:w-64" value={view} onChange={(e) => set({ view: e.target.value })}>
+        <Select label="Report" className="w-full sm:w-64" value={view} onChange={(v) => set({ view: v })}>
           {Object.entries(views).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </Select>
-        {onDay ? <Input label="At the end of" type="date" className="w-full sm:w-44" value={date} onChange={(e) => set({ date: e.target.value })} /> : (
+        {onDay ? <DateInput label="At the end of" className="w-full sm:w-44" value={date} onChange={(v) => set({ date: v })} /> : (
           <Select label="Period" className="w-full sm:w-64" value={preset?.key ?? 'custom'}
-            onChange={(e) => set(e.target.value === 'custom' ? { period: 'custom', from: range.from, to: range.to } : { period: e.target.value })}>
+            onChange={(v) => set(v === 'custom' ? { period: 'custom', from: range.from, to: range.to } : { period: v })}>
             {choices.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
             <option value="custom">Other dates…</option>
           </Select>
         )}
         {!onDay && !preset && (
           <>
-            <Input label="From" type="date" className="flex-1 sm:max-w-44" value={custom.from} onChange={(e) => set({ from: e.target.value })} />
-            <Input label="To" type="date" className="flex-1 sm:max-w-44" value={custom.to} onChange={(e) => set({ to: e.target.value })}
+            <DateInput label="From" className="flex-1 sm:max-w-44" value={custom.from} onChange={(v) => set({ from: v })} />
+            <DateInput label="To" className="flex-1 sm:max-w-44" value={custom.to} onChange={(v) => set({ to: v })}
               error={custom.from && custom.to && !valid ? 'Must be after From' : null} />
           </>
         )}

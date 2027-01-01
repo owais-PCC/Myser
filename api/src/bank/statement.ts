@@ -3,8 +3,10 @@ import { ApiError, invalid } from '../lib/errors.ts';
 import { MAX_MINOR } from '../ledger/money.ts';
 import { DECIMALS } from '../ledger/amounts.ts';
 import { isCurrency } from '../lib/util.ts';
+import { isMarkup, readExcel, readMarkup } from './excel.ts';
+import { isPdfWords, readPdf } from './pdf.ts';
 
-/** Where a CSV file keeps what. Column numbers start at 0. */
+/** Where a file with columns keeps what. Column numbers start at 0. */
 export type Columns = {
   date: number | null;
   description: number | null;
@@ -17,11 +19,15 @@ export type Columns = {
   day_order: 'dmy' | 'mdy';
   /** The file shows money going out as a plain amount and money coming in as a negative one. Many cards do. */
   reversed: boolean;
+  /** What was left after each line. */
+  balance: number | null;
+  /** The amounts have no sign, and whether the balance went up or down says what each one is. */
+  by_balance: boolean;
 };
 /** `amount` is negative when money went out. */
 export type StatementLine = { date: string; description: string; amount: number };
 export type Statement = {
-  format: 'csv' | 'ofx';
+  format: 'csv' | 'ofx' | 'excel' | 'pdf';
   columns: Columns | null;
   /** What the columns are called, and what the first line has in them. */
   names: string[];
@@ -29,23 +35,36 @@ export type Statement = {
   lines: StatementLine[];
   /** Rows that have no date or no amount, such as totals. */
   skipped: number;
+  /** The last balance the file shows, as people say it: what is there, or for a card what is owed. */
+  closing: { date: string; amount: number } | null;
+  /** How often the amounts didn't lead from one balance to the next. Null without balances. */
+  misfits: number | null;
 };
-export type Hints = { currency: string; /** ISO country, for dates such as 03/04/2026. */ country: string; card: boolean; columns?: Columns; /** What was used for an earlier file, if its columns are the same. */ remembered?: (names: string[]) => Columns | undefined };
+export type Hints = { currency: string; /** ISO country, for dates such as 03/04/2026. */ country: string; card: boolean; today: string; columns?: Columns; /** What was used for an earlier file, if its columns are the same. */ remembered?: (names: string[]) => Columns | undefined };
 
 export const MAX_STATEMENT_BYTES = 1024 * 1024;
 export const MAX_STATEMENT_LINES = 2000;
 const MAX_COLUMNS = 40;
 
-export function readStatement(data: Uint8Array, hints: Hints): Statement {
+export async function readStatement(data: Uint8Array, hints: Hints): Promise<Statement> {
   if (data.byteLength > MAX_STATEMENT_BYTES) throw new ApiError('too_large', 'The file is over 1 MB. Download a shorter period from your bank.');
-  const start = String.fromCharCode(...data.subarray(0, 8));
-  if (start.startsWith('PK') || start.startsWith('\xD0\xCF\x11\xE0')) throw invalid('content', 'This is an Excel file. Open it and save it as CSV, or choose CSV when you download it from your bank.');
-  if (start.startsWith('%PDF')) throw invalid('content', 'This is a PDF. Choose CSV or OFX when you download it from your bank.');
-  const text = decode(data);
-  if (text.includes('\0')) throw invalid('content', 'This file can’t be read. Choose CSV or OFX when you download it from your bank.');
-  const statement = /<OFX>/i.test(text) ? readOfx(text, hints) : readCsv(text, hints);
+  const statement = await read(data, hints);
   if (statement.lines.length > MAX_STATEMENT_LINES) throw new ApiError('too_large', `The file has more than ${MAX_STATEMENT_LINES} lines. Download a shorter period from your bank.`);
   return statement;
+}
+
+async function read(data: Uint8Array, hints: Hints): Promise<Statement> {
+  const start = String.fromCharCode(...data.subarray(0, 8));
+  if (start.startsWith('PK') || start.startsWith('\xD0\xCF\x11\xE0')) return readCells(mostLines(await readExcel(data)), 'excel', hints);
+  if (start.startsWith('%PDF')) throw invalid('content', 'Send the words of a PDF, not the PDF itself. If you see this in the app, update it.');
+  const text = decode(data);
+  if (text.includes('\0')) throw invalid('content', 'This file can’t be read. Choose CSV, Excel, PDF or OFX when you download it from your bank.');
+  if (isPdfWords(text)) {
+    const { names, rows } = readPdf(text, hints.today);
+    return readTable(rows, names, 'pdf', hints);
+  }
+  if (/<OFX>/i.test(text)) return readOfx(text, hints);
+  return isMarkup(text) ? readCells(mostLines(readMarkup(text)), 'excel', hints) : readCells(rowsOf(text), 'csv', hints);
 }
 
 function decode(data: Uint8Array): string {
@@ -127,7 +146,7 @@ const isDate = (text: string) => readDate(text, 'dmy') !== null || readDate(text
 
 // ---------------------------------------------------------------- OFX, also called QFX or Money
 
-function readOfx(text: string, { currency }: Hints): Statement {
+function readOfx(text: string, { currency, card }: Hints): Statement {
   const field = (block: string, tag: string) => {
     const value = new RegExp(`<${tag}>([^<\\r\\n]*)`, 'i').exec(block)?.[1] ?? '';
     return value.replace(/&(lt|gt|quot|apos|nbsp|#39);/gi, (_, n: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" })[n.toLowerCase()]!).replace(/&amp;/gi, '&').trim();
@@ -144,10 +163,14 @@ function readOfx(text: string, { currency }: Hints): Statement {
     if (!date || !amount) skipped++;
     else lines.push({ date, amount, description: tidy(!memo || name.includes(memo) ? name : memo.startsWith(name) ? memo : `${name} ${memo}`) });
   }
-  return { format: 'ofx', columns: null, names: [], examples: [], lines, skipped };
+  const ledger = text.split(/<LEDGERBAL>/i)[1] ?? '';
+  const [left, day] = [readAmount(field(ledger, 'BALAMT'), DECIMALS[currency] ?? 2), readDate(field(ledger, 'DTASOF').slice(0, 8), 'dmy')];
+  // What is owed on a card is a negative balance here.
+  const closing = left === null || !day ? null : { date: day, amount: card ? -left || 0 : left };
+  return { format: 'ofx', columns: null, names: [], examples: [], lines, skipped, closing, misfits: null };
 }
 
-// ---------------------------------------------------------------- CSV
+// ---------------------------------------------------------------- rows and columns
 
 /** Splits text into rows and cells. Cells in quotes may hold the separator and line breaks. */
 export function splitCsv(text: string, mark: string): string[][] {
@@ -177,14 +200,16 @@ export function splitCsv(text: string, mark: string): string[][] {
   return rows;
 }
 
+const BALANCE = /balance|saldo/i;
 const isAmount = (text: string) => /\d/.test(text) && readAmount(text, 6) !== null;
 /** A row about money: it has a date and an amount that isn't that date. */
 const isLine = (row: string[]) => row.some(isDate) && row.some((cell) => !isDate(cell) && isAmount(cell));
 
-function rowsOf(text: string): string[][] {
+const rowsOf = (text: string) => mostLines([',', ';', '\t', '|'].map((mark) => splitCsv(text, mark)));
+/** The way of reading it, or the sheet of a workbook, that has the most rows about money. */
+function mostLines(ways: string[][][]): string[][] {
   let best: { rows: string[][]; score: number } = { rows: [], score: -1 };
-  for (const mark of [',', ';', '\t', '|']) {
-    const rows = splitCsv(text, mark);
+  for (const rows of ways) {
     const score = rows.slice(0, 200).filter((r) => r.length > 1 && isLine(r)).length;
     if (score > best.score) best = { rows, score };
   }
@@ -192,6 +217,7 @@ function rowsOf(text: string): string[][] {
 }
 
 const MEANING: [keyof Columns, RegExp][] = [
+  ['balance', BALANCE],
   ['date', /^((transaction|trans|txn|tran|booking|posting|posted|post|value|entry|completed|started)[ ._-]*)?date\b|^(datum|fecha|buchungstag|data)\b/i],
   ['money_out', /debit|withdraw|money ?out|paid ?out|spent|outflow|\bdr\b|payments?$|^out$/i],
   ['money_in', /credit(?! ?card)|deposit|money ?in|paid ?in|received|inflow|\bcr\b|^in$/i],
@@ -212,7 +238,8 @@ function guess(names: string[], rows: string[][], hints: Hints): Columns {
     return cells.length ? cells.filter(test).length / cells.length : 0;
   };
   const dates = all.filter((i) => share(i, isDate) > 0.8);
-  const amounts = all.filter((i) => !dates.includes(i) && share(i, isAmount) > 0.8 && !/balance|saldo/i.test(names[i]!));
+  const amounts = all.filter((i) => !dates.includes(i) && share(i, isAmount) > 0.8 && !BALANCE.test(names[i]!));
+  const balance = all.find((i) => BALANCE.test(names[i]!) && !dates.includes(i) && share(i, isAmount) > 0.8) ?? null;
   const named = (what: keyof Columns, among: number[]) => {
     const pattern = MEANING.find(([name]) => name === what)![1];
     return among.find((i) => pattern.test(names[i]!)) ?? null;
@@ -230,17 +257,23 @@ function guess(names: string[], rows: string[][], hints: Hints): Columns {
     // Without names, a column with money going out is likelier than reference numbers or a balance.
     amount ??= amounts.find((i) => share(i, (c) => (readAmount(c, 6) ?? 0) < 0) > 0) ?? amounts.find((i) => share(i, (c) => /[.,]\d{2}\D*$/.test(c)) > 0.5) ?? amounts[0] ?? null;
   }
-  const words = all.filter((i) => !dates.includes(i) && ![amount, moneyIn, moneyOut, direction].includes(i));
+  const words = all.filter((i) => !dates.includes(i) && ![amount, moneyIn, moneyOut, direction, balance].includes(i));
   const length = (i: number) => filled(i).filter((c) => /\p{L}{2}/u.test(c)).reduce((n, c) => n + c.length, 0);
   const description = named('description', words.filter((i) => share(i, (c) => /\p{L}{2}/u.test(c)) > 0.5)) ?? [...words].sort((a, b) => length(b) - length(a))[0] ?? null;
   const amountsIn = amount === null ? [] : filled(amount).map((c) => readAmount(c, 6) ?? 0);
   const positive = amountsIn.filter((n) => n > 0).length;
-  return {
+  const columns: Columns = {
     date, description, amount, money_in: moneyIn, money_out: moneyOut, direction: amount === null ? null : direction,
     day_order: date === null ? 'dmy' : dayOrder(filled(date), hints.country),
     // A card is mostly spent from.
-    reversed: hints.card && amount !== null && direction === null && positive > amountsIn.length / 2,
+    reversed: hints.card && amount !== null && direction === null && positive > amountsIn.length / 2, balance, by_balance: false,
   };
+  // Amounts without any sign only make sense together with the balance.
+  if (amount !== null && balance !== null && direction === null && positive === amountsIn.length && positive > 1) {
+    const found = signs(rows, { ...columns, by_balance: true }, hints);
+    if (found.known > (rows.length - 1) * 0.6) return { ...columns, reversed: false, by_balance: true };
+  }
+  return columns;
 }
 
 /** Whether 03/04 is the third of April. The other dates in the file usually tell. */
@@ -259,29 +292,87 @@ function dayOrder(cells: string[], country: string): 'dmy' | 'mdy' {
   return jumps(second) < jumps(first) ? other : as;
 }
 
-function readCsv(text: string, hints: Hints): Statement {
-  const rows = rowsOf(text);
+function readCells(rows: string[][], format: Statement['format'], hints: Hints): Statement {
   const first = rows.findIndex(isLine);
-  if (first < 0) throw invalid('content', 'No dates and amounts were found in this file. Choose CSV or OFX when you download it from your bank.');
+  if (first < 0) throw invalid('content', 'No dates and amounts were found in this file. Is it the statement with your transactions?');
   const body = rows.slice(first);
   const width = Math.max(...body.filter(isLine).map((r) => r.length));
   // The names stand right above the first line, unless the file has none.
   const above = rows[first - 1];
   const header = above && above.filter(Boolean).length > 1 && above.length >= width - 1 && !above.some(isDate) ? above : [];
-  const names = Array.from({ length: width }, (_, i) => header[i]?.slice(0, 100) || `Column ${i + 1}`);
-  const columns = hints.columns ?? hints.remembered?.(names) ?? guess(names, body.filter(isLine), hints);
+  return readTable(body, Array.from({ length: width }, (_, i) => header[i]?.slice(0, 100) || `Column ${i + 1}`), format, hints);
+}
+
+function readTable(body: string[][], names: string[], format: Statement['format'], hints: Hints): Statement {
+  const some = body.filter(isLine);
+  if (!some.length) throw invalid('content', 'No dates and amounts were found in this file. Is it the statement with your transactions?');
+  const width = names.length;
+  const columns = hints.columns ?? hints.remembered?.(names) ?? guess(names, some, hints);
   for (const [name, at] of Object.entries(columns)) if (typeof at === 'number' && at >= width) throw invalid(`columns.${name}`, 'The file has no such column');
-  const digits = DECIMALS[hints.currency] ?? 2;
+  const { amounts } = signs(body, columns, hints);
   const lines: StatementLine[] = [];
+  const steps: Step[] = [];
   let skipped = 0;
-  for (const row of body) {
+  body.forEach((row, i) => {
     const cell = (at: number | null) => (at === null ? '' : row[at] ?? '');
     const date = readDate(cell(columns.date), columns.day_order);
-    const amount = amountIn(cell, columns, digits);
+    const amount = amounts[i]!;
     if (date && amount) lines.push({ date, amount, description: tidy(cell(columns.description)) });
     else skipped++;
-  }
-  return { format: 'csv', columns, names, examples: Array.from({ length: width }, (_, i) => (body[0]![i] ?? '').slice(0, 100)), lines, skipped };
+    steps.push({ date, amount: date ? amount ?? 0 : 0, balance: readAmount(cell(columns.balance), DECIMALS[hints.currency] ?? 2) });
+  });
+  return { format, columns, names, examples: Array.from({ length: width }, (_, i) => (some[0]![i] ?? '').slice(0, 100)), lines, skipped, ...follow(steps, hints.card) };
+}
+
+/** The signed amount of every row, or null. `known` counts those whose sign came from the balance. */
+function signs(rows: string[][], columns: Columns, hints: Hints): { amounts: (number | null)[]; known: number } {
+  const digits = DECIMALS[hints.currency] ?? 2;
+  const at = (row: string[]) => (i: number | null) => (i === null ? '' : row[i] ?? '');
+  const amounts = rows.map((row) => amountIn(at(row), columns, digits));
+  if (!columns.by_balance || columns.balance === null) return { amounts, known: 0 };
+  const balances = rows.map((row) => readAmount(at(row)(columns.balance), digits));
+  // Spending makes what is owed on a card larger. A file may start with the latest line.
+  const way = hints.card && balances.filter((b) => (b ?? 0) > 0).length > rows.length / 2 ? -1 : 1;
+  const tries = [-1, 1].map((step) => {
+    let known = 0;
+    const signed = amounts.map((amount, i) => {
+      const [before, after] = [balances[i + step], balances[i]];
+      if (!amount || before == null || after == null || Math.abs(after - before) !== Math.abs(amount)) return null;
+      known++;
+      return Math.sign(after - before) * way * Math.abs(amount);
+    });
+    return { signed, known };
+  });
+  const best = tries[1]!.known > tries[0]!.known ? tries[1]! : tries[0]!;
+  // The first line has no balance before it. Most lines are spending, and the preview shows what was taken.
+  const guessed = (amount: number | null, text: string) => (amount === null ? null : /deposit|credit|salary|received|refund|cash in/i.test(text) ? Math.abs(amount) : -Math.abs(amount));
+  return { amounts: amounts.map((amount, i) => best.signed[i] ?? guessed(amount, at(rows[i]!)(columns.description))), known: best.known };
+}
+
+type Step = { date: string | null; amount: number; balance: number | null };
+/** Goes from balance to balance, in whichever direction the file runs, and counts where the amounts between two don't explain the difference. */
+function follow(steps: Step[], card: boolean): Pick<Statement, 'closing' | 'misfits'> {
+  if (!steps.some((s) => s.balance !== null)) return { closing: null, misfits: null };
+  const ways = [1, -1].flatMap((way) => [steps, [...steps].reverse()].map((run) => {
+    let [total, misfits, since] = [0, 0, 0];
+    let before: number | null = null;
+    for (const { amount, balance } of run) {
+      since += amount * way;
+      if (balance === null) continue;
+      if (before !== null) {
+        total++;
+        if (before + since !== balance) misfits++;
+      }
+      [before, since] = [balance, 0];
+    }
+    return { way, run, total, misfits, rest: since };
+  }));
+  const best = ways.sort((a, b) => a.misfits - b.misfits)[0]!;
+  if (!best.total || best.misfits > best.total / 2) return { closing: null, misfits: best.total ? best.misfits : null };
+  const end = best.run.findLast((s) => s.balance !== null)!;
+  const date = best.run.findLast((s) => s.date)?.date;
+  // With `way` 1 the balance grows with what comes in, so on a card it is negative while something is owed.
+  return { closing: date && !best.rest ? { date, amount: (card ? -best.way : best.way) * end.balance! || 0 } : null, misfits: best.misfits };
 }
 
 /** Positive for money in. Null if the row has no amount. */
