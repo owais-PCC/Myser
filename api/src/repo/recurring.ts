@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, isNotNull, isNull, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, isNull, lte } from 'drizzle-orm';
 import { audit, commit, once, type Db, type Operation, type Scope, type Statement } from '../db/client.ts';
 import { entities, recurringOccurrences as occurrences, recurringRules as rules } from '../db/schema.ts';
 import { ApiError, invalid, notFound } from '../lib/errors.ts';
 import { dayAfter, dueAfter, dueFrom, type Schedule } from '../lib/schedule.ts';
 import { newId, nowIso, todayIn } from '../lib/util.ts';
+import { seatsSql } from './plans.ts';
 import { checkReceipts } from './receipts.ts';
 import { draftEntry, getTransaction, postDraft, type TransactionInput, type TransferInput } from './transactions.ts';
 
@@ -185,13 +186,15 @@ export async function runRecurring(db: Db): Promise<void> {
   const latest = new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10); // the date furthest ahead on Earth
   const candidates = await db.select({ id: rules.id, date: rules.nextDate, createdBy: rules.createdBy, entity: entities }).from(rules)
     .innerJoin(entities, eq(entities.id, rules.entityId))
-    .where(and(isNotNull(rules.nextDate), lte(rules.nextDate, latest), isNull(rules.pausedAt), eq(entities.status, 'active')))
+    .where(and(isNotNull(rules.nextDate), lte(rules.nextDate, latest), isNull(rules.pausedAt), eq(entities.status, 'active'),
+      // Books without a plan wait. What they missed is added once they have one.
+      gt(seatsSql(), 0)))
     .orderBy(asc(rules.nextDate)).limit(5000);
   const due = candidates.filter((c) => c.date! <= todayIn(c.entity.timezone)).slice(0, MAX_RULES);
   const errors: unknown[] = [];
   for (const { id, createdBy, entity } of due) {
     // One broken rule must not hold up the others.
-    await catchUp({ db, entity, userId: createdBy, role: 'bookkeeper' }, id).catch((error) => errors.push(error));
+    await catchUp({ db, entity, userId: createdBy, role: 'bookkeeper', seats: 1, viewOnly: null }, id).catch((error) => errors.push(error));
   }
   if (errors.length) throw new AggregateError(errors, `${errors.length} recurring rule(s) failed: ${errors.join('; ')}`);
 }

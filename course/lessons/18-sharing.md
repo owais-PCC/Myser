@@ -40,4 +40,8 @@ They open the link, sign in with Google, and join.
 - **Someone who does your books:** **Editor**.
 - **Your accountant:** **Viewer**, unless they also make corrections.
 
+## How many people?
+
+During your free month, up to 11 people can open one set of books. After that it depends on your plan, as [lesson 20](20-plans.html) shows. Invites that nobody has used yet count too. The people you invite don't need a plan of their own.
+
 To remove someone, choose **Remove** next to their name. What they added stays in the books.

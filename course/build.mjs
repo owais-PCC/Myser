@@ -5,7 +5,9 @@ import sharp from 'sharp';
 import { DIAGRAMS } from './diagrams.mjs';
 
 /** Where the folder will be on the web. Only the links for search engines and AI assistants use it. */
-const SITE = (process.env.SITE ?? 'https://tezztechgroup.com/myserly/learn/').replace(/\/?$/, '/');
+const SITE = (process.env.SITE ?? 'http://localhost:8787/learn/').replace(/\/?$/, '/');
+/** The website around the course. */
+const HOME = new URL(SITE).origin;
 const UPDATED = process.env.UPDATED ?? new Date().toISOString().slice(0, 10);
 const here = (p) => new URL(p, import.meta.url), OUT = (p) => here(`./dist/myserly-course/${p}`);
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -24,7 +26,7 @@ await cp(here('./course.js'), OUT('course.js'));
 const lessons = [];
 for (const file of (await readdir(here('./lessons'))).sort()) {
   const [, head, body] = /^---\n(.*?)\n---\n(.*)$/s.exec(await readFile(here(`./lessons/${file}`), 'utf8'));
-  lessons.push({ slug: file.slice(0, -3), n: Number(file.slice(0, 2)), body, ...Object.fromEntries(head.split('\n').map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()])) });
+  lessons.push({ slug: file.slice(0, -3), n: Number(file.slice(0, 2)), body: body.replaceAll('](/', `](${HOME}/`), ...Object.fromEntries(head.split('\n').map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()])) });
 }
 const parts = [...new Set(lessons.map((l) => l.part))];
 
@@ -78,7 +80,7 @@ const publisher = { '@type': 'Organization', name: 'Tezz Technologies', url: 'ht
 const about = { '@type': 'SoftwareApplication', name: 'Myserly', applicationCategory: 'FinanceApplication', operatingSystem: 'Web, Android' };
 const bar = '<header class="bar"><a class="brand" href="index.html"><img src="icon.svg" alt="" width="30" height="30">Myserly <span>Course</span></a><div class="find"><input id="find" type="search" placeholder="Search the course" aria-label="Search the course" autocomplete="off"><div id="found" hidden></div></div><a class="book" href="myserly-workbook.pdf">Workbook (PDF)</a></header>';
 const menu = (now) => `<nav class="menu" aria-label="Lessons">${parts.map((p) => `<h2>${p}</h2><ol>${lessons.filter((l) => l.part === p).map((l) => `<li><a href="${l.slug}.html"${l.slug === now ? ' aria-current="page"' : ''} data-lesson="${l.slug}"><b>${l.n}</b>${esc(l.title)}</a></li>`).join('')}</ol>`).join('')}</nav>`;
-const foot = `<footer><p>Myserly is made by <a href="https://tezztechgroup.com">Tezz Technologies</a>. All people, companies and amounts in the pictures are made up. Updated ${UPDATED}.</p><p>This course explains how to use the software. It is not tax or financial advice.</p></footer>`;
+const foot = `<footer><p><a href="${HOME}/">Myserly’s website</a> · <a href="${HOME}/plans">Plans and prices</a></p><p>Myserly is made by <a href="https://tezztechgroup.com">Tezz Technologies</a>. All people, companies and amounts in the pictures are made up. Updated ${UPDATED}.</p><p>This course explains how to use the software. It is not tax or financial advice.</p></footer>`;
 
 for (const [i, l] of lessons.entries()) {
   const before = lessons[i - 1], after = lessons[i + 1];

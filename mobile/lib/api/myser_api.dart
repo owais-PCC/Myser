@@ -6,6 +6,7 @@ import 'exports.dart'
     as clients
     show
         AccountsClient,
+        AdminClient,
         BankClient,
         BudgetsClient,
         ContactsClient,
@@ -14,6 +15,7 @@ import 'exports.dart'
         JournalClient,
         MeClient,
         MembersClient,
+        PlanClient,
         ReceiptsClient,
         RecurringClient,
         ReportsClient,
@@ -43,6 +45,7 @@ final class MyserApi {
     baseUrl: baseUrl,
     prepareRequest: prepareRequest,
   );
+  late final clients.AdminClient admin = clients.AdminClient(_client, baseUrl: baseUrl, prepareRequest: prepareRequest);
   late final clients.BankClient bank = clients.BankClient(_client, baseUrl: baseUrl, prepareRequest: prepareRequest);
   late final clients.BudgetsClient budgets = clients.BudgetsClient(
     _client,
@@ -75,6 +78,7 @@ final class MyserApi {
     baseUrl: baseUrl,
     prepareRequest: prepareRequest,
   );
+  late final clients.PlanClient plan = clients.PlanClient(_client, baseUrl: baseUrl, prepareRequest: prepareRequest);
   late final clients.ReceiptsClient receipts = clients.ReceiptsClient(
     _client,
     baseUrl: baseUrl,

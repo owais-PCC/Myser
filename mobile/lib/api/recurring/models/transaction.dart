@@ -2,7 +2,7 @@
 
 import '../../me/models/currency.dart';
 import '../../me/models/id.dart';
-import 'positive_minor.dart';
+import '../../plan/models/positive_minor.dart';
 import 'receipt.dart';
 import 'receipt_item.dart';
 import 'split.dart';

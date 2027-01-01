@@ -28,11 +28,18 @@
       "d1_databases": [
         { "binding": "DB", "database_name": "myser-test", "database_id": "ab4a6a17-bdd2-496e-bbe1-ff367accbb08", "migrations_dir": "migrations" }
       ],
-      "r2_buckets": [{ "binding": "FILES", "bucket_name": "myser-test-files" }],
-      // The same Worker serves the web app, so both have one address (ADR-026).
+      "r2_buckets": [
+        { "binding": "FILES", "bucket_name": "myser-test-files" },
+        // Pictures of the website, for deploys with --pack only. Anyone may see them, so they are kept apart from receipts.
+        { "binding": "SITE", "bucket_name": "myser-test-site" }
+      ],
+      // The same Worker serves the website and the web app, so all have one address (ADR-026, ADR-043).
       "assets": {
         "directory": "../web/dist",
-        "not_found_handling": "single-page-application",
+        "binding": "ASSETS",
+        // src/site.ts decides what an address without a file shows.
+        "html_handling": "none",
+        "not_found_handling": "none",
         "run_worker_first": ["/v1/*", "/auth/*", "/health"]
       }
     }

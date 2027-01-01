@@ -20,7 +20,9 @@ type Opened = { invite: Partial<Invite> } | { change: Member } | { remove: Membe
 export function Members() {
   const { me, entity, canManage } = useBooks();
   const members = useMembers(entity.id);
-  const invites = useInvites(entity.id, canManage);
+  // Without a plan nobody can be added, but people can still be removed, and the books handed to someone who has a plan.
+  const manages = entity.role === 'owner' || entity.role === 'admin';
+  const invites = useInvites(entity.id, manages);
   const [open, setOpen] = useState<Opened>();
   const close = () => setOpen(undefined);
   const row = 'flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3';
@@ -37,7 +39,7 @@ export function Members() {
           {members.data.map((m) => {
             const self = m.user_id === me.id;
             // Only an owner may change an owner.
-            const manageable = canManage && (m.role !== 'owner' || entity.role === 'owner');
+            const manageable = manages && (m.role !== 'owner' || entity.role === 'owner');
             return (
               <li key={m.user_id} className={row}>
                 <div className="min-w-0 flex-1 basis-40">
@@ -56,8 +58,8 @@ export function Members() {
           })}
         </ul>
       )}
-      {canManage && invites.error && !invites.data && <LoadError error={invites.error} retry={() => void invites.refetch()} />}
-      {canManage && invites.data && invites.data.length > 0 && (
+      {manages && invites.error && !invites.data && <LoadError error={invites.error} retry={() => void invites.refetch()} />}
+      {manages && invites.data && invites.data.length > 0 && (
         <div className="border-t pt-4">
           <h3 className="px-5 font-semibold">Invited, not joined yet</h3>
           <ul className="divide-y">
@@ -68,7 +70,7 @@ export function Members() {
                   <p className="text-muted-foreground">{ROLES[i.role].label} · Link works until {expiry(i.expires_at)}</p>
                 </div>
                 <div className={buttons}>
-                  <Button variant="outline" size="sm" aria-label={`New link for ${i.email}`} onClick={() => setOpen({ invite: i })}>New link</Button>
+                  {canManage && <Button variant="outline" size="sm" aria-label={`New link for ${i.email}`} onClick={() => setOpen({ invite: i })}>New link</Button>}
                   <Button variant="ghost" size="sm" aria-label={`Cancel the invite for ${i.email}`} onClick={() => setOpen({ revoke: i })}>Cancel</Button>
                 </div>
               </li>
@@ -166,7 +168,7 @@ function RemoveDialog({ member, onClose }: { member: Member; onClose: () => void
     toast.success(self ? `You left ${entity.name}` : `${member.name} was removed`);
     if (!self) return onClose();
     await client.invalidateQueries({ queryKey: ['me'] });
-    navigate('/', { replace: true });
+    navigate('/open', { replace: true });
   });
   return (
     <Confirm title={self ? `Leave ${entity.name}?` : `Remove ${member.name}?`} action={self ? 'Leave' : 'Remove'} busy={remove.isPending} error={remove.error}

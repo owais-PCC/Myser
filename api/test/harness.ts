@@ -38,14 +38,17 @@ export const operations: { method: string; path: string; id: string }[] = Object
   Object.keys(item).filter((k) => k !== 'parameters').map((method) => ({ method, path, id: item[method].operationId })));
 /** Covered by bank.test.ts. */
 export const isBank = (o: { path: string }) => /\/bank-/.test(o.path);
+/** Covered by plans.test.ts. */
+export const isPlan = (o: { path: string }) => /^\/(plan|admin)(\/|$)/.test(o.path);
 /** Covered by business.test.ts; api.test.ts covers the rest. */
-export const isBusiness = (o: { path: string }) => /\/(contacts|tax|tax-rates|documents|payments|balance-sheet|trial-balance|aged)(\/|$)/.test(o.path);
+export const isBusiness = (o: { path: string }) => !isPlan(o) && /\/(contacts|tax|tax-rates|documents|payments|balance-sheet|trial-balance|aged)(\/|$)/.test(o.path);
 export const exercised = new Set<string>();
 
 export type Reply = { status: number; body: Json; headers: Headers; raw: ArrayBuffer };
 export type Options = { body?: Json; form?: FormData; key?: string; headers?: Record<string, string> };
 
-export async function start() {
+/** Everyone is a super user unless a test is about plans, so that tests can open as many books as they like. */
+export async function start({ plans = false } = {}) {
   const proxy = await getPlatformProxy<Env>({ persist: false });
   const env: Env = { ...proxy.env, BETTER_AUTH_SECRET: SECRET };
   const dir = join(import.meta.dirname, '../migrations');
@@ -102,6 +105,7 @@ export async function start() {
       env.DB.prepare('INSERT INTO auth_session (id, user_id, token, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
         .bind(crypto.randomUUID(), id, session, now + 3_600_000, now, now),
     ]);
+    if (!plans) await env.DB.prepare("INSERT INTO user_plans (user_id, super_user, updated_at) VALUES (?, 1, '')").bind(id).run();
     const token = decodeURIComponent((await serializeSignedCookie('', session, SECRET)).replace('=', ''));
     const call = (method: string, path: string, options?: Options) => request(token, method, path, options);
     /** Like `call`, but fails the test unless the request succeeds, and returns the body. */

@@ -27,6 +27,12 @@ Your bank set it. Look in the email or the bank's website for how it is made up.
 ### Does importing the same statement twice create doubles?
 No. Lines that were in an earlier file of that account are left out.
 
+### What does Myserly cost?
+The first month is free and has everything, without a card. After that you choose Home, Solo or Business. See [lesson 20](20-plans.html) and the page with the prices.
+
+### What happens if I don't pay after the free month?
+Your books stay. You can still open, search and download everything, but you can't add or change anything until you have a plan. Nothing is deleted. See [lesson 20](20-plans.html).
+
 ### Can my partner and I use the same books?
 Yes. Invite them under **Settings**, **Members**. Each of you signs in with your own Google account. See [lesson 18](18-sharing.html).
 

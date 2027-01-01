@@ -1,7 +1,9 @@
 // Takes every screenshot of the course. Run `node seed.mjs` first. `node shoot.cjs web-home` runs one part.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
 const { email, home, shop } = JSON.parse(fs.readFileSync(path.join(__dirname, '.demo.json')));
-const WEB = process.env.WEB ?? 'http://localhost:5173', PHONE = process.env.PHONE ?? 'http://localhost:9000', OUT = path.join(__dirname, 'shots');
+const WEB = process.env.WEB ?? 'http://localhost:5173', PHONE = process.env.PHONE ?? 'http://localhost:9000', OUT = process.env.OUT ?? path.join(__dirname, 'shots');
+/** Without the numbers, for the website. */
+const CLEAN = process.env.CLEAN === '1';
 const only = process.argv[2];
 // Every picture is taken on the same day, so that they tell one story.
 const NOW = Date.parse('2026-12-20T09:41:00+05:00');
@@ -16,7 +18,7 @@ async function tools(p, prefix, settle) {
     // Messages that come and go, and the unique address this login has, are not part of the lesson.
     if (prefix === 'web') await p.evaluate(() => { document.querySelector('[data-sonner-toaster]')?.style.setProperty('display', 'none'); const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) w.currentNode.data = w.currentNode.data.replace(/sara\.\d+@/, 'sara@'); });
     const at = [];
-    for (const [l, where = 'left'] of marks.map((m) => (Array.isArray(m) ? m : [m]))) {
+    for (const [l, where = 'left'] of (CLEAN ? [] : marks).map((m) => (Array.isArray(m) ? m : [m]))) {
       const b = await l.first().boundingBox();
       if (!b) throw new Error(`${name}: nothing to mark at ${l}`);
       const x = { left: b.x - 12, right: b.x + b.width + 18, top: b.x + b.width / 2, inside: b.x + b.width - 22 }[where];
@@ -153,6 +155,11 @@ const parts = {
     await btn('Create link').click(); await p.getByText('Send this link').waitFor(); await p.getByLabel('Invite link').evaluate((n) => { n.value = 'https://myserly.example/invite#sample'; }); await shot('invite-link', [], { around: dialog }); await p.keyboard.press('Escape');
     await p.evaluate(() => window.scrollTo(0, 0)); await wait(300); await shot('settings', [[label('Name'), 'inside'], [label(/Timezone|Time zone/), 'inside'], [label('Lock the books through'), 'inside']]);
   }, { au: true, height: 820 }),
+  'web-your-plan': () => web('web-your-plan', async ({ p, shot, btn }) => {
+    await p.goto(`${WEB}/my-plan`); await p.getByRole('heading', { name: 'Solo' }).waitFor(); await shot('your-plan', [[p.getByText(/^Your free month/), 'inside'], [p.getByText('Yearly, 2 months free'), 'top'], [btn('Choose Home'), 'top']]);
+  }),
+  // For the front page of the website.
+  'web-front': () => web('web-front', async ({ shot, go }) => { await go(home); await shot('hero'); await go(shop); await shot('shop'); }),
   'phone-signin': () => phone('phone-signin', async ({ shot }) => { await shot('signin', [], { height: 610 }); }),
   'phone-home': () => phone('phone-home', async ({ p, shot, wait, tap, tab, put, keys, btn, back, down, esc }) => {
     await shot('hero'); await shot('overview', [[btn('Add', { exact: true }), 'top']]); await tap('Add', { exact: true }); await keys('2350'); await tap(/Groceries/); await put(/Paid to/, 'Al-Fatah'); await shot('expense', [[btn(/Groceries/), 'top'], [p.getByLabel(/Paid to/), 'inside'], [btn(/Add a receipt|Receipt/), 'left'], [btn('Save'), 'top']]); await tap('Close'); await esc();

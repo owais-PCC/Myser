@@ -47,6 +47,14 @@ export type TaxReport = S['TaxReport'];
 export type AgedReport = S['AgedReport'];
 /** Reports have a side for sales and one for purchases. */
 export type AgedType = AgedReport['type'];
+export type MyPlan = S['MyPlan'];
+export type PlanPage = S['PlanPage'];
+export type PlanPayment = S['PlanPayment'];
+export type PayMethod = S['PayMethod'];
+export type AdminOverview = S['AdminOverview'];
+export type AdminUser = S['AdminUser'];
+export type AdminUserDetails = S['AdminUserDetails'];
+export type AdminPayment = S['AdminPayment'];
 type Range = { from: string; to: string };
 type Page<T> = { data: T[]; next_cursor: string | null };
 
@@ -109,6 +117,19 @@ function query(values: Record<string, string | number | undefined>) {
 export const api = {
   me: (signal?: AbortSignal): Promise<Me> => get('/me', signal),
   deleteMe: (): Promise<void> => write('DELETE', '/me'),
+
+  plan: (signal?: AbortSignal): Promise<PlanPage> => get('/plan', signal),
+  askForPlan: (body: S['PlanPaymentInput'], key: string): Promise<PlanPayment> => write('POST', '/plan/payments', body, key),
+  withdrawPayment: (id: string): Promise<void> => write('POST', `/plan/payments/${id}/withdraw`),
+
+  adminOverview: (signal?: AbortSignal): Promise<AdminOverview> => get('/admin/overview', signal),
+  adminUsers: (filter: { q?: string; status?: string }, cursor?: string, signal?: AbortSignal): Promise<Page<AdminUser>> => get(`/admin/users${query({ ...filter, cursor })}`, signal),
+  adminUser: (id: string, signal?: AbortSignal): Promise<AdminUserDetails> => get(`/admin/users/${id}`, signal),
+  changeUser: (id: string, body: { super_user?: boolean; plan?: S['PlanId']; paid_until?: string | null; trial_ends_at?: string }): Promise<AdminUserDetails> => write('PATCH', `/admin/users/${id}`, body),
+  adminPayments: (filter: { status?: string }, cursor?: string, signal?: AbortSignal): Promise<Page<AdminPayment>> => get(`/admin/payments${query({ ...filter, cursor })}`, signal),
+  decidePayment: (id: string, decision: 'received' | 'declined' | 'refunded'): Promise<AdminPayment> => write('POST', `/admin/payments/${id}/decide`, { decision }),
+  savePayMethod: (body: S['PayMethodInput'], id?: string): Promise<PayMethod> => (id ? write('PUT', `/admin/pay-methods/${id}`, body) : write('POST', '/admin/pay-methods', body)),
+  removePayMethod: (id: string): Promise<void> => write('DELETE', `/admin/pay-methods/${id}`),
 
   createEntity: (body: EntityCreate, key: string): Promise<Entity> => write('POST', '/entities', body, key),
   updateEntity: (id: string, body: S['EntityUpdate']): Promise<Entity> => write('PATCH', `/entities/${id}`, body),
@@ -218,9 +239,9 @@ const auth = (path: string, body: object) =>
   send(`/auth${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 export const session = {
-  /** Sends the browser to Google or Apple, which returns to `/`. */
+  /** Sends the browser to Google or Apple, which returns to `/open`. */
   async signInWith(provider: string) {
-    const { url } = await auth('/sign-in/social', { provider, callbackURL: `${location.origin}/`, errorCallbackURL: `${location.origin}/signin` });
+    const { url } = await auth('/sign-in/social', { provider, callbackURL: `${location.origin}/open`, errorCallbackURL: `${location.origin}/signin` });
     location.assign(url);
   },
   signIn: (email: string, password: string) => auth('/sign-in/email', { email, password }),

@@ -1,10 +1,10 @@
 # Put the test version online
 
-One Cloudflare Worker serves the web app and the API at `https://myser-test.tezztechnologies-pvtltd.workers.dev` ([ADR-026](./ADR.md#adr-026)). You don't need a domain. Use made-up data here, not your real books.
+One Cloudflare Worker serves the website, the course, the web app and the API at `https://myser-test.tezztechnologies-pvtltd.workers.dev` ([ADR-026](./ADR.md#adr-026), [ADR-043](./ADR.md#adr-043)). You don't need a domain. Use made-up data here, not your real books.
 
 Never put a token or secret in the repository or in a chat.
 
-**Status, 2026-12-31:** online. The Cloudflare account, database, storage and `BETTER_AUTH_SECRET` are done. The Google keys are set too. Google sign-in works.
+**Status, 2027-01-01:** online. The Cloudflare account, database, storage and `BETTER_AUTH_SECRET` are done. The Google keys are set too. Google sign-in works.
 
 ## Once: Cloudflare
 
@@ -30,6 +30,11 @@ npx wrangler d1 create myser-test --location apac
 ```bash
 npx wrangler r2 bucket create myser-test-files --location apac
 ```
+```bash
+npx wrangler r2 bucket create myser-test-site --location apac
+```
+
+The second bucket holds the pictures of the website and the course.
 
 If a command offers to change `wrangler.jsonc`, say no. The database id and the `workers.dev` name are already in `api/wrangler.jsonc` under `env.test`. Neither is secret. Change them only for a different account.
 
@@ -64,7 +69,7 @@ Or add them in the Cloudflare dashboard: **Workers & Pages**, `myser-test`, **Se
 
 ## Every time: deploy
 
-In `web/`, only if packages changed:
+In `web/` and `course/`, only if packages changed:
 
 ```bash
 npm install
@@ -76,7 +81,7 @@ Then in `api/`:
 npm run deploy:test
 ```
 
-It builds the app, updates the database, puts both online, and then checks the API, the app, sign-in and the Google keys.
+It builds the app, the course and the website, updates the database, puts everything online, and then checks it. The course's PDF needs Playwright with Chromium.
 
 ### From a Claude Code cloud session
 
@@ -87,6 +92,16 @@ node scripts/deploy.mjs test --pack
 ```
 
 `--pack` is needed because such a session puts that token on every request, and Cloudflare's file upload needs a temporary key of its own.
+
+## Once: the first super user
+
+Sign in once with Google. Then run this in `api/`, with the email you signed in with:
+
+```bash
+node scripts/super-user.mjs test someone@example.com
+```
+
+**Super admin** then appears in **Settings**, under **Your plan**. Add at least one way to pay there. Until then customers can only ask for a plan.
 
 ## Try it
 
@@ -109,6 +124,22 @@ This puts the previous version back. It doesn't undo database changes:
 npx wrangler rollback --env test
 ```
 
+## Move to your own domain
+
+Before the first real customer:
+
+1. **Buy the domain.** With Cloudflare as the registrar, there is nothing to connect.
+2. **Switch on the Workers Paid plan** (from $5 a month). The free one allows about 10 ms of processor time and 50 database queries per request, which real books can exceed ([ADR-026](./ADR.md#adr-026)). No other hosting is needed.
+3. **Make the real version:** a section `production` in `api/wrangler.jsonc` with its own name, database, two buckets and the domain, and the same name in `api/scripts/deploy.mjs` (`SIGN_IN`, and `PUBLIC: true` so that search engines find it) and `api/scripts/super-user.mjs`. The test version stays, for trying changes.
+4. **New secrets** for it, as above. Never reuse those of the test version.
+5. **Google sign-in:** add `https://<domain>/auth/callback/google` to the client, add links to the privacy policy and terms, and press **Publish app**. Until then only listed test users can sign in.
+6. **Pages a business needs:** privacy policy, terms, refunds, and an address people can write to.
+7. **Backups:** a daily copy of the database outside Cloudflare, restored once to prove that it works.
+8. **The phone app** built for the new address, signed with your own key, on Google Play.
+9. **Ways to pay** under **Super admin**, and card payments later.
+
+Test books are not copied. Start with clean ones, or export first what you want to keep.
+
 ## Not included yet
 
-Apple sign-in needs a paid Apple developer account. The real, public version needs its own environment, a domain and a backup plan.
+Apple sign-in needs a paid Apple developer account. Card payments and emails that remind people of the end of their plan aren't built.

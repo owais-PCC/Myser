@@ -6,6 +6,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../plan.dart';
 import '../api/myser_api.dart' hide Problem;
 import '../connection.dart';
 import '../data.dart';
@@ -50,6 +51,8 @@ class SettingsPage extends ConsumerWidget {
             if (entity.isBusiness) _Business(entity),
             if (entity.isBusiness && entity.taxRegistered) _Rates(entity),
             _Members(entity, me?.id, onLeft: () => _left(context, ref, 'You left ${entity.name}')),
+            if (me != null)
+              Section(title: 'Your plan', order: 4, padded: true, children: [Text(planLine(me.plan))]),
             // Out of the way: nobody should end up here by accident.
             Padding(
               padding: const EdgeInsets.only(top: 48),

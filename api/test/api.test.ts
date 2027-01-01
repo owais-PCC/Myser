@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { authFor } from '../src/auth.ts';
 import worker, { app } from '../src/index.ts';
 import { runJobs } from '../src/repo/jobs.ts';
-import { exercised, isBank, isBusiness, openBooks, operations, start, type World } from './harness.ts';
+import { exercised, isBank, isBusiness, isPlan, openBooks, operations, start, type World } from './harness.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -27,7 +27,7 @@ describe('sign-in', () => {
     expect((await w.request('nonsense', 'GET', '/me')).status).toBe(401);
     const [{ token }] = await w.sql('SELECT token FROM auth_session WHERE user_id = ?', me.id) as any;
     expect((await w.request(token, 'GET', '/me')).status).toBe(401); // the unsigned value from the database
-    expect(await me.ok('GET', '/me')).toEqual({ id: me.id, email: me.email, name: me.name, entities: [] });
+    expect(await me.ok('GET', '/me')).toEqual({ id: me.id, email: me.email, name: me.name, plan: { status: 'super', plan: null, ends_at: null }, entities: [] });
     await w.sql('UPDATE auth_session SET expires_at = 1000 WHERE user_id = ?', me.id);
     expect((await me.call('GET', '/me')).status).toBe(401);
   });
@@ -348,6 +348,6 @@ test('browsers may use every method in the contract', async () => {
 });
 
 test('every other operation in the contract was exercised', () => {
-  const mine = operations.filter((o) => !isBusiness(o) && !isBank(o)).map((o) => o.id).filter((id) => !exercised.has(id));
+  const mine = operations.filter((o) => !isBusiness(o) && !isBank(o) && !isPlan(o)).map((o) => o.id).filter((id) => !exercised.has(id));
   expect(mine).toEqual([]);
 });

@@ -1,4 +1,4 @@
-// Builds the web app, updates the database, and puts both online as one Worker.
+// Builds the web app, the course and the website, updates the database, and puts all online as one Worker.
 // Usage: node scripts/deploy.mjs <environment in wrangler.jsonc> [--pack]
 // --pack puts the web app's files inside the Worker. Only needed where Cloudflare's file upload is not possible.
 import { execSync } from 'node:child_process';
@@ -9,6 +9,8 @@ import { packWeb } from './pack-web.mjs';
 
 /** The sign-in buttons to show. Each needs its keys set as secrets. */
 const SIGN_IN = { test: 'google' };
+/** Search engines may only find the website at its own address, or they would keep sending people to the old one. */
+const PUBLIC = { test: false };
 
 const api = join(dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.argv[2];
@@ -33,17 +35,50 @@ const run = (command, cwd = api, extra = {}) => {
     stop(`Stopped: "${command}" failed. Nothing after it was done.`);
   }
 };
+
+/** Puts the pictures that aren't in the bucket yet there. */
+async function upload(bucket, files) {
+  const at = `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${bucket}/objects`;
+  const headers = { authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` };
+  const have = new Set();
+  for (let cursor = ''; ;) {
+    const page = await (await fetch(`${at}?per_page=1000${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, { headers })).json();
+    if (!page.success) stop(`Can't read the bucket ${bucket}: ${JSON.stringify(page.errors)}`);
+    for (const o of page.result) have.add(o.key);
+    cursor = page.result_info?.is_truncated ? page.result_info.cursor : '';
+    if (!cursor) break;
+  }
+  const missing = files.filter((f) => !have.has(f.key));
+  console.log(`\n> ${missing.length} of ${files.length} pictures are new`);
+  while (missing.length) {
+    await Promise.all(missing.splice(0, 8).map(async ({ key, full, type }) => {
+      const put = await fetch(`${at}/${key}`, { method: 'PUT', headers: { ...headers, 'content-type': type }, body: readFileSync(full) });
+      if (!put.ok) stop(`Could not upload ${full}: ${put.status} ${await put.text()}`);
+    }));
+  }
+}
+
 run('npm run build', join(api, '..', 'web'), { VITE_API_ORIGIN: '', VITE_SIGN_IN: SIGN_IN[env] });
+run('npm run build', join(api, '..', 'course'), { SITE: `${origin}/learn/` });
+run('npm run build', join(api, '..', 'site'), { SITE_ORIGIN: origin, SITE_PUBLIC: PUBLIC[env] ? 'yes' : 'no' });
 run('npm run check');
 // Before the code, so new code never meets an old database. Migrations must therefore also suit the code already running.
 run(`npx wrangler d1 migrations apply DB --env ${env} --remote`);
-const packed = process.argv.includes('--pack') ? ` --config ${packWeb(api, all, env)}` : '';
+let packed = '';
+if (process.argv.includes('--pack')) {
+  const { path, stored, bucket } = packWeb(api, all, env);
+  await upload(bucket, stored);
+  packed = ` --config ${path}`;
+}
 run(`npx wrangler deploy --env ${env}${packed}`);
 
 console.log(`\nChecking ${origin}`);
-const post = { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ provider: 'google', callbackURL: `${origin}/` }) };
+const post = { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ provider: 'google', callbackURL: `${origin}/open` }) };
 const checks = [
   ['The API answers', '/health', {}, async (r) => (await r.json()).ok],
+  ['The website opens', '/', {}, async (r) => (await r.text()).includes('data-start')],
+  ['The course opens', '/learn/', {}, async (r) => (await r.text()).includes('Learn Myserly')],
+  ['Its pictures are there', '/learn/images/web-hero.webp', {}, async (r) => r.ok && r.headers.get('content-type') === 'image/webp'],
   ['The web app opens', '/signin', {}, async (r) => (await r.text()).includes('<div id="root">')],
   ['Sign-in is set up (BETTER_AUTH_SECRET)', '/auth/get-session', {}, async (r) => r.ok],
   ['Google keys are set', '/auth/sign-in/social', post, async (r) => (await r.json()).url?.startsWith('https://accounts.google.com/')],

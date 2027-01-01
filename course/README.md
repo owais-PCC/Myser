@@ -1,6 +1,6 @@
 # The Myserly course
 
-The course people read on the company website, and AI assistants read as text. Everything in `dist/myserly-course` is a finished static folder: upload it as it is.
+The course people read on the Myserly website, and AI assistants read as text. Everything in `dist/myserly-course` is a finished static folder.
 
 - `lessons/*.md`: the text. `{{shot name | caption}}`, `{{phones a, b | caption}}` and `{{diagram name | caption}}` place a picture. `:::practice` and `:::note` make a box. A numbered list right after a picture explains the numbers on it, so keep both in the same order.
 - `diagrams.mjs`: the drawings.
@@ -13,4 +13,4 @@ The course people read on the company website, and AI assistants read as text. E
 2. `npm install`, `npm run seed`, then `npm run shots`. One part only: `npm run shots web-bank`. The bank pictures need fresh data, so seed again before taking them.
 3. `npm run check`, then `npm run build`. The build stops on a broken link, a page that is too wide for a phone, or a missing picture, and makes the PDF.
 
-`SITE=https://example.com/learn/ npm run build` sets the web address used for search engines and AI assistants. The default is `https://tezztechgroup.com/myserly/learn/`.
+`SITE=https://example.com/learn/ npm run build` sets the web address used for search engines and AI assistants. `api/scripts/deploy.mjs` does this, and puts the course online under `/learn/` of the website (ADR-043).

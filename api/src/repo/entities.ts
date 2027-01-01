@@ -5,10 +5,13 @@ import type { Env } from '../env.ts';
 import { BUSINESS_CATEGORIES, STARTER_CATEGORIES } from '../ledger/starter.ts';
 import { ApiError, notFound } from '../lib/errors.ts';
 import { newId, nowIso, sha256 } from '../lib/util.ts';
+import { checkRoom, forgetPlan, placeSql, seatsSql, startTrial } from './plans.ts';
 
 const INVITE_DAYS = 7;
 
-const toEntity = (e: Entity, role: Role) => ({
+type ViewOnly = Scope['viewOnly'];
+
+const toEntity = (e: Entity, role: Role, viewOnly: ViewOnly) => ({
   id: e.id,
   kind: e.kind,
   name: e.name,
@@ -21,29 +24,33 @@ const toEntity = (e: Entity, role: Role) => ({
   invoice_details: e.invoiceDetails,
   locked_through: e.lockedThrough,
   role,
+  view_only: viewOnly,
   created_at: e.createdAt,
 });
 
+const withRights = () => ({ entity: t.entities, role: t.entityMembers.role, seats: seatsSql(), place: placeSql() });
+const viewOnly = (r: { seats: number; place: number }): ViewOnly => (r.seats === 0 ? 'plan' : r.place >= r.seats ? 'people' : null);
+
 /** The books this user may open; undefined covers both "no such entity" and "not a member". */
 export async function openEntity(db: Db, userId: string, entityId: string): Promise<Scope | undefined> {
-  const [row] = await db.select({ entity: t.entities, role: t.entityMembers.role }).from(t.entities)
+  const [row] = await db.select(withRights()).from(t.entities)
     .innerJoin(t.entityMembers, eq(t.entityMembers.entityId, t.entities.id))
     .where(and(eq(t.entities.id, entityId), eq(t.entityMembers.userId, userId), eq(t.entities.status, 'active')));
-  return row && { db, userId, ...row };
+  return row && { db, userId, entity: row.entity, role: row.role, seats: row.seats, viewOnly: viewOnly(row) };
 }
 
 export async function getEntity(db: Db, userId: string, entityId: string) {
   const scope = await openEntity(db, userId, entityId);
   if (!scope) throw notFound('Entity');
-  return toEntity(scope.entity, scope.role);
+  return toEntity(scope.entity, scope.role, scope.viewOnly);
 }
 
 export async function listEntities(db: Db, userId: string) {
-  const rows = await db.select({ entity: t.entities, role: t.entityMembers.role }).from(t.entityMembers)
+  const rows = await db.select(withRights()).from(t.entityMembers)
     .innerJoin(t.entities, eq(t.entityMembers.entityId, t.entities.id))
     .where(and(eq(t.entityMembers.userId, userId), eq(t.entities.status, 'active')))
     .orderBy(t.entities.createdAt, t.entities.id);
-  return rows.map((r) => toEntity(r.entity, r.role));
+  return rows.map((r) => toEntity(r.entity, r.role, viewOnly(r)));
 }
 
 export type EntityCreate = {
@@ -53,6 +60,7 @@ export type EntityCreate = {
 
 export async function createEntity(db: Db, userId: string, input: EntityCreate, op: Operation) {
   const id = await once({ db, userId }, op, async () => {
+    await checkRoom(db, userId, input.kind);
     const id = newId();
     const now = nowIso();
     const common = { entityId: id, currency: input.base_currency, createdAt: now, updatedAt: now };
@@ -74,6 +82,7 @@ export async function createEntity(db: Db, userId: string, input: EntityCreate, 
         }),
         db.insert(t.entityMembers).values({ entityId: id, userId, role: 'owner', createdAt: now, updatedAt: now }),
         ...insertMany(db, t.accounts, accounts),
+        startTrial(db, userId),
         audit({ db, userId, entity: { id } }, 'entity.create', id, { after: input }),
       ],
     };
@@ -110,7 +119,7 @@ export async function updateEntity(scope: Scope, input: EntityUpdate) {
   }
   const statements: Statement[] = [
     db.update(t.entities).set(set).where(and(eq(t.entities.id, entity.id), currency ? unused : undefined)),
-    audit(scope, 'entity.update', entity.id, { before: toEntity(entity, role), after: input }),
+    audit(scope, 'entity.update', entity.id, { before: toEntity(entity, role, null), after: input }),
   ];
   if (currency) {
     statements.push(db.update(t.accounts).set({ currency })
@@ -200,7 +209,10 @@ export const listInvites = ({ db, entity }: Scope) =>
 
 export async function createInvite(scope: Scope, input: { email: string; role: 'admin' | 'bookkeeper' | 'viewer' }, webOrigin: string) {
   const email = input.email.toLowerCase();
-  if ((await listMembers(scope)).some((m) => m.email.toLowerCase() === email)) throw new ApiError('already_member', `${email} is already a member`);
+  const members = await listMembers(scope);
+  if (members.some((m) => m.email.toLowerCase() === email)) throw new ApiError('already_member', `${email} is already a member`);
+  const invited = (await listInvites(scope)).filter((i) => i.email !== email).length;
+  if (members.length + invited >= scope.seats) throw new ApiError('plan_limit', `Your plan has room for ${scope.seats} people in one set of books, invites included`);
   const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const now = new Date();
   const invite = {
@@ -259,6 +271,9 @@ export async function previewInvite(db: Db, user: Guest, token: string) {
 
 export async function acceptInvite(db: Db, user: Guest, token: string) {
   const invite = await findInvite(db, user, token);
+  const [room] = await db.select({ seats: seatsSql(), people: sql<number>`(SELECT COUNT(*) FROM entity_members m WHERE m.entity_id = "entities"."id")` })
+    .from(t.entities).innerJoin(t.authUser, eq(t.authUser.id, user.id)).where(eq(t.entities.id, invite.entityId));
+  if (!room || room.people >= room.seats) throw new ApiError('plan_limit', 'The plan of these books has no room for another person. Ask the person who invited you.');
   const now = nowIso();
   await commit(db, [
     // Copies the role from the invite only if it is still open, in case it was revoked meanwhile.
@@ -292,7 +307,9 @@ export async function deleteUser(db: Db, userId: string): Promise<string[]> {
   const stuck = mine.find((e) => e.others > 0 && e.role === 'owner' && e.otherOwners === 0);
   if (stuck) throw new ApiError('sole_owner', `Make someone else an owner of ${stuck.name}, or delete it, first`);
   const alone = mine.filter((e) => e.others === 0).map((e) => e.id);
+  const forget = await forgetPlan(db, userId);
   await commit(db, [
+    ...forget,
     ...alone.map((id) => markForPurge(db, id)),
     db.delete(t.entityMembers).where(eq(t.entityMembers.userId, userId)),
     db.delete(t.authSession).where(eq(t.authSession.userId, userId)),

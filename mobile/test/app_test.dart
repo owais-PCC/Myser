@@ -117,6 +117,12 @@ void main() {
     expect(find.text('Delete'), findsNothing);
   });
 
+  testWidgets('without a plan the books can be seen, but nothing added', (tester) async {
+    await open(tester, Fake(viewOnly: 'plan', plan: const {'status': 'ended', 'plan': null, 'ends_at': '2026-10-01T00:00:00.000Z'}));
+    expect(find.textContaining('Your free month is over.'), findsOneWidget);
+    expect(dock('Add'), findsNothing);
+  });
+
   testWidgets('a kind of transaction added later does not break the list', (tester) async {
     final fake = Fake();
     fake.saved.add(transaction('Later', kind: 'barter', direction: 'sideways'));

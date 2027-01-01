@@ -546,3 +546,61 @@ export const auditLog = sqliteTable('audit_log', {
   after: text('after', { mode: 'json' }),
   createdAt: text('created_at').notNull(),
 }, (t) => [index('audit_log_target').on(t.entityId, t.targetId)]);
+
+// ---------------------------------------------------------------- plans (ADR-042)
+
+/** What a login may use. There is no row until its first set of books starts the free month. */
+export const userPlans = sqliteTable('user_plans', {
+  userId: text('user_id').primaryKey(),
+  superUser: bool('super_user').notNull().default(false),
+  trialEndsAt: text('trial_ends_at'),
+  plan: text('plan', { enum: ['home', 'solo', 'business'] }),
+  paidUntil: text('paid_until'),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => [
+  check('user_plans_plan', sql`${t.plan} IN ('home', 'solo', 'business')`),
+  check('user_plans_paid', sql`${t.paidUntil} IS NULL OR ${t.plan} IS NOT NULL`),
+]);
+
+/** Kept after the login is deleted, because it is a record of money received. */
+export const planPayments = sqliteTable('plan_payments', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  plan: text('plan', { enum: ['home', 'solo', 'business'] }).notNull(),
+  period: text('period', { enum: ['month', 'year'] }).notNull(),
+  amountMinor: integer('amount_minor').notNull(),
+  currency: text('currency', { enum: ['USD', 'PKR'] }).notNull(),
+  method: text('method'), // its name when the payment was made
+  reference: text('reference'),
+  status: text('status', { enum: ['waiting', 'received', 'declined', 'refunded', 'withdrawn'] }).notNull().default('waiting'),
+  paidUntil: text('paid_until'),
+  handledBy: text('handled_by'),
+  handledAt: text('handled_at'),
+  requestKey: text('request_key').notNull(),
+  createdAt: text('created_at').notNull(),
+}, (t) => [
+  index('plan_payments_user').on(t.userId),
+  index('plan_payments_status').on(t.status, t.createdAt),
+  uniqueIndex('plan_payments_waiting').on(t.userId).where(sql`${t.status} = 'waiting'`),
+  uniqueIndex('plan_payments_key').on(t.userId, t.requestKey),
+  check('plan_payments_status_known', sql`${t.status} IN ('waiting', 'received', 'declined', 'refunded', 'withdrawn')`),
+]);
+
+/** Where customers send the money, in the super users' words. */
+export const payMethods = sqliteTable('pay_methods', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  details: text('details').notNull(),
+  currency: text('currency', { enum: ['USD', 'PKR'] }).notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+/** What super users changed. */
+export const adminLog = sqliteTable('admin_log', {
+  id: text('id').primaryKey(),
+  adminId: text('admin_id').notNull(),
+  userId: text('user_id'),
+  action: text('action').notNull(),
+  details: text('details', { mode: 'json' }),
+  createdAt: text('created_at').notNull(),
+}, (t) => [index('admin_log_user').on(t.userId)]);

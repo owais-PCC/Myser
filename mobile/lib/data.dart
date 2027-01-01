@@ -39,8 +39,10 @@ class Books extends AsyncNotifier<Entity?> {
 final entityProvider = Provider<Entity>((ref) => ref.watch(booksProvider).requireValue!);
 
 extension Rights on Entity {
-  bool get canPost => role != Role.viewer && role is RoleKnown;
-  bool get canManage => role == Role.owner || role == Role.admin;
+  /// Without a plan that covers them, the books can only be looked at (ADR-042).
+  bool get canPost => role != Role.viewer && role is RoleKnown && viewOnly == null;
+  bool get runs => role == Role.owner || role == Role.admin;
+  bool get canManage => runs && viewOnly == null;
   bool get isBusiness => kind == EntityKind.business;
   String get currency => baseCurrency.value;
 }

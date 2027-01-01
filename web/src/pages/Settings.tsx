@@ -6,6 +6,7 @@ import { api } from '@/api/client';
 import { useBooks } from '@/api/queries';
 import { BusinessSettings } from '@/components/BusinessSettings';
 import { Members } from '@/components/Members';
+import { PlanCard } from '@/components/PlanNotice';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/dialog';
 import { DateInput } from '@/components/ui/date-input';
@@ -44,7 +45,7 @@ export function Settings() {
       }
       await client.invalidateQueries({ queryKey: ['me'] });
       toast.success(`${entity.name} was deleted`);
-      navigate('/', { replace: true });
+      navigate('/open', { replace: true });
     },
   });
 
@@ -68,6 +69,7 @@ export function Settings() {
       </Card>
       {entity.kind === 'business' && <BusinessSettings />}
       <Members />
+      <PlanCard me={me} />
       <Card className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm">
         <div><p className="font-medium">{me.name}</p><p className="text-muted-foreground wrap-anywhere">{me.email}</p></div>
         <Button variant="outline" onClick={() => void signOut(client)}>Sign out</Button>

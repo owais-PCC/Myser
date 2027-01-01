@@ -3,6 +3,7 @@ import * as z from 'zod';
 import { connect } from '../db/client.ts';
 import { isCurrency, isTimezone } from '../lib/util.ts';
 import * as repo from '../repo/entities.ts';
+import { planOf } from '../repo/plans.ts';
 import { field, readBody, readWrite, scopeFor, type AppEnv, type Ctx } from './http.ts';
 
 const currency = z.string().refine(isCurrency, 'Not an ISO 4217 currency code');
@@ -46,7 +47,9 @@ function purgeLater(c: Ctx, ids: string[]) {
 export const account = new Hono<AppEnv>()
   .get('/me', async (c) => {
     const { id, email, name } = c.get('user');
-    return c.json({ id, email, name, entities: await repo.listEntities(c.get('db'), id) });
+    const db = c.get('db');
+    const [plan, entities] = await Promise.all([planOf(db, id), repo.listEntities(db, id)]);
+    return c.json({ id, email, name, plan, entities });
   })
   .delete('/me', async (c) => {
     purgeLater(c, await repo.deleteUser(c.get('db'), c.get('user').id));
@@ -69,26 +72,27 @@ export const entity = new Hono<AppEnv>()
   })
   .patch('/', async (c) => c.json(await repo.updateEntity(scopeFor(c, 'admin'), await readBody(c, entityUpdate))))
   .delete('/', async (c) => {
-    const s = scopeFor(c, 'owner');
+    const s = scopeFor(c, 'owner', { withoutPlan: true });
     await repo.deleteEntity(s);
     purgeLater(c, [s.entity.id]);
     return c.body(null, 202);
   })
   .get('/members', async (c) => c.json({ data: await repo.listMembers(scopeFor(c, 'viewer')) }))
   .patch('/members/:userId', async (c) => {
-    const s = scopeFor(c, 'admin');
+    // Without a plan, the books can still be handed to someone who has one.
+    const s = scopeFor(c, 'admin', { withoutPlan: true });
     return c.json(await repo.updateMember(s, c.req.param('userId'), (await readBody(c, z.strictObject({ role }))).role));
   })
   .delete('/members/:userId', async (c) => {
     await repo.removeMember(scopeFor(c, 'viewer'), c.req.param('userId'));
     return c.body(null, 204);
   })
-  .get('/invites', async (c) => c.json({ data: await repo.listInvites(scopeFor(c, 'admin')) }))
+  .get('/invites', async (c) => c.json({ data: await repo.listInvites(scopeFor(c, 'admin', { withoutPlan: true })) }))
   .post('/invites', async (c) => {
     const s = scopeFor(c, 'admin');
     return c.json(await repo.createInvite(s, await readBody(c, invite), c.env.WEB_ORIGIN), 201);
   })
   .delete('/invites/:inviteId', async (c) => {
-    await repo.revokeInvite(scopeFor(c, 'admin'), c.req.param('inviteId'));
+    await repo.revokeInvite(scopeFor(c, 'admin', { withoutPlan: true }), c.req.param('inviteId'));
     return c.body(null, 204);
   });

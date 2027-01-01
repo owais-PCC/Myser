@@ -14,7 +14,13 @@ export type Role = (typeof schema.entityMembers.$inferSelect)['role'];
 export const connect = (d1: D1Database): Db => drizzle(d1, { schema });
 
 /** Who is acting, on which books. Every repository function takes one. */
-export type Scope = { db: Db; userId: string; entity: Entity; role: Role };
+export type Scope = {
+  db: Db; userId: string; entity: Entity; role: Role;
+  /** How many people the owners' plans allow in these books; 0 if none covers them. */
+  seats: number;
+  /** Why this user can only look: no plan covers the books, or the plan has room for fewer people. */
+  viewOnly: 'plan' | 'people' | null;
+};
 
 export type Operation = { key: string; hash: string };
 

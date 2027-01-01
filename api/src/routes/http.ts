@@ -69,9 +69,15 @@ export async function readWrite<T extends z.ZodType>(c: Ctx, schema: T): Promise
 
 const RANK: Record<Role, number> = { viewer: 0, bookkeeper: 1, admin: 2, owner: 3 };
 
-export function scopeFor(c: Ctx, least: Role): Scope {
+/** `withoutPlan` marks the few changes that stay possible when no plan covers the books. */
+export function scopeFor(c: Ctx, least: Role, { withoutPlan = false } = {}): Scope {
   const scope = c.get('scope');
   if (RANK[scope.role] < RANK[least]) throw new ApiError('forbidden', 'Your role does not allow this');
+  if (least !== 'viewer' && !withoutPlan && scope.viewOnly) {
+    throw new ApiError('plan_needed', scope.viewOnly === 'people'
+      ? 'The plan has no room for this many people, so you can only view these books'
+      : 'These books can only be viewed until an owner has a plan that covers them');
+  }
   return scope;
 }
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../plan.dart';
 import '../api/myser_api.dart' hide Problem;
 import '../charts.dart';
 import '../data.dart';
@@ -76,6 +77,7 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
             : AnimatedOpacity(
                 opacity: loaded.hasValue ? 1 : 0.45, duration: still(context) ? Duration.zero : const Duration(milliseconds: 200),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const _Plan(),
                   if (now) const _ForYou(),
                   Enter(child: _Figures(summary, now: now)),
                   Enter(order: 2, child: _Categories(summary)),
@@ -230,6 +232,29 @@ class _Figures extends ConsumerWidget {
         ]),
       ),
     );
+}
+
+/// Why nothing can be added, or that the plan ends soon.
+class _Plan extends ConsumerWidget {
+  const _Plan();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(meProvider).value;
+    final text = me == null ? null : planNotice(me.plan, ref.watch(entityProvider));
+    if (text == null) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(22)),
+        child: Row(spacing: 12, children: [
+          Icon(Icons.info_outline_rounded, color: scheme.onPrimaryContainer),
+          Expanded(child: Text(text, style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600))),
+        ]),
+      ),
+    );
+  }
 }
 
 /// Recurring entries that wait for an answer.

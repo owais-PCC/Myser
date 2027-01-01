@@ -2,6 +2,7 @@
 
 import 'currency.dart';
 import 'entity_kind.dart';
+import 'entity_view_only.dart';
 import 'id.dart';
 import 'role.dart';
 
@@ -26,6 +27,9 @@ class Entity {
     /// Nothing can be posted on or before this date.
     required this.lockedThrough,
     required this.role,
+
+    /// Set while the user can look at and download everything but add nothing. `plan`: no owner has a plan that covers these books. `people`: the plan has room for fewer people.
+    required this.viewOnly,
     required this.createdAt,
     this.additionalProperties = const {},
   });
@@ -46,6 +50,9 @@ class Entity {
     if (!json.containsKey("locked_through")) {
       throw ArgumentError("Missing required property: locked_through");
     }
+    if (!json.containsKey("view_only")) {
+      throw ArgumentError("Missing required property: view_only");
+    }
     return Entity(
       id: Id.fromJson(json["id"]),
       kind: EntityKind.fromJson(json["kind"]),
@@ -59,6 +66,7 @@ class Entity {
       invoiceDetails: json["invoice_details"] as String?,
       lockedThrough: json["locked_through"] as String?,
       role: Role.fromJson(json["role"]),
+      viewOnly: json["view_only"] == null ? null : EntityViewOnly.fromJson(json["view_only"]),
       createdAt: DateTime.parse(json["created_at"] as String).toUtc(),
       additionalProperties: {
         for (final entry in json.entries)
@@ -95,6 +103,9 @@ class Entity {
 
   final Role role;
 
+  /// Set while the user can look at and download everything but add nothing. `plan`: no owner has a plan that covers these books. `people`: the plan has room for fewer people.
+  final EntityViewOnly? viewOnly;
+
   final DateTime createdAt;
 
   static const _knownKeys = <String>{
@@ -110,6 +121,7 @@ class Entity {
     "invoice_details",
     "locked_through",
     "role",
+    "view_only",
     "created_at",
   };
 
@@ -130,6 +142,7 @@ class Entity {
     "invoice_details": this.invoiceDetails,
     "locked_through": this.lockedThrough,
     "role": this.role.toJson(),
+    "view_only": this.viewOnly?.toJson(),
     "created_at": this.createdAt.toUtc().toIso8601String(),
   };
 }

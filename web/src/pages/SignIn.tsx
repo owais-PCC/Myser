@@ -41,7 +41,7 @@ function LocalSignIn() {
     mutationFn: (create: boolean) => (create ? session.signUp(email, password, email.split('@')[0]!) : session.signIn(email, password)),
     onSuccess: async () => {
       await client.resetQueries();
-      navigate('/', { replace: true });
+      navigate('/open', { replace: true });
     },
   });
   return (

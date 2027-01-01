@@ -25,7 +25,7 @@ export function InviteLink({ children }: { children: ReactNode }) {
 
 export function Invite({ me }: { me: Me }) {
   const token = keptInvite();
-  return token ? <Open key={token} token={token} me={me} /> : <Navigate to="/" replace />;
+  return token ? <Open key={token} token={token} me={me} /> : <Navigate to="/open" replace />;
 }
 
 function Open({ token, me }: { token: string; me: Me }) {
@@ -43,7 +43,7 @@ function Open({ token, me }: { token: string; me: Me }) {
   });
   const leave = () => {
     forgetInvite();
-    navigate('/', { replace: true });
+    navigate('/open', { replace: true });
   };
   const error = invite.error;
   const code = error instanceof ApiError ? error.code : undefined;

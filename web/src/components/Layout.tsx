@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 import { Brand } from './Brand';
 import { pagesFor, phonePagesFor } from './pages';
 import { NewMenu } from './NewMenu';
+import { PlanNotice } from './PlanNotice';
 import { Button } from './ui/button';
 import { LoadError, Skeleton } from './ui/misc';
 import { Select } from './ui/select';
@@ -18,7 +19,7 @@ export function Layout({ me }: { me: Me }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [adding, setAdding] = useState(false);
-  const canPost = entity !== undefined && entity.role !== 'viewer';
+  const canPost = entity !== undefined && entity.role !== 'viewer' && !entity.view_only;
   const ready = canPost && accounts.data !== undefined;
 
   useEffect(() => {
@@ -38,9 +39,9 @@ export function Layout({ me }: { me: Me }) {
     return () => document.removeEventListener('keydown', listen);
   }, [ready]);
 
-  if (!entity) return <Navigate to="/" replace />;
+  if (!entity) return <Navigate to="/open" replace />;
   const books: Books | undefined = accounts.data && {
-    me, entity, accounts: accounts.data, canPost, canManage: entity.role === 'owner' || entity.role === 'admin',
+    me, entity, accounts: accounts.data, canPost, canManage: !entity.view_only && (entity.role === 'owner' || entity.role === 'admin'),
   };
   const switcher = (className: string) => (
     <Select label={<span className="sr-only">Books</span>} className={className} value={entity.id} onChange={(v) => navigate(v === 'new' ? '/new' : `/e/${v}`)}>
@@ -73,7 +74,7 @@ export function Layout({ me }: { me: Me }) {
       </header>
 
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl min-w-0 p-4 pb-32 outline-none md:p-8 print:max-w-none print:p-0">
-        {books ? <BooksContext value={books}><div key={pathname} className="enter"><Outlet /></div></BooksContext>
+        {books ? <BooksContext value={books}><PlanNotice me={me} entity={entity} /><div key={pathname} className="enter"><Outlet /></div></BooksContext>
           : accounts.error ? <LoadError error={accounts.error} retry={() => void accounts.refetch()} />
             : <div className="grid gap-4"><Skeleton className="h-72 rounded-[2rem]" /><Skeleton className="h-28" /><Skeleton className="h-64" /></div>}
       </main>

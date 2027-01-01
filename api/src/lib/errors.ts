@@ -3,6 +3,7 @@ export type FieldError = { path: string; message: string };
 const STATUS = {
   unauthenticated: 401,
   forbidden: 403,
+  plan_needed: 403,
   not_found: 404,
   period_locked: 409,
   already_replaced: 409,
@@ -17,6 +18,8 @@ const STATUS = {
   already_paid: 409,
   currency_fixed: 409,
   sole_owner: 409,
+  plan_limit: 409,
+  payment_waiting: 409,
   already_member: 409,
   email_mismatch: 409,
   invite_expired: 409,
@@ -60,6 +63,7 @@ export function fromDatabase(error: unknown): unknown {
   if (text.includes('document changed meanwhile') || text.includes('issued document is immutable')) return changedMeanwhile();
   if (text.includes('document has payments')) return hasPayments();
   if (text.includes('document cannot be paid') || text.includes('allocation needs a source') || /UNIQUE.*allocations/.test(text)) return new ApiError('already_paid', 'Someone just paid, used or voided this. Reload to see what is left.');
+  if (/UNIQUE.*plan_payments\.user_id/.test(text)) return new ApiError('payment_waiting', 'You already told us about a payment. We are checking it.');
   return error;
 }
 

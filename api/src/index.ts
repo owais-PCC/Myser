@@ -10,7 +10,9 @@ import { runJobs } from './repo/jobs.ts';
 import { books } from './routes/books.ts';
 import { business } from './routes/business.ts';
 import { account, entity } from './routes/entities.ts';
+import { admin, plan } from './routes/plans.ts';
 import type { AppEnv } from './routes/http.ts';
+import { page } from './site.ts';
 
 export const app = new Hono<AppEnv>();
 
@@ -19,7 +21,8 @@ app.onError((error, c) => {
   console.error(c.req.method, c.req.path, error);
   return new ApiError('internal', 'Something went wrong on our side').toResponse();
 });
-app.notFound(() => notFound('Page').toResponse());
+app.notFound((c) => (c.env.ASSETS && ['GET', 'HEAD'].includes(c.req.method) && !/^\/(v1|auth|health)(\/|$)/.test(c.req.path)
+  ? page(c.req.raw, c.env.ASSETS) : notFound('Page').toResponse()));
 
 app.use('*', (c, next) =>
   cors({
@@ -60,6 +63,8 @@ app.use('/v1/entities/:entityId/*', async (c, next) => {
 });
 
 app.route('/v1', account);
+app.route('/v1/plan', plan);
+app.route('/v1/admin', admin);
 app.route('/v1/entities/:entityId', entity);
 app.route('/v1/entities/:entityId', books);
 app.route('/v1/entities/:entityId', business);

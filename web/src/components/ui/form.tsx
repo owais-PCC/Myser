@@ -1,4 +1,6 @@
 import { useId, type ComponentProps, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { ApiError } from '@/api/client';
 import { cn } from '@/lib/cn';
 
 export const control = 'w-full min-w-0 rounded-lg border border-transparent bg-foreground/6 text-base transition-colors hover:bg-foreground/9 focus-visible:bg-transparent sm:text-sm aria-invalid:border-destructive disabled:opacity-60';
@@ -42,6 +44,7 @@ export function FormError({ error }: { error: unknown }) {
   return (
     <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
       {error instanceof Error ? error.message : String(error)}
+      {error instanceof ApiError && error.code.startsWith('plan_') && <> <Link to="/my-plan" className="font-medium underline underline-offset-4">See plans</Link></>}
     </p>
   );
 }

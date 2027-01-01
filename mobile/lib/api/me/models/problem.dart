@@ -8,7 +8,7 @@ class Problem {
     required this.title,
     required this.status,
 
-    /// Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, balance_differs, currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal.
+    /// Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, balance_differs, currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, plan_needed, plan_limit, payment_waiting, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal.
     required this.code,
     this.detail,
     this.errors,
@@ -35,7 +35,7 @@ class Problem {
 
   final int status;
 
-  /// Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, balance_differs, currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal.
+  /// Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, balance_differs, currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, plan_needed, plan_limit, payment_waiting, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal.
   final String code;
 
   final String? detail;

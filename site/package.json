@@ -1,0 +1,6 @@
+{
+  "name": "myserly-site",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs", "check": "NODE_PATH=$(npm root -g) node check.cjs" }
+}

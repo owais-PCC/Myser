@@ -31,7 +31,7 @@ export function Welcome({ me }: { me: Me }) {
   });
   return (
     <Stage title={first ? `Welcome, ${me.name.split(' ')[0]}` : 'New set of books'}
-      text={first ? 'Set up your books. You can add more later, for a business or for the family.' : 'Kept separate from your others.'}>
+      text={first ? 'Set up your first books, and your free month starts. Everything is included, and you don’t need a card.' : 'Kept separate from your others.'}>
       <Card className="p-6">
         <form noValidate className="grid gap-4" onSubmit={(e) => {
           e.preventDefault();
@@ -55,7 +55,7 @@ export function Welcome({ me }: { me: Me }) {
           <Button type="submit" busy={create.isPending}>{first ? 'Start' : 'Create'}</Button>
         </form>
       </Card>
-      {!first && <Link to="/" className="justify-self-center text-sm text-accent-foreground underline-offset-4 hover:underline">Cancel</Link>}
+      {!first && <Link to="/open" className="justify-self-center text-sm text-accent-foreground underline-offset-4 hover:underline">Cancel</Link>}
     </Stage>
   );
 }

@@ -29,7 +29,9 @@ Map<String, Object?> transaction(String name, {String kind = 'expense', String d
 
 /// A server that keeps what is saved, enough for the screens.
 class Fake {
-  Fake({this.role = 'owner', this.books = true, this.members = const ['Ali Khan']});
+  Fake({this.role = 'owner', this.books = true, this.members = const ['Ali Khan'], this.viewOnly, this.plan = const {'status': 'trial', 'plan': null, 'ends_at': '2099-01-01T00:00:00.000Z'}});
+  final String? viewOnly;
+  final Map<String, Object?> plan;
   final List<String> members;
   final String role;
   final bool books;
@@ -51,9 +53,9 @@ class Fake {
     if (offline) throw http.ClientException('no route');
     if (fail != null) return http.Response(jsonEncode({'title': 'The books are locked', 'status': fail, 'code': 'period_locked'}), fail!);
     final path = r.url.path.replaceFirst('/v1', '').replaceFirst('/entities/$id', '');
-    final entity = {'id': id, 'kind': 'personal', 'name': 'Home', 'country': 'PK', 'base_currency': 'PKR', 'timezone': 'Asia/Karachi', 'fiscal_year_start_month': 7, 'tax_registered': false, 'tax_number': null, 'invoice_details': null, 'locked_through': null, 'role': role, 'created_at': '2026-10-01T00:00:00Z'};
+    final entity = {'id': id, 'kind': 'personal', 'name': 'Home', 'country': 'PK', 'base_currency': 'PKR', 'timezone': 'Asia/Karachi', 'fiscal_year_start_month': 7, 'tax_registered': false, 'tax_number': null, 'invoice_details': null, 'locked_through': null, 'role': role, 'view_only': viewOnly, 'created_at': '2026-10-01T00:00:00Z'};
     final Object body = switch ((r.method, path)) {
-      ('GET', '/me') => {'id': 'u', 'email': 'a@example.com', 'name': 'Ali Khan', 'entities': [if (books) entity]},
+      ('GET', '/me') => {'id': 'u', 'email': 'a@example.com', 'name': 'Ali Khan', 'plan': plan, 'entities': [if (books) entity]},
       ('GET', '/accounts') => {'data': [account('Cash', 'asset', balance: 500000), account('Dollars', 'asset', currency: 'USD'), account('Food', 'expense'), account('Salary', 'income')]},
       ('GET', '/summary') => {'from': '2026-10-01', 'to': '2026-10-31', 'income_minor': 9000000, 'spending_minor': 45000, 'saved_minor': 8955000, 'net_worth_minor': 500000, 'categories': [{'account_id': 'Food', 'type': 'expense', 'amount_minor': 45000}], 'months': <Object?>[]},
       ('GET', '/budgets') => {'month': '2026-10', 'spending_minor': 45000, 'overall': budget == null ? null : {'from_month': '2026-10', 'budget_minor': budget, 'spent_minor': 45000, 'remaining_minor': budget! - 45000}, 'categories': <Object?>[], 'categories_budget_minor': 0, 'unbudgeted_spending_minor': 45000},

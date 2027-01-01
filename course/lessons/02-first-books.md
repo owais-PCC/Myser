@@ -26,6 +26,8 @@ After your first sign-in Myserly asks what the books are for. To add another set
 
 You now have a wallet account called Cash and a list of common categories.
 
+Your first books also start your **free month**. Everything is included, and you don't need a card. What comes after it is in [lesson 20](20-plans.html).
+
 :::practice
 Create a second set of books to practise in.
 

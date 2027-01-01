@@ -25,6 +25,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's plan, their payments for it, and where to send money */
+        get: operations["getPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plan/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say that a plan was paid for
+         * @description A super user checks that the money arrived, and the plan starts then. Without `method_id` it only asks for the plan, for when there is no way to pay in this currency yet. One can wait at a time (`payment_waiting`).
+         */
+        post: operations["askForPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plan/payments/{paymentId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                paymentId: components["parameters"]["PlanPaymentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back a payment that is still waiting */
+        post: operations["withdrawPlanPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many users each kind of plan has, and the money received */
+        get: operations["adminOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Users, newest first */
+        get: operations["adminListUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        /** One user, with payments and what super users changed */
+        get: operations["adminGetUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Give a plan or free time, or make someone a super user
+         * @description The last super user can't be removed (`sole_owner`).
+         */
+        patch: operations["adminChangeUser"];
+        trace?: never;
+    };
+    "/admin/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payments for plans, newest first */
+        get: operations["adminListPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/payments/{paymentId}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                paymentId: components["parameters"]["PlanPaymentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm, decline or refund a payment
+         * @description Confirming starts the plan or adds to it. Declining and refunding don't change the plan.
+         */
+        post: operations["adminDecidePayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/pay-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a way to pay */
+        post: operations["adminAddPayMethod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/pay-methods/{methodId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                methodId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a way to pay */
+        put: operations["adminSavePayMethod"];
+        post?: never;
+        /** Remove a way to pay */
+        delete: operations["adminRemovePayMethod"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/entities": {
         parameters: {
             query?: never;
@@ -1296,7 +1485,167 @@ export interface components {
             /** Format: email */
             email: string;
             name: string;
+            plan: components["schemas"]["MyPlan"];
             entities: components["schemas"]["Entity"][];
+        };
+        /** @enum {string} */
+        PlanId: "home" | "solo" | "business";
+        /**
+         * @description `super`: needs no plan. `late`: the paid time is over, but everything works for a few more days. `none`: the free month starts with the first set of books.
+         * @enum {string}
+         */
+        PlanStatus: "super" | "paid" | "trial" | "late" | "ended" | "none";
+        MyPlan: {
+            status: components["schemas"]["PlanStatus"];
+            /** @enum {string|null} */
+            plan: "home" | "solo" | "business" | null;
+            /**
+             * Format: date-time
+             * @description When adding stops, or stopped.
+             */
+            ends_at: string | null;
+        };
+        /** @enum {string} */
+        PlanPaymentStatus: "waiting" | "received" | "declined" | "refunded" | "withdrawn";
+        /** @enum {string} */
+        PlanCurrency: "USD" | "PKR";
+        PlanPaymentInput: {
+            plan: components["schemas"]["PlanId"];
+            /** @enum {string} */
+            period: "month" | "year";
+            currency: components["schemas"]["PlanCurrency"];
+            method_id?: string | null;
+            /** @description The number of the transfer. Required with `method_id`. */
+            reference?: string | null;
+        };
+        PlanPayment: {
+            id: components["schemas"]["Id"];
+            plan: components["schemas"]["PlanId"];
+            /** @enum {string} */
+            period: "month" | "year";
+            amount_minor: components["schemas"]["PositiveMinor"];
+            currency: components["schemas"]["PlanCurrency"];
+            method: string | null;
+            reference: string | null;
+            status: components["schemas"]["PlanPaymentStatus"];
+            /** Format: date-time */
+            paid_until: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            handled_at: string | null;
+        };
+        PayMethodInput: {
+            /** @example Easypaisa */
+            name: string;
+            /** @description What the customer needs: account name, number, bank. */
+            details: string;
+            currency: components["schemas"]["PlanCurrency"];
+        };
+        PayMethod: {
+            id: components["schemas"]["Id"];
+            name: string;
+            details: string;
+            currency: components["schemas"]["PlanCurrency"];
+        };
+        PlanPage: {
+            status: components["schemas"]["PlanStatus"];
+            /** @enum {string|null} */
+            plan: "home" | "solo" | "business" | null;
+            /** Format: date-time */
+            ends_at: string | null;
+            methods: components["schemas"]["PayMethod"][];
+            payments: components["schemas"]["PlanPayment"][];
+        };
+        /** @description The name and email are null once the login was deleted. */
+        AdminPayment: {
+            id: components["schemas"]["Id"];
+            plan: components["schemas"]["PlanId"];
+            /** @enum {string} */
+            period: "month" | "year";
+            amount_minor: components["schemas"]["PositiveMinor"];
+            currency: components["schemas"]["PlanCurrency"];
+            method: string | null;
+            reference: string | null;
+            status: components["schemas"]["PlanPaymentStatus"];
+            /** Format: date-time */
+            paid_until: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            handled_at: string | null;
+            user_id: string;
+            name: string | null;
+            email: string | null;
+        };
+        AdminOverview: {
+            users: {
+                super: number;
+                paid: number;
+                trial: number;
+                late: number;
+                ended: number;
+                none: number;
+            };
+            waiting_payments: number;
+            received: {
+                currency: components["schemas"]["PlanCurrency"];
+                /** Format: int64 */
+                total_minor: number;
+                /** Format: int64 */
+                this_month_minor: number;
+            }[];
+            methods: components["schemas"]["PayMethod"][];
+        };
+        AdminUser: {
+            id: string;
+            name: string;
+            email: string;
+            status: components["schemas"]["PlanStatus"];
+            /** @enum {string|null} */
+            plan: "home" | "solo" | "business" | null;
+            /** Format: date-time */
+            ends_at: string | null;
+            /** Format: date-time */
+            paid_until: string | null;
+            /** Format: date-time */
+            trial_ends_at: string | null;
+            personal_books: number;
+            business_books: number;
+            /** Format: date-time */
+            joined_at: string;
+            /** Format: date-time */
+            seen_at: string | null;
+        };
+        AdminUserDetails: {
+            id: string;
+            name: string;
+            email: string;
+            status: components["schemas"]["PlanStatus"];
+            /** @enum {string|null} */
+            plan: "home" | "solo" | "business" | null;
+            /** Format: date-time */
+            ends_at: string | null;
+            /** Format: date-time */
+            paid_until: string | null;
+            /** Format: date-time */
+            trial_ends_at: string | null;
+            personal_books: number;
+            business_books: number;
+            /** Format: date-time */
+            joined_at: string;
+            /** Format: date-time */
+            seen_at: string | null;
+            payments: components["schemas"]["PlanPayment"][];
+            changes: {
+                action: string;
+                details: {
+                    [key: string]: unknown;
+                } | null;
+                by: string | null;
+                /** Format: date-time */
+                at: string;
+            }[];
         };
         EntityCreate: {
             /** @enum {string} */
@@ -1345,6 +1694,11 @@ export interface components {
              */
             locked_through: string | null;
             role: components["schemas"]["Role"];
+            /**
+             * @description Set while the user can look at and download everything but add nothing. `plan`: no owner has a plan that covers these books. `people`: the plan has room for fewer people.
+             * @enum {string|null}
+             */
+            view_only: "plan" | "people" | null;
             /** Format: date-time */
             created_at: string;
         };
@@ -2374,7 +2728,7 @@ export interface components {
         Problem: {
             title: string;
             status: number;
-            /** @description Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, balance_differs, currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal. */
+            /** @description Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, balance_differs, currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, plan_needed, plan_limit, payment_waiting, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal. */
             code: string;
             detail?: string;
             errors?: {
@@ -2394,7 +2748,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description The caller's role does not allow this */
+        /** @description The caller's role does not allow this, or no plan covers the books (`plan_needed`) */
         Forbidden: {
             headers: {
                 [name: string]: unknown;
@@ -2451,6 +2805,7 @@ export interface components {
         ContactId: components["schemas"]["Id"];
         TaxRateId: components["schemas"]["Id"];
         DocumentId: components["schemas"]["Id"];
+        PlanPaymentId: components["schemas"]["Id"];
         /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
         IdempotencyKey: string;
         /** @description First date included. */
@@ -2508,6 +2863,338 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    getPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    askForPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanPaymentInput"];
+            };
+        };
+        responses: {
+            /** @description Waiting for a super user */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanPayment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    withdrawPlanPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                paymentId: components["parameters"]["PlanPaymentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    adminOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOverview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    adminListUsers: {
+        parameters: {
+            query?: {
+                /** @description Part of a name or email. */
+                q?: string;
+                status?: components["schemas"]["PlanStatus"];
+                /** @description `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminUser"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    adminGetUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    adminChangeUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    super_user?: boolean;
+                    plan?: components["schemas"]["PlanId"];
+                    /** Format: date-time */
+                    paid_until?: string | null;
+                    /** Format: date-time */
+                    trial_ends_at?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    adminListPayments: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["PlanPaymentStatus"];
+                /** @description `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminPayment"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    adminDecidePayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                paymentId: components["parameters"]["PlanPaymentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "received" | "declined" | "refunded";
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPayment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    adminAddPayMethod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayMethodInput"];
+            };
+        };
+        responses: {
+            /** @description Added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayMethod"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    adminSavePayMethod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                methodId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayMethodInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayMethod"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    adminRemovePayMethod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                methodId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     createEntity: {
         parameters: {
             query?: never;
@@ -2534,6 +3221,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Invalid"];
         };

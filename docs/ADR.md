@@ -50,7 +50,9 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [038](#adr-038) | Excel is read by the server, PDFs by the device | 2027-01-01 | Accepted |
 | [039](#adr-039) | A balance check is kept only when it agrees | 2027-01-01 | Accepted |
 | [040](#adr-040) | Dropdowns and calendars of our own on the website | 2027-01-01 | Accepted |
-| [041](#adr-041) | The course is a static folder made from this repository | 2027-01-01 | Accepted |
+| [041](#adr-041) | The course is a static folder made from this repository | 2027-01-01 | Accepted, its address replaced by [043](#adr-043) |
+| [042](#adr-042) | Free month, three plans, payments confirmed by hand, super users | 2027-01-01 | Accepted |
+| [043](#adr-043) | Website, course and web app at one address, from one Worker | 2027-01-01 | Accepted |
 
 ---
 
@@ -510,6 +512,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Consequences.** On phones, the website no longer opens the system's own pickers. The phone app is not affected.
 
+<a id="adr-041"></a>
 ## ADR-041: The course is a static folder made from this repository
 
 2027-01-01 · Accepted
@@ -521,3 +524,35 @@ What we decided, when, and why. Newest decisions are at the bottom.
 **Why.** A course is only useful while it matches the software. Next to the code, a change to a screen and its lesson can go together, and the pictures and answers can be made and checked again with one command. Plain files work on any website, and search engines and AI assistants can read them without running scripts.
 
 **Consequences.** A change to a screen, a button's name or a rule should update its lesson in the same change. The course has its own address on the company website and isn't part of the app's deployment.
+
+<a id="adr-042"></a>
+## ADR-042: Free month, three plans, payments confirmed by hand, super users
+
+2027-01-01 · Accepted
+
+**Decision.**
+- The first set of books starts a free month (31 days) with everything and without a card. After it, or 7 days after a paid period, the books can be viewed and downloaded but not changed. Nothing is deleted.
+- Three plans: Home, Solo and Business. They differ in the number of books and people, and in business books. Prices and limits are only in `api/src/ledger/plans.ts`, which the server, the web app and the website share.
+- The **owner's** plan covers the books; the people they invite need none. With more books or people than the plan allows, the oldest ones keep working and the rest can only view.
+- Nothing renews by itself. The customer sends the money by bank transfer or wallet and enters its number. A super user confirms it, and the plan starts.
+- Super users need no plan. They see who has which plan, confirm payments, give plans or free time, edit the ways to pay, and make others super users. Each such step is kept in `admin_log`. They can't open other people's books there. The last super user can't be removed. The first is made with `api/scripts/super-user.mjs`.
+- The phone app says what plan there is, but shows no prices and no way to buy.
+
+**Why.** The owner wants a trial without a card, plans well below the price of QuickBooks, and control over who pays. Stripe doesn't serve businesses in Pakistan, and transfers and wallets are how people there pay. Locking people out of their own records would be wrong, and would make them afraid to start. Google and Apple require their own payments, with a share for them, for anything sold inside an app.
+
+**Consequences.** Someone has to check payments by hand, which is fine for the first customers and not for thousands. Card payments through a seller of record, for example Paddle, can later set the same `paid_until`. Myserly sends no emails, so people learn that a plan ends from the notice above their books.
+
+<a id="adr-043"></a>
+## ADR-043: Website, course and web app at one address, from one Worker
+
+2027-01-01 · Accepted. Replaces where ADR-041 puts the course.
+
+**Decision.**
+- `/` is the front page, `/plans` the plans, `/learn/` the course, and everything else the web app. `api/src/site.ts` decides. The web app no longer has a page at `/`; its start is `/open`.
+- The website is plain HTML made by `site/build.mjs`, without a framework. One deploy builds and checks all of it.
+- Deploys with `--pack` put pictures and the PDF into a storage bucket, named after their content, because a free Worker may only be 3 MB.
+- Search engines are kept out of the test address.
+
+**Why.** A visitor becomes a customer without changing the address or signing in twice, and there is one thing to host, deploy and move to a new domain. Plain pages open fast on slow phones and can be read by search engines and AI assistants.
+
+**Consequences.** A mistake on the website is fixed with a deploy of everything. After a move to another domain the course must be built again, because its files contain the address; the deploy does that.

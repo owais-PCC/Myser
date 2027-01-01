@@ -11,6 +11,7 @@ import './index.css';
 import { WORDS } from './lib/documents';
 import { keptInvite } from './lib/invite';
 import { Accounts } from './pages/Accounts';
+import { Admin } from './pages/Admin';
 import { Bank } from './pages/Bank';
 import { Budgets } from './pages/Budgets';
 import { Contacts } from './pages/Contacts';
@@ -19,6 +20,7 @@ import { Documents } from './pages/Documents';
 import { DocumentView } from './pages/DocumentView';
 import { Invite, InviteLink } from './pages/Invite';
 import { More } from './pages/More';
+import { MyPlan } from './pages/MyPlan';
 import { Overview } from './pages/Overview';
 import { Recurring } from './pages/Recurring';
 import { Reports } from './pages/Reports';
@@ -45,7 +47,11 @@ function Home({ me }: { me: Me }) {
 
 const router = createBrowserRouter([
   { path: '/signin', element: <SignIn /> },
-  { path: '/', element: <SignedIn>{(me) => <Home me={me} />}</SignedIn> },
+  // Online, "/" is the front page of the website, which site/ makes.
+  { path: '/', element: <Navigate to="/open" replace /> },
+  { path: '/open', element: <SignedIn>{(me) => <Home me={me} />}</SignedIn> },
+  { path: '/my-plan', element: <SignedIn>{(me) => <MyPlan me={me} />}</SignedIn> },
+  { path: '/admin', element: <SignedIn>{(me) => (me.plan.status === 'super' ? <Admin me={me} /> : <Navigate to="/open" replace />)}</SignedIn> },
   { path: '/invite', element: <InviteLink><SignedIn>{(me) => <Invite me={me} />}</SignedIn></InviteLink> },
   { path: '/new', element: <SignedIn>{(me) => <Welcome me={me} />}</SignedIn> },
   {
@@ -70,7 +76,7 @@ const router = createBrowserRouter([
       { path: 'settings', element: <Settings /> },
     ],
   },
-  { path: '*', element: <Navigate to="/" replace /> },
+  { path: '*', element: <Navigate to="/open" replace /> },
 ]);
 
 createRoot(document.getElementById('root')!).render(
