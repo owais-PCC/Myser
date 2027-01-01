@@ -31,7 +31,7 @@ class _Part {
 /// Records an expense, income or transfer: amount, category, done. The rest is filled in and can be changed.
 /// The same screen changes one, and everything that repeats.
 class AddScreen extends ConsumerStatefulWidget {
-  const AddScreen({super.key, this.transaction, this.rule, this.due, this.repeating = false, this.receipt});
+  const AddScreen({super.key, this.transaction, this.rule, this.due, this.kind = EntryKind.expense, this.repeating = false, this.receipt});
 
   /// What to change.
   final Transaction? transaction;
@@ -40,6 +40,9 @@ class AddScreen extends ConsumerStatefulWidget {
   final RecurringRule? rule;
   final String? due;
   final bool repeating;
+
+  /// What to start with when adding something.
+  final EntryKind kind;
 
   /// A receipt to read and attach, for example shared from another app.
   final XFile? receipt;
@@ -54,7 +57,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
   final _notes = TextEditingController();
   final _worth = TextEditingController();
   final _received = TextEditingController();
-  var _kind = EntryKind.expense;
+  late var _kind = widget.kind;
   var _parts = [_Part()];
   int _at = 0;
   String _sent = '';

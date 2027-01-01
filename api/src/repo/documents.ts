@@ -379,7 +379,7 @@ export async function voidDocument(scope: Scope, id: string) {
   const { d, paid: paidMinor } = await find(scope, id);
   if (d.status === 'draft') throw new ApiError('wrong_kind', 'A draft is deleted, not voided');
   if (d.status === 'issued') {
-    if (paidMinor > 0) throw hasPayments();
+    if (paidMinor > 0) throw settles(d.type) ? new ApiError('has_payments', 'This credit was already used or paid back. Undo that first') : hasPayments();
     const corrected = await scope.db.select({ id: t.documents.id }).from(t.documents).where(and(eq(t.documents.correctsId, id), eq(t.documents.status, 'issued'))).limit(1);
     if (corrected.length) throw new ApiError('has_payments', 'Void the credit made for it first');
     const entry = (await findEntry(scope, d.entryId!))!;

@@ -29,7 +29,7 @@ export function MonthsChart({ months, currency }: { months: { month: string; inc
                 // More refunded than spent gives a bar below zero.
                 return (
                   <div key={s.key} className="relative h-full w-2/5 max-w-6">
-                    <div className={cn('absolute inset-x-0', at < zero ? 'rounded-b' : 'rounded-t', s.className)} style={{ bottom: `${Math.min(at, zero)}%`, height: `${Math.abs(at - zero)}%` }} />
+                    <div className={cn('absolute inset-x-0', at < zero ? 'grow-down rounded-b-lg' : 'grow-up rounded-t-lg', s.className)} style={{ animationDelay: `${i * 50}ms`, bottom: `${Math.min(at, zero)}%`, height: `${Math.abs(at - zero)}%` }} />
                   </div>
                 );
               })}

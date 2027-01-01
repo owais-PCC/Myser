@@ -57,6 +57,7 @@ class Details extends ConsumerWidget {
               child: Padding(padding: const EdgeInsets.only(bottom: 8), child: DefaultTextStyle.merge(style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w500), child: amount(x.number ?? words(x.type).one, x.amountMinor.value))),
             ),
         ])),
+      if (ref.watch(addedByProvider(t.createdBy)) case final by?) row('Added by', Text(by)),
       if (t.notes != null) row('Notes', Text(t.notes!)),
       if (t.recurringId != null) row('Repeats', const Text('Added by a recurring entry. Changes here are for this date only.')),
       if (t.items.isNotEmpty)

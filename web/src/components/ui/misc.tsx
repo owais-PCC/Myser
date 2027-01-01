@@ -3,7 +3,7 @@ import { cn } from '@/lib/cn';
 import { Button } from './button';
 
 export const Card = ({ className, ...props }: ComponentProps<'section'>) => (
-  <section className={cn('min-w-0 rounded-2xl border bg-card', className)} {...props} />
+  <section className={cn('min-w-0 rounded-2xl bg-card shadow-lift', className)} {...props} />
 );
 
 export const Skeleton = ({ className }: { className?: string }) => <div className={cn('animate-pulse rounded-lg bg-muted', className)} />;
@@ -26,10 +26,10 @@ export const LoadError = ({ error, retry }: { error: Error; retry: () => void })
 export function Segments<T extends string>({ label, value, options, onChange, className }:
   { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; className?: string }) {
   return (
-    <fieldset className={cn('flex rounded-lg bg-muted p-1', className)}>
+    <fieldset className={cn('flex rounded-full bg-foreground/6 p-1', className)}>
       <legend className="sr-only">{label}</legend>
       {options.map((o) => (
-        <label key={o.value} className="flex-1 cursor-pointer rounded-md px-3 py-1.5 text-center text-sm font-medium whitespace-nowrap text-muted-foreground has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-accent-foreground">
+        <label key={o.value} className="flex-1 cursor-pointer rounded-full px-4 py-1.5 text-center transition-colors duration-200 text-sm font-medium whitespace-nowrap text-muted-foreground has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-accent-foreground">
           <input type="radio" className="sr-only" name={label} checked={o.value === value} onChange={() => onChange(o.value)} />
           {o.label}
         </label>
@@ -40,14 +40,14 @@ export function Segments<T extends string>({ label, value, options, onChange, cl
 
 export const Title = ({ children, actions }: { children: ReactNode; actions?: ReactNode }) => (
   <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
-    <h1 className="text-xl font-semibold tracking-tight">{children}</h1>
+    <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{children}</h1>
     {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
   </div>
 );
 
 /** A category's icon on a soft tint of its own colour. */
 export const CategoryIcon = ({ icon, color, className }: { icon: string | null; color: string | null; className?: string }) => (
-  <span aria-hidden className={cn('grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-base', className)}
+  <span aria-hidden className={cn('grid size-10 shrink-0 place-items-center rounded-[0.875rem] bg-muted text-lg', className)}
     style={color ? { backgroundColor: `color-mix(in oklab, ${color} 18%, transparent)` } : undefined}>
     {icon ?? '•'}
   </span>

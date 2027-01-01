@@ -136,7 +136,9 @@ class _Hero extends ConsumerWidget {
     final income = summary?.incomeMinor.value ?? 0;
     final spent = summary?.spendingMinor.value ?? 0;
     // Against the limit when there is one, or else against what came in.
-    final limit = ref.watch(budgetsProvider(month)).value?.overall;
+    final business = entity.isBusiness;
+    final profit = summary?.savedMinor.value ?? 0;
+    final limit = business ? null : ref.watch(budgetsProvider(month)).value?.overall;
     final left = limit?.remainingMinor.value ?? 0;
     final time = still(context) ? Duration.zero : const Duration(milliseconds: 420);
     Widget arrow(IconData icon, String label, VoidCallback? onTap) => IconButton(
@@ -151,12 +153,12 @@ class _Hero extends ConsumerWidget {
         AnimatedSwitcher(
           duration: time, switchInCurve: settle, layoutBuilder: (child, before) => Stack(alignment: Alignment.centerLeft, children: [...before, ?child]),
           transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: SlideTransition(position: animation.drive(Tween(begin: const Offset(0, 0.5), end: Offset.zero)), child: child)),
-          child: Text('${entity.isBusiness ? 'Expenses' : 'Spent'} in ${showMonth(month)}', key: ValueKey(month), style: text.titleMedium),
+          child: Text('${!business ? 'Spent' : profit < 0 ? 'Loss' : 'Profit'} in ${showMonth(month)}', key: ValueKey((month, profit < 0)), style: text.titleMedium),
         ),
         const SizedBox(height: 4),
         SizedBox(
           width: double.infinity,
-          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(money(spent, entity.currency), style: text.displayLarge?.copyWith(fontSize: 60, height: 1.1))),
+          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(money(business ? profit.abs() : spent, entity.currency), style: text.displayLarge?.copyWith(fontSize: 60, height: 1.1))),
         ),
         const SizedBox(height: 20),
         ExcludeSemantics(
@@ -173,7 +175,8 @@ class _Hero extends ConsumerWidget {
         const SizedBox(height: 12),
         Row(spacing: 8, children: [
           Expanded(child: Text(
-            limit != null ? '${money(left.abs(), entity.currency)} ${left < 0 ? 'over' : 'left of'} your limit' : income > 0 ? 'of ${money(income, entity.currency)} that came in' : 'Nothing came in yet',
+            limit != null ? '${money(left.abs(), entity.currency)} ${left < 0 ? 'over' : 'left of'} your limit' : business && income > 0 ? 'Expenses took ${money(spent, entity.currency)} of ${money(income, entity.currency)}'
+                : income > 0 ? 'of ${money(income, entity.currency)} that came in' : 'Nothing came in yet',
             style: text.bodyMedium,
           )),
           arrow(Icons.chevron_left_rounded, 'Previous month', () => move(-1)),
@@ -194,30 +197,39 @@ class _Figures extends ConsumerWidget {
     final currency = ref.watch(entityProvider).currency;
     final text = Theme.of(context).textTheme;
     final entity = ref.watch(entityProvider);
-    int owed(String subtype) => ref.watch(accountsProvider).value?.where((a) => a.subtype == subtype).fold<int>(0, (sum, a) => sum + a.balanceMinor.value) ?? 0;
-    Widget figure(String label, int minor, Widget page) => Expanded(
-      child: Springy(
-        depth: 0.97, onTap: () => openPage<void>(context, page),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
-          Text(label, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(money(minor, currency), style: text.headlineSmall)),
-        ]),
-      ),
-    );
+    Widget owed(String label, {required bool sales}) {
+      final aged = ref.watch(agedProvider((sales: sales, date: today()))).value;
+      final late = aged?.buckets.skip(1).fold<int>(0, (sum, b) => sum + b.value) ?? 0;
+      return _figure(context, text, currency, label, aged?.totalMinor.value ?? 0, ReportsPage(view: sales ? 'invoice' : 'bill'), late: late);
+    }
+    Widget figure(String label, int minor, Widget page) => _figure(context, text, currency, label, minor, page);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
       child: Column(spacing: 16, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
           figure('Income', summary.incomeMinor.value, const ReportsPage()),
-          figure(now ? 'Net worth' : 'Net worth then', summary.netWorthMinor.value, entity.isBusiness ? const ReportsPage(view: 'sheet') : const AccountsPage()),
+          if (entity.isBusiness)
+            figure('Expenses', summary.spendingMinor.value, const ReportsPage())
+          else
+            figure(now ? 'Net worth' : 'Net worth then', summary.netWorthMinor.value, const AccountsPage()),
         ]),
         if (entity.isBusiness && now)
-          Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
-            figure('Customers owe you', owed('receivable'), const ReportsPage(view: 'invoice')), figure('You owe vendors', owed('payable'), const ReportsPage(view: 'bill')), //
-          ]),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [owed('Customers owe you', sales: true), owed('You owe vendors', sales: false)]),
       ]),
     );
   }
+
+  /// [late] is how much of it is overdue.
+  Widget _figure(BuildContext context, TextTheme text, String currency, String label, int minor, Widget page, {int late = 0}) => Expanded(
+      child: Springy(
+        depth: 0.97, onTap: () => openPage<void>(context, page),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+          Text(label, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(money(minor, currency), style: text.headlineSmall)),
+          if (late > 0) Text('${money(late, currency)} overdue', style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w600)),
+        ]),
+      ),
+    );
 }
 
 /// Recurring entries that wait for an answer.

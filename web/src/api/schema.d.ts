@@ -748,7 +748,7 @@ export interface paths {
         };
         /**
          * List invoices or bills
-         * @description Newest issue date first.
+         * @description Newest issue date first. Void ones stay in the list.
          */
         get: operations["listDocuments"];
         put?: never;
@@ -1166,6 +1166,8 @@ export interface components {
             color?: string;
             icon?: string;
             sort_order?: number;
+            /** @description Tax-deductible. Only for expense categories. */
+            deductible?: boolean;
         };
         AccountUpdate: {
             name?: string;
@@ -1174,6 +1176,8 @@ export interface components {
             icon?: string | null;
             sort_order?: number;
             archived?: boolean;
+            /** @description Only for expense categories. */
+            deductible?: boolean;
         };
         Account: {
             id: components["schemas"]["Id"];
@@ -1189,6 +1193,8 @@ export interface components {
             sort_order: number;
             /** @description The server posts to this account itself. */
             system: boolean;
+            /** @description An expense category marked as tax-deductible. */
+            deductible: boolean;
             archived: boolean;
             /** @description Current balance in the account's currency, positive in the everyday sense: money held, debt owed, income earned, amount spent. For categories this is the all-time total. */
             balance_minor: components["schemas"]["SignedMinor"];
@@ -1205,6 +1211,8 @@ export interface components {
             to: string;
             income_minor: components["schemas"]["SignedMinor"];
             spending_minor: components["schemas"]["SignedMinor"];
+            /** @description Income minus spending. For a business, its profit. */
+            saved_minor: components["schemas"]["SignedMinor"];
             /** @description What is owned minus what is owed on `to`, or today if that is earlier. Foreign accounts count at the value they were recorded at. */
             net_worth_minor: components["schemas"]["SignedMinor"];
             /** @description Largest first. Categories without an amount are left out. */
@@ -1291,6 +1299,8 @@ export interface components {
             months: components["schemas"]["Month"][];
             income: components["schemas"]["ReportSection"];
             spending: components["schemas"]["ReportSection"];
+            /** @description The part of spending in categories that are marked as tax-deductible now, whenever it was spent. */
+            deductible: components["schemas"]["ReportSection"];
             /** @description Income minus spending. */
             saved: {
                 total_minor: components["schemas"]["SignedMinor"];

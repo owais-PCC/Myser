@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useId, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
-const control = 'w-full min-w-0 rounded-lg border border-input bg-card text-base sm:text-sm aria-invalid:border-destructive disabled:opacity-60';
+const control = 'w-full min-w-0 rounded-lg border border-transparent bg-foreground/6 text-base transition-colors hover:bg-foreground/9 focus-visible:bg-transparent sm:text-sm aria-invalid:border-destructive disabled:opacity-60';
 
 type FieldProps = { label: ReactNode; hint?: ReactNode; error?: string | null; className?: string };
 
@@ -24,7 +24,7 @@ export function Input({ label, hint, error, className, inputClassName, ...props 
   const id = useId();
   return (
     <Field {...{ id, label, hint, error, className }}>
-      <input {...describe(id, { hint, error })} className={cn(control, 'h-10 px-3', inputClassName)} {...props} />
+      <input {...describe(id, { hint, error })} className={cn(control, 'h-11 px-4', inputClassName)} {...props} />
     </Field>
   );
 }
@@ -33,7 +33,7 @@ export function Textarea({ label, hint, error, className, ...props }: FieldProps
   const id = useId();
   return (
     <Field {...{ id, label, hint, error, className }}>
-      <textarea {...describe(id, { hint, error })} rows={2} className={cn(control, 'px-3 py-2')} {...props} />
+      <textarea {...describe(id, { hint, error })} rows={2} className={cn(control, 'px-4 py-3')} {...props} />
     </Field>
   );
 }
@@ -44,8 +44,8 @@ export function Select({ label, hint, error, className, children, ...props }: Fi
   return (
     <Field {...{ id, label, hint, error, className }}>
       <div className="relative">
-        <select {...describe(id, { hint, error })} className={cn(control, 'h-10 appearance-none truncate pr-9 pl-3')} {...props}>{children}</select>
-        <ChevronDown className="pointer-events-none absolute top-3 right-3 size-4 text-muted-foreground" aria-hidden />
+        <select {...describe(id, { hint, error })} className={cn(control, 'h-11 appearance-none truncate pr-10 pl-4 [&>option]:bg-card [&>optgroup]:bg-card')} {...props}>{children}</select>
+        <ChevronDown className="pointer-events-none absolute top-3.5 right-4 size-4 text-muted-foreground" aria-hidden />
       </div>
     </Field>
   );

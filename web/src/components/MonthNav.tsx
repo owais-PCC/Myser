@@ -16,7 +16,7 @@ export function useMonth() {
 export function MonthNav({ last }: { last: string }) {
   const { month, setMonth } = useMonth();
   return (
-    <div className="flex items-center rounded-lg border bg-card">
+    <div className="flex items-center rounded-full bg-card shadow-lift">
       <Button variant="ghost" size="icon" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft /></Button>
       <span className="min-w-36 text-center text-sm font-medium" aria-live="polite">{showMonth(month)}</span>
       <Button variant="ghost" size="icon" aria-label="Next month" disabled={month >= last} onClick={() => setMonth(addMonths(month, 1))}><ChevronRight /></Button>

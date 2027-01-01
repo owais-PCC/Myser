@@ -27,6 +27,7 @@ const accountCreate = z.strictObject({
   color: color.optional(),
   icon: field.text(50).optional(),
   sort_order: z.int().optional(),
+  deductible: z.boolean().optional(),
 });
 
 const accountUpdate = z.strictObject({
@@ -36,6 +37,7 @@ const accountUpdate = z.strictObject({
   icon: field.text(50).nullable().optional(),
   sort_order: z.int().optional(),
   archived: z.boolean().optional(),
+  deductible: z.boolean().optional(),
 }).refine(notEmpty, 'Nothing to change');
 
 const balance = z.strictObject({

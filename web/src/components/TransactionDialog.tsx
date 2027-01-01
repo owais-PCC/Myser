@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { api, newKey, type Receipt, type RecurringInput, type RecurringRule, type Transaction, type TransactionInput } from '@/api/client';
-import { useBooks, useWrite } from '@/api/queries';
+import { useBooks, useMembers, useWrite } from '@/api/queries';
 import { cn } from '@/lib/cn';
 import { showDate, today } from '@/lib/dates';
 import { money, toMinor, toText } from '@/lib/money';
@@ -33,15 +33,18 @@ type Props = {
   /** A recurring entry to edit, or with `due`, the waiting date of it to record. */
   rule?: RecurringRule;
   due?: string;
+  /** What to start with when adding one. */
+  kind?: Kind;
   /** Start with a repeat chosen. */
   repeating?: boolean;
   onClose: () => void;
 };
 
 /** Adds a transaction, once or repeating, or shows and edits an existing one. */
-export function TransactionDialog({ transaction: old, rule, due, repeating, onClose }: Props) {
+export function TransactionDialog({ transaction: old, rule, due, kind: wanted, repeating, onClose }: Props) {
   const { entity, accounts, canPost } = useBooks();
   const base = entity.base_currency;
+  const members = useMembers(entity.id).data ?? [];
   const wallets = accounts.filter((a) => isWallet(a) && !a.archived);
   const remembered = localStorage.getItem(`${LAST_ACCOUNT}.${entity.id}`);
   const firstWallet = wallets.find((a) => a.id === remembered)?.id ?? wallets[0]?.id ?? '';
@@ -50,7 +53,7 @@ export function TransactionDialog({ transaction: old, rule, due, repeating, onCl
   const editingRule = rule !== undefined && due === undefined;
   const text = (minor: number | null | undefined, currency: string) => (minor == null ? '' : toText(minor, currency));
 
-  const [kind, setKind] = useState<Kind>((start?.kind as Kind | undefined) ?? 'expense');
+  const [kind, setKind] = useState<Kind>((start?.kind as Kind | undefined) ?? wanted ?? 'expense');
   const [date, setDate] = useState(start?.date ?? today(entity.timezone));
   const [account, setAccount] = useState(start?.account_id ?? firstWallet);
   const [to, setTo] = useState(start?.to_account_id ?? '');
@@ -282,6 +285,9 @@ export function TransactionDialog({ transaction: old, rule, due, repeating, onCl
               Added by a <Link to={`/e/${entity.id}/recurring`} onClick={onClose} className="text-accent-foreground underline underline-offset-4">recurring entry</Link>. Changes here are for this date only.
             </p>
           )}
+          {old && members.length > 1 && (
+            <p className="text-sm text-muted-foreground">Added by {members.find((m) => m.user_id === old.created_by)?.name ?? 'someone who has left'} on {showDate(old.created_at.slice(0, 10))}.</p>
+          )}
 
           {old && old.items.length > 0 && (
             <details className="text-sm">
@@ -307,7 +313,7 @@ export function TransactionDialog({ transaction: old, rule, due, repeating, onCl
             </div>
           ))}
           {canPost && receipts.length < 20 && (
-            <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input text-sm hover:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-accent-foreground">
+            <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input text-sm hover:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-accent-foreground">
               <Paperclip className="size-4" aria-hidden /> {upload.isPending ? 'Uploading…' : 'Attach a receipt'}
               <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" disabled={upload.isPending}
                 onChange={(e) => {

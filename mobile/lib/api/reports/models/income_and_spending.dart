@@ -16,6 +16,9 @@ class IncomeAndSpending {
     required this.income,
     required this.spending,
 
+    /// The part of spending in categories that are marked as tax-deductible now, whenever it was spent.
+    required this.deductible,
+
     /// Income minus spending.
     required this.saved,
     this.additionalProperties = const {},
@@ -28,6 +31,7 @@ class IncomeAndSpending {
     months: (json["months"] as List<Object?>).map((item) => Month.fromJson(item)).toList(),
     income: ReportSection.fromJson(json["income"] as Map<String, Object?>),
     spending: ReportSection.fromJson(json["spending"] as Map<String, Object?>),
+    deductible: ReportSection.fromJson(json["deductible"] as Map<String, Object?>),
     saved: IncomeAndSpendingSaved.fromJson(json["saved"] as Map<String, Object?>),
     additionalProperties: {
       for (final entry in json.entries)
@@ -48,10 +52,13 @@ class IncomeAndSpending {
 
   final ReportSection spending;
 
+  /// The part of spending in categories that are marked as tax-deductible now, whenever it was spent.
+  final ReportSection deductible;
+
   /// Income minus spending.
   final IncomeAndSpendingSaved saved;
 
-  static const _knownKeys = <String>{"from", "to", "previous", "months", "income", "spending", "saved"};
+  static const _knownKeys = <String>{"from", "to", "previous", "months", "income", "spending", "deductible", "saved"};
 
   final Map<String, Object?> additionalProperties;
 
@@ -64,6 +71,7 @@ class IncomeAndSpending {
     "months": this.months.map((item) => item.toJson()).toList(),
     "income": this.income.toJson(),
     "spending": this.spending.toJson(),
+    "deductible": this.deductible.toJson(),
     "saved": this.saved.toJson(),
   };
 }

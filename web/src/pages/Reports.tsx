@@ -13,9 +13,9 @@ import { periods, showDate, showMonth, showShortMonth, today } from '@/lib/dates
 import { plainMoney } from '@/lib/money';
 
 const VIEWS = {
-  personal: { income: 'Income and spending', worth: 'Net worth' },
+  personal: { income: 'Income and spending', worth: 'Net worth', deductible: 'Tax-deductible spending' },
   business: {
-    income: 'Profit and loss', sheet: 'Balance sheet', invoice: 'Owed by customers', bill: 'Owed to vendors', tax: 'Tax', trial: 'Trial balance',
+    income: 'Profit and loss', sheet: 'Balance sheet', invoice: 'Owed by customers', bill: 'Owed to vendors', tax: 'Tax', deductible: 'Tax-deductible expenses', trial: 'Trial balance',
   },
 };
 /** These show one day instead of a period. */
@@ -31,7 +31,7 @@ export function Reports() {
   const now = today(entity.timezone);
   const date = params.get('date') ?? now;
   const choices = periods(now, entity.fiscal_year_start_month);
-  const preset = choices.find((p) => p.key === (params.get('period') ?? (view === 'tax' ? '3-months' : '6-months')));
+  const preset = choices.find((p) => p.key === (params.get('period') ?? ({ tax: '3-months', deductible: 'year' }[view] ?? '6-months')));
   const custom = { from: params.get('from') ?? '', to: params.get('to') ?? '' };
   const range = preset ? { from: preset.from, to: preset.to } : custom;
   const onDay = DAY_VIEWS.includes(view);
@@ -66,21 +66,22 @@ export function Reports() {
             : view === 'trial' ? <TrialBalanceReport date={date} />
               : view === 'tax' ? <TaxOwedReport range={range} />
                 : view === 'invoice' || view === 'bill' ? <AgedDebtReport key={view} type={view} date={date} />
-                  : <IncomeReport range={range} />}
+                  : <IncomeReport key={view} range={range} only={view === 'deductible'} />}
     </div>
   );
 }
 
-function IncomeReport({ range }: { range: { from: string; to: string } }) {
+/** With `only`, just the part that can be deducted from taxable income. */
+function IncomeReport({ range, only }: { range: { from: string; to: string }; only: boolean }) {
   const { entity, accounts } = useBooks();
   const currency = entity.base_currency;
   const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? '';
   const business = entity.kind === 'business';
-  const words = business ? { title: 'Profit and loss', spending: 'Expenses', saved: 'Profit' } : { title: 'Income and spending', spending: 'Spending', saved: 'Saved' };
+  const words = only ? { title: business ? 'Tax-deductible expenses' : 'Tax-deductible spending', spending: business ? 'Expenses' : 'Spending', saved: '' } : business ? { title: 'Profit and loss', spending: 'Expenses', saved: 'Profit' } : { title: 'Income and spending', spending: 'Spending', saved: 'Saved' };
   const result = useIncomeAndSpending(entity.id, range);
   const wide = (r: IncomeAndSpending) => r.months.length > 1;
 
-  const rowsOf = (r: IncomeAndSpending) => [
+  const rowsOf = (r: IncomeAndSpending) => only ? [{ title: words.spending, section: r.deductible }] : [
     { title: 'Income', section: r.income }, { title: words.spending, section: r.spending },
   ];
   const csv = (r: IncomeAndSpending) => {
@@ -94,7 +95,7 @@ function IncomeReport({ range }: { range: { from: string; to: string } }) {
           ...section.categories.map((c) => [title, name(c.account_id), ...amounts(c)]),
           [title, 'Total', ...amounts(section)],
         ]),
-        [words.saved, 'Total', ...amounts(r.saved)],
+        ...(only ? [] : [[words.saved, 'Total', ...amounts(r.saved)]]),
       ],
     };
   };
@@ -102,6 +103,7 @@ function IncomeReport({ range }: { range: { from: string; to: string } }) {
   return (
     <Report title={words.title} subtitle={`${showDate(range.from)} to ${showDate(range.to)}, in ${currency}`} result={result} csv={csv}>
       {(r) => {
+        if (only && !r.deductible.categories.length) return <Empty title="Nothing to deduct in this period"><p>Mark the categories you can deduct, such as donations or work expenses. What you already spent counts too.</p><Link to="../accounts?view=categories" className="mt-3 inline-block text-accent-foreground underline underline-offset-4">Choose categories</Link></Empty>;
         const cells = (x: { months: number[]; total_minor: number; previous_minor: number }) => (
           <>
             {wide(r) && x.months.map((v, i) => <td key={i} className={cn(number, 'font-normal')}>{plainMoney(v, currency)}</td>)}
@@ -111,7 +113,7 @@ function IncomeReport({ range }: { range: { from: string; to: string } }) {
         );
         return (
           <>
-            {wide(r) && r.months.length <= 12 && (
+            {!only && wide(r) && r.months.length <= 12 && (
               <div className="px-5 pb-5">
                 <MonthsChart currency={currency} months={r.months.map((month, i) => ({ month, income_minor: r.income.months[i]!, spending_minor: r.spending.months[i]! }))} />
               </div>
@@ -140,9 +142,9 @@ function IncomeReport({ range }: { range: { from: string; to: string } }) {
                   <tr className="[&>*]:pb-4 [&>td]:font-medium"><th scope="row" className={cn(first, 'font-medium')}>Total {title.toLowerCase()}</th>{cells(section)}</tr>
                 </tbody>
               ))}
-              <tbody><tr className="[&>*]:py-4 [&>td]:font-semibold"><th scope="row" className={cn(first, 'font-semibold')}>{words.saved}</th>{cells(r.saved)}</tr></tbody>
+              {!only && <tbody><tr className="[&>*]:py-4 [&>td]:font-semibold"><th scope="row" className={cn(first, 'font-semibold')}>{words.saved}</th>{cells(r.saved)}</tr></tbody>}
             </Scroll>
-            <p className="border-t px-5 py-3 text-sm text-muted-foreground">The period before is {showDate(r.previous.from)} to {showDate(r.previous.to)}.</p>
+            <p className="border-t px-5 py-3 text-sm text-muted-foreground">The period before is {showDate(r.previous.from)} to {showDate(r.previous.to)}.{only && ' Whether and how much you can deduct depends on your country’s rules. Check with your accountant.'}</p>
           </>
         );
       }}

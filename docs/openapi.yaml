@@ -991,7 +991,7 @@ paths:
       operationId: listDocuments
       summary: List invoices or bills
       description: >
-        Newest issue date first.
+        Newest issue date first. Void ones stay in the list.
       parameters:
         - { name: type, in: query, required: true, description: 'Which kind.', schema: { $ref: '#/components/schemas/DocumentType' } }
         - { name: state, in: query, description: '`unpaid` includes overdue ones.', schema: { type: string, enum: [draft, unpaid, overdue, paid, void] } }
@@ -1105,8 +1105,8 @@ paths:
       operationId: voidDocument
       summary: Cancel an issued invoice or bill (bookkeeper)
       description: >
-        Reverses its posting on the same date. The number stays used. Fails with `has_payments` until
-        its payments and credits are removed. Repeating it changes nothing.
+        Reverses its posting on the same date. It stays in the list as `void` and its number stays used.
+        Fails with `has_payments` once anything was paid or credited on it: correct it with a credit instead. Repeating it changes nothing.
       responses:
         '200':
           description: OK
@@ -1489,6 +1489,7 @@ components:
         color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
         icon: { type: string, maxLength: 50 }
         sort_order: { type: integer }
+        deductible: { type: boolean, description: 'Tax-deductible. Only for expense categories.' }
     AccountUpdate:
       type: object
       minProperties: 1
@@ -1499,9 +1500,10 @@ components:
         icon: { type: string, nullable: true, maxLength: 50 }
         sort_order: { type: integer }
         archived: { type: boolean }
+        deductible: { type: boolean, description: Only for expense categories. }
     Account:
       type: object
-      required: [id, type, subtype, name, currency, parent_id, code, color, icon, sort_order, system, archived, balance_minor, balance_confirmed_at]
+      required: [id, type, subtype, name, currency, parent_id, code, color, icon, sort_order, system, deductible, archived, balance_minor, balance_confirmed_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         type: { $ref: '#/components/schemas/AccountType' }
@@ -1514,6 +1516,7 @@ components:
         icon: { type: string, nullable: true }
         sort_order: { type: integer }
         system: { type: boolean, description: The server posts to this account itself. }
+        deductible: { type: boolean, description: An expense category marked as tax-deductible. }
         archived: { type: boolean }
         balance_minor:
           allOf: [{ $ref: '#/components/schemas/SignedMinor' }]
@@ -1524,12 +1527,15 @@ components:
 
     Summary:
       type: object
-      required: [from, to, income_minor, spending_minor, net_worth_minor, categories, months]
+      required: [from, to, income_minor, spending_minor, saved_minor, net_worth_minor, categories, months]
       properties:
         from: { type: string, format: date }
         to: { type: string, format: date }
         income_minor: { $ref: '#/components/schemas/SignedMinor' }
         spending_minor: { $ref: '#/components/schemas/SignedMinor' }
+        saved_minor:
+          allOf: [{ $ref: '#/components/schemas/SignedMinor' }]
+          description: Income minus spending. For a business, its profit.
         net_worth_minor:
           allOf: [{ $ref: '#/components/schemas/SignedMinor' }]
           description: >
@@ -1624,7 +1630,7 @@ components:
               months: { type: array, items: { $ref: '#/components/schemas/SignedMinor' } }
     IncomeAndSpending:
       type: object
-      required: [from, to, previous, months, income, spending, saved]
+      required: [from, to, previous, months, income, spending, deductible, saved]
       properties:
         from: { type: string, format: date }
         to: { type: string, format: date }
@@ -1635,6 +1641,9 @@ components:
           items: { $ref: '#/components/schemas/Month' }
         income: { $ref: '#/components/schemas/ReportSection' }
         spending: { $ref: '#/components/schemas/ReportSection' }
+        deductible:
+          allOf: [{ $ref: '#/components/schemas/ReportSection' }]
+          description: The part of spending in categories that are marked as tax-deductible now, whenever it was spent.
         saved:
           type: object
           description: Income minus spending.

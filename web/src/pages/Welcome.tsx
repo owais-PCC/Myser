@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, newKey, type Me } from '@/api/client';
-import { Brand } from '@/components/Brand';
+import { Stage } from '@/components/Stage';
 import { Button } from '@/components/ui/button';
 import { FormError, Input, Select } from '@/components/ui/form';
 import { Card, Segments } from '@/components/ui/misc';
@@ -29,13 +29,9 @@ export function Welcome({ me }: { me: Me }) {
     },
   });
   return (
-    <main className="mx-auto grid min-h-dvh max-w-md content-center gap-6 p-4">
-      <Brand />
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{first ? `Welcome, ${me.name.split(' ')[0]}` : 'New set of books'}</h1>
-        <p className="mt-1 text-muted-foreground">{first ? 'Set up your books. You can add more later.' : 'Kept separate from your others.'}</p>
-      </div>
-      <Card className="p-5">
+    <Stage title={first ? `Welcome, ${me.name.split(' ')[0]}` : 'New set of books'}
+      text={first ? 'Set up your books. You can add more later, for a business or for the family.' : 'Kept separate from your others.'}>
+      <Card className="p-6">
         <form noValidate className="grid gap-4" onSubmit={(e) => {
           e.preventDefault();
           const bad = kind === 'business' && !name.trim();
@@ -59,6 +55,6 @@ export function Welcome({ me }: { me: Me }) {
         </form>
       </Card>
       {!first && <Link to="/" className="justify-self-center text-sm text-accent-foreground underline-offset-4 hover:underline">Cancel</Link>}
-    </main>
+    </Stage>
   );
 }

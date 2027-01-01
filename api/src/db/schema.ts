@@ -120,6 +120,8 @@ export const accounts = sqliteTable('accounts', {
   color: text('color'),
   icon: text('icon'),
   sortOrder: integer('sort_order').notNull().default(0),
+  /** An expense category the person may deduct from their taxable income (ADR-034). */
+  deductible: bool('deductible').notNull().default(false),
   balanceConfirmedAt: text('balance_confirmed_at'),
   archivedAt: text('archived_at'),
   createdAt: text('created_at').notNull(),

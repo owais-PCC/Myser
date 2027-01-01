@@ -13,8 +13,8 @@ import '../widgets.dart';
 import 'documents.dart';
 import 'transactions.dart';
 
-const _personal = {'income': 'Income and spending', 'worth': 'Net worth'};
-const _business = {'income': 'Profit and loss', 'sheet': 'Balance sheet', 'invoice': 'Owed by customers', 'bill': 'Owed to vendors', 'tax': 'Tax', 'trial': 'Trial balance'};
+const _personal = {'income': 'Income and spending', 'worth': 'Net worth', 'deductible': 'Tax-deductible'};
+const _business = {'income': 'Profit and loss', 'sheet': 'Balance sheet', 'invoice': 'Owed by customers', 'bill': 'Owed to vendors', 'tax': 'Tax', 'deductible': 'Tax-deductible', 'trial': 'Trial balance'};
 
 /// These show one day instead of a period.
 const _onDay = {'sheet', 'invoice', 'bill', 'trial'};
@@ -40,7 +40,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     final scheme = Theme.of(context).colorScheme;
     final views = entity.isBusiness ? _business : _personal;
     final choices = periods(today(), entity.fiscalYearStartMonth);
-    final period = choices.firstWhere((p) => p.key == (_period ?? (_view == 'tax' ? '3-months' : '6-months')));
+    final period = choices.firstWhere((p) => p.key == (_period ?? (switch (_view) { 'tax' => '3-months', 'deductible' => 'year', _ => '6-months' })));
     final range = _own ?? (from: period.from, to: period.to);
     return SubPage(
       title: 'Reports',
@@ -87,7 +87,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             key: ValueKey((_view, range, _date)),
             child: switch (_view) {
               'worth' => _Worth(range), 'sheet' => _Sheet(_date), 'trial' => _Trial(_date), 'tax' => _Tax(range), //
-              'invoice' || 'bill' => _Aged(sales: _view == 'invoice', date: _date), _ => _Income(range),
+              'invoice' || 'bill' => _Aged(sales: _view == 'invoice', date: _date), 'deductible' => _Income(range, only: true), _ => _Income(range),
             },
           ),
         ),
@@ -104,8 +104,11 @@ class _Note extends StatelessWidget {
 }
 
 class _Income extends ConsumerWidget {
-  const _Income(this.range);
+  const _Income(this.range, {this.only = false});
   final Range range;
+
+  /// Just the part that can be deducted from taxable income.
+  final bool only;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -127,6 +130,14 @@ class _Income extends ConsumerWidget {
         const Divider(indent: 20, endIndent: 20),
         Line('Total ${title.toLowerCase()}', show(s.totalMinor), second: 'before ${show(s.previousMinor)}', strong: true),
       ]);
+      if (only) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          part(business ? 'Expenses' : 'Spending', r.deductible, 0),
+          _Note(r.deductible.categories.isEmpty
+              ? 'Mark the categories you can deduct, such as donations or work expenses, under More, Categories. What you already spent counts too.'
+              : 'Whether and how much you can deduct depends on your country’s rules. Check with your accountant.'),
+        ]);
+      }
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (wide) Section(padded: true, children: [IncomeChart(months: [for (final m in r.months) m.value], income: values(r.income.months), spending: values(r.spending.months), currency: entity.currency, business: business)]),
         Section(title: wide ? null : business ? 'Profit' : 'Saved', children: [Line(business ? 'Profit' : 'Saved', show(r.saved.totalMinor), second: 'before ${show(r.saved.previousMinor)}', strong: true)]).padTop(wide ? 12 : 0),

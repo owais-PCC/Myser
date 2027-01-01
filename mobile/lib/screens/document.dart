@@ -63,7 +63,7 @@ class _DocumentPageState extends ConsumerState<DocumentPage> {
     void edit(DocumentEdit page) => unawaited(openPage<void>(context, page));
     return [
       if (doc.state != DocumentState.draft) ('Duplicate', () => edit(DocumentEdit(type: doc.type, from: doc))),
-      if (live && w.credit != null) ('Give a credit'.replaceFirst('Give', w.sale ? 'Give' : 'Add'), () => edit(DocumentEdit(type: w.credit!, from: doc, about: doc))),
+      if (live && w.credit != null) ('Add a ${words(w.credit!).lower}', () => edit(DocumentEdit(type: w.credit!, from: doc, about: doc))),
       if (unpaid && doc.paidMinor.value == 0) ('Void', () => unawaited(_void(doc))),
       if (doc.state == DocumentState.draft) ('Delete draft', () => unawaited(_delete(doc))),
     ];
@@ -99,7 +99,7 @@ class _DocumentPageState extends ConsumerState<DocumentPage> {
 
   Future<void> _void(Document doc) {
     final w = words(doc.type);
-    return _ask('Voided', title: 'Void ${w.one}${doc.number == null ? '' : ' ${doc.number}'}?', action: 'Void', text: 'It stays in the list but no longer counts.${w.sale ? ' Its number isn’t used again.' : ''}', run: () => _api.documents.voidDocument(entityId: _books, documentId: doc.id));
+    return _ask('Voided', title: 'Void ${w.one}${doc.number == null ? '' : ' ${doc.number}'}?', action: 'Void', text: 'It stays in the list, marked void, and an opposite entry cancels it in your books.${w.sale ? ' Its number isn’t used again.' : ''}', run: () => _api.documents.voidDocument(entityId: _books, documentId: doc.id));
   }
 
   Future<void> _delete(Document doc) async {
@@ -128,6 +128,14 @@ class _DocumentPageState extends ConsumerState<DocumentPage> {
       if (can && doc.state == DocumentState.draft) _Hint(Text(_next(doc.type), style: TextStyle(color: scheme.onPrimaryContainer))),
       if (can && unpaid && !credit) _Unused(doc),
       Enter(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _Paper(doc))),
+      if (can && w.credit != null && doc.paidMinor.value > 0)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          child: Text(
+            'Something was already paid or credited here, so this ${w.lower} can’t be voided. To correct it, add a ${words(w.credit!).lower}${w.sale ? '' : ' (also called a debit note)'} from the menu above.',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ),
       if (can && (doc.state == DocumentState.draft || unpaid))
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),

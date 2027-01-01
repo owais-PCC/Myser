@@ -18,7 +18,7 @@ import 'package:myserly/scan.dart';
 const id = '01JAAAAAAAAAAAAAAAAAAAAAAA';
 Map<String, Object?> account(String name, String type, {String currency = 'PKR', int balance = 0}) => {
   'id': name, 'type': type, 'subtype': type == 'asset' ? 'cash' : 'category', 'name': name, 'currency': currency, 'parent_id': null, 'code': null, 'color': '#ff0000', 'icon': '🍎', //
-  'sort_order': 0, 'system': false, 'archived': false, 'balance_minor': balance, 'balance_confirmed_at': null,
+  'sort_order': 0, 'system': false, 'deductible': false, 'archived': false, 'balance_minor': balance, 'balance_confirmed_at': null,
 };
 Map<String, Object?> transaction(String name, {String kind = 'expense', String direction = 'out', int total = 45000}) => {
   'id': name, 'kind': kind, 'direction': direction, 'state': 'active', 'date': '2026-10-01', 'account_id': 'Cash', 'currency': 'PKR', 'total_minor': total, 'base_total_minor': total, //
@@ -28,7 +28,8 @@ Map<String, Object?> transaction(String name, {String kind = 'expense', String d
 
 /// A server that keeps what is saved, enough for the screens.
 class Fake {
-  Fake({this.role = 'owner', this.books = true});
+  Fake({this.role = 'owner', this.books = true, this.members = const ['Ali Khan']});
+  final List<String> members;
   final String role;
   final bool books;
   final requests = <http.Request>[];
@@ -49,9 +50,10 @@ class Fake {
     final Object body = switch ((r.method, path)) {
       ('GET', '/me') => {'id': 'u', 'email': 'a@example.com', 'name': 'Ali Khan', 'entities': [if (books) entity]},
       ('GET', '/accounts') => {'data': [account('Cash', 'asset', balance: 500000), account('Dollars', 'asset', currency: 'USD'), account('Food', 'expense'), account('Salary', 'income')]},
-      ('GET', '/summary') => {'from': '2026-10-01', 'to': '2026-10-31', 'income_minor': 9000000, 'spending_minor': 45000, 'net_worth_minor': 500000, 'categories': [{'account_id': 'Food', 'type': 'expense', 'amount_minor': 45000}], 'months': <Object?>[]},
+      ('GET', '/summary') => {'from': '2026-10-01', 'to': '2026-10-31', 'income_minor': 9000000, 'spending_minor': 45000, 'saved_minor': 8955000, 'net_worth_minor': 500000, 'categories': [{'account_id': 'Food', 'type': 'expense', 'amount_minor': 45000}], 'months': <Object?>[]},
       ('GET', '/budgets') => {'month': '2026-10', 'spending_minor': 45000, 'overall': budget == null ? null : {'from_month': '2026-10', 'budget_minor': budget, 'spent_minor': 45000, 'remaining_minor': budget! - 45000}, 'categories': <Object?>[], 'categories_budget_minor': 0, 'unbudgeted_spending_minor': 45000},
       ('PUT', '/budgets') => () { budget = (jsonDecode(r.body) as Map)['amount_minor'] as int?; return {'month': '2026-10', 'spending_minor': 45000, 'overall': null, 'categories': <Object?>[], 'categories_budget_minor': 0, 'unbudgeted_spending_minor': 45000}; }(),
+      ('GET', '/members') => {'data': [for (final name in members) {'user_id': name == members.first ? 'u' : name, 'name': name, 'email': 'a@example.com', 'role': 'owner', 'created_at': '2026-10-01T00:00:00Z'}]},
       ('GET', '/recurring') => {'data': <Object?>[]},
       ('GET', '/reports/income-and-spending') => (jsonDecode(File('test/recorded.json').readAsStringSync()) as Map).entries.firstWhere((e) => (e.key as String).endsWith('income-and-spending')).value as Object,
       ('POST', '/receipts') => {'id': 'R${requests.length}', 'sha256': 'a' * 64, 'size_bytes': 9, 'mime_type': 'image/jpeg', 'file_name': 'receipt.jpg', 'duplicate_of_id': null, 'created_at': '2026-10-01T00:00:00Z'},

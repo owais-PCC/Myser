@@ -34,11 +34,14 @@ export async function getSummary({ db, entity }: Scope, { from, to }: { from: st
     byCategory.set(f.id, category);
   }
   const all = [...byMonth.values()];
+  const income = all.reduce((a, m) => a + m.income_minor, 0);
+  const spending = all.reduce((a, m) => a + m.spending_minor, 0);
   return {
     from,
     to,
-    income_minor: all.reduce((a, m) => a + m.income_minor, 0),
-    spending_minor: all.reduce((a, m) => a + m.spending_minor, 0),
+    income_minor: income,
+    spending_minor: spending,
+    saved_minor: income - spending,
     net_worth_minor: worth[0]?.total ?? 0,
     categories: [...byCategory.values()].filter((c) => c.amount_minor !== 0).sort((a, b) => b.amount_minor - a.amount_minor),
     months: all,

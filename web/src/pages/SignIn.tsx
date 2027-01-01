@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { session } from '@/api/client';
-import { Brand } from '@/components/Brand';
+import { Stage } from '@/components/Stage';
 import { Button } from '@/components/ui/button';
 import { keptInvite } from '@/lib/invite';
 import { FormError, Input } from '@/components/ui/form';
@@ -15,22 +15,19 @@ export function SignIn() {
   const [params] = useSearchParams();
   const social = useMutation({ mutationFn: session.signInWith });
   return (
-    <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-6 p-4">
-      <Brand />
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{keptInvite() ? 'You’re invited' : 'Know where your money goes'}</h1>
-        <p className="mt-1 text-muted-foreground">{keptInvite() ? 'Sign in with the address that was invited. That also creates an account if you’re new.' : 'Sign in, or create an account the same way.'}</p>
-      </div>
+    <Stage title={keptInvite() ? 'You’re invited' : 'Know where your money goes'}
+      text={keptInvite() ? 'Sign in with the address that was invited. That also creates an account if you’re new.' : 'Spending, invoices, bills and taxes in one place, for you, your family and your business.'}>
+      <h2 className="text-2xl font-semibold tracking-tight">Sign in or create an account</h2>
       <div className="grid gap-3">
         {PROVIDERS.map((p) => (
-          <Button key={p} variant="outline" className="h-11" busy={social.isPending && social.variables === p} disabled={social.isPending || social.isSuccess} onClick={() => social.mutate(p)}>
+          <Button key={p} variant="outline" className="h-13 text-base" busy={social.isPending && social.variables === p} disabled={social.isPending || social.isSuccess} onClick={() => social.mutate(p)}>
             Continue with {LABELS[p]}
           </Button>
         ))}
         <FormError error={social.error ?? (params.has('error') && 'Sign-in was cancelled or failed. Try again.')} />
       </div>
       {import.meta.env.DEV && <LocalSignIn />}
-    </main>
+    </Stage>
   );
 }
 

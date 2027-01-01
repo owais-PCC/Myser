@@ -7,13 +7,13 @@ const [overview, transactions, recurring, budgets, reports, accounts, settings] 
   page('budgets', 'Budgets', Gauge), page('reports', 'Reports', ChartColumn), page('accounts', 'Accounts', WalletCards), page('settings', 'Settings', Settings),
 ];
 const [invoices, bills, contacts] = [page('invoices', 'Invoices', FileText), page('bills', 'Bills', ReceiptText), page('contacts', 'Contacts', Users)];
+const more = page('more', 'More', Ellipsis);
 
 const isBusiness = (entity: Entity) => entity.kind === 'business';
 export const pagesFor = (entity: Entity) =>
   (isBusiness(entity) ? [overview, invoices, bills, contacts, transactions, recurring, budgets, reports, accounts, settings]
     : [overview, transactions, recurring, budgets, reports, accounts, settings]);
-/** Five fit on a phone. Settings is in its header, and personal books reach Recurring from Transactions. */
-export const phonePagesFor = (entity: Entity) =>
-  (isBusiness(entity) ? [overview, invoices, bills, transactions, page('more', 'More', Ellipsis)] : [overview, transactions, budgets, reports, accounts]);
+/** Four fit in a phone's dock, around the button to add something. The rest is under More. */
+export const phonePagesFor = (entity: Entity) => (isBusiness(entity) ? [overview, invoices, bills, more] : [overview, transactions, budgets, more]);
 /** What the phone's More page lists. */
-export const MORE = [contacts, reports, accounts, budgets, recurring, settings];
+export const moreFor = (entity: Entity) => pagesFor(entity).filter((p) => !phonePagesFor(entity).includes(p));

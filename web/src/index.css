@@ -1,59 +1,63 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@fontsource-variable/inter';
+@import '@fontsource-variable/geist';
 
-/* Design tokens (ADR-009): shadcn names, indigo theme. Follows the system's light or dark setting. */
+/* Design tokens (ADR-009): shadcn names; ADR-033: forest and mint, the same colours as the phone app. Follows the system's light or dark setting. */
 :root {
   color-scheme: light;
-  --background: #fafafa;
-  --foreground: #18181b;
+  --background: #f4f8f5;
+  --foreground: #0f1f1a;
   --card: #ffffff;
-  --muted: #f4f4f5;
-  --muted-foreground: #62626b;
-  --border: #e4e4e7;
-  --input: #8e8e97;
-  --primary: #4338ca;
-  --primary-hover: #3730a3;
+  --muted: #edf3ef;
+  --muted-foreground: #57665f;
+  --border: #e1e8e4;
+  --input: #84918b;
+  --primary: #0b6649;
+  --primary-hover: #0a5a40;
   --primary-foreground: #ffffff;
-  --accent: #eef2ff;
-  --accent-foreground: #3730a3;
+  --accent: #e3f5ec;
+  --accent-foreground: #0b5a41;
   --destructive: #b91c1c;
   --money-in: #047857;
-  --chart-spending: #4338ca;
-  --chart-income: #059669;
+  --chart-spending: #c2622d;
+  --chart-income: #1f9d6f;
+  --dock: #0b211b;
+  --lift: 0 1px 2px rgb(11 33 27 / 0.04), 0 10px 30px -12px rgb(11 33 27 / 0.12);
 }
 /* Not for print, which always uses the light colours. */
 @media screen and (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --background: #0f0f12;
-    --foreground: #f4f4f5;
-    --card: #18181b;
-    --muted: #27272a;
-    --muted-foreground: #a8a8b3;
-    --border: #2e2e33;
-    --input: #71717a;
-    --primary: #4f46e5;
-    --primary-hover: #6366f1;
-    --accent: #272554;
-    --accent-foreground: #c7d2fe;
+    --background: #0a100e;
+    --foreground: #f2f7f4;
+    --card: #141d1a;
+    --muted: #1f2b27;
+    --muted-foreground: #a3b3ab;
+    --border: #2a3732;
+    --input: #6d7a74;
+    --primary: #12805c;
+    --primary-hover: #0f7352;
+    --accent: #10382b;
+    --accent-foreground: #a9ecd0;
     --destructive: #f87171;
     --money-in: #34d399;
-    --chart-spending: #818cf8;
-    --chart-income: #10b981;
+    --chart-spending: #d9793a;
+    --chart-income: #1fa877;
+    --dock: #17221e;
+    --lift: 0 0 0 1px #1f2b27;
   }
 }
 
 @page { size: landscape; margin: 12mm; }
 @media print {
-  :root { --background: #ffffff; }
+  :root { --background: #ffffff; --lift: none; }
   tr { break-inside: avoid; }
   * { print-color-adjust: exact; }
   [data-sonner-toaster] { display: none; }
 }
 
 @theme inline {
-  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -70,6 +74,12 @@
   --color-money-in: var(--money-in);
   --color-chart-spending: var(--chart-spending);
   --color-chart-income: var(--chart-income);
+  --color-dock: var(--dock);
+  --shadow-lift: var(--lift);
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-2xl: 1.5rem;
+  --ease-settle: cubic-bezier(0.2, 0.9, 0.2, 1);
 }
 
 @layer base {
@@ -79,3 +89,21 @@
   :focus-visible { outline: 2px solid var(--accent-foreground); outline-offset: 2px; }
   button, summary, [role='button'] { cursor: pointer; }
 }
+
+/* Movement. Everything here is at rest without it, so paper and the setting for less movement just leave it out. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* A page comes in from top to bottom. Backwards only: a lasting transform would catch what is fixed to the window. */
+  .enter > * > * { animation: rise 520ms var(--ease-settle) backwards; }
+  .enter > * > :nth-child(2) { animation-delay: 50ms; }
+  .enter > * > :nth-child(3) { animation-delay: 100ms; }
+  .enter > * > :nth-child(4) { animation-delay: 150ms; }
+  .enter > * > :nth-child(n + 5) { animation-delay: 200ms; }
+  .grow-up { animation: grow-up 800ms var(--ease-settle) backwards; transform-origin: bottom; }
+  .grow-down { animation: grow-up 800ms var(--ease-settle) backwards; transform-origin: top; }
+  .grow-right { animation: grow-right 900ms var(--ease-settle) backwards; transform-origin: left; }
+  .springy { transition: transform 260ms var(--ease-settle), background-color 160ms, box-shadow 260ms; }
+  .springy:active { transform: scale(0.96); }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes grow-up { from { transform: scaleY(0); } }
+@keyframes grow-right { from { transform: scaleX(0); } }

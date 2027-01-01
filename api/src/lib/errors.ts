@@ -70,4 +70,4 @@ export const alreadyReplaced = () =>
 
 export const numberTaken = () => new ApiError('number_taken', 'This number is already used. Choose another one.');
 export const changedMeanwhile = () => new ApiError('changed_meanwhile', 'This was changed in the meantime. Reload to see the latest version.');
-export const hasPayments = () => new ApiError('has_payments', 'Delete its payments and credits first');
+export const hasPayments = () => new ApiError('has_payments', 'Something was already paid or credited on it, so it can’t be voided. Correct it with a credit note or vendor credit instead');

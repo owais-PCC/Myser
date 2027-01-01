@@ -147,6 +147,20 @@ class _DocumentsPageState extends State<DocumentsPage> {
   }
 }
 
+class UnpaidPage extends StatelessWidget {
+  const UnpaidPage(this.type, {super.key});
+  final DocumentType type;
+
+  @override
+  Widget build(BuildContext context) => SubPage(
+    title: 'Unpaid ${words(type).many.toLowerCase()}',
+    child: DocumentList(
+      (type: type, state: ListDocumentsState.unpaid, contact: null, q: null), below: 40,
+      empty: Nothing('Nothing unpaid', text: 'Open ${words(type).lower == 'invoice' ? 'an invoice' : 'a bill'} here to record its payment.', icon: Icons.task_alt_rounded),
+    ),
+  );
+}
+
 class DocumentList extends ConsumerWidget {
   const DocumentList(this.filter, {super.key, this.header, required this.empty, this.below});
   final DocumentFilter filter;

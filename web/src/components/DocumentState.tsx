@@ -8,5 +8,5 @@ const COLORS: Record<DocumentSummary['state'], string> = {
 };
 
 export const DocumentState = ({ doc }: { doc: Pick<DocumentSummary, 'type' | 'state'> }) => (
-  <span className={cn('inline-block rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap', COLORS[doc.state])}>{stateLabel(doc)}</span>
+  <span className={cn('inline-block rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap', COLORS[doc.state])}>{stateLabel(doc)}</span>
 );

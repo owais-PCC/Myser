@@ -12,7 +12,7 @@ const add = (a: number, b: number) => a + b;
 
 /** What each account of these types gained per month, in the entity's currency and as the ledger stores it. */
 const monthly = ({ db, entity }: Scope, types: ('asset' | 'liability' | 'income' | 'expense')[], { from, to }: Partial<Period>) =>
-  db.select({ id: accounts.id, type: accounts.type, month, total }).from(journalLines)
+  db.select({ id: accounts.id, type: accounts.type, deductible: accounts.deductible, month, total }).from(journalLines)
     .innerJoin(accounts, eq(accounts.id, journalLines.accountId))
     .where(and(
       eq(journalLines.entityId, entity.id), eq(accounts.entityId, entity.id), inArray(accounts.type, types),
@@ -28,7 +28,7 @@ export async function incomeAndSpending(scope: Scope, period: Period) {
     monthly(scope, ['income', 'expense'], period), monthly(scope, ['income', 'expense'], before),
   ]);
 
-  const section = (type: 'income' | 'expense') => {
+  const section = (type: 'income' | 'expense', only: (row: { deductible: boolean }) => boolean = () => true) => {
     const sign = type === 'income' ? -1 : 1; // income is stored as credit (negative)
     const rows = new Map<string, { account_id: string; total_minor: number; previous_minor: number; months: number[] }>();
     const row = (id: string) => {
@@ -36,12 +36,12 @@ export async function incomeAndSpending(scope: Scope, period: Period) {
       rows.set(id, found);
       return found;
     };
-    for (const f of now.filter((f) => f.type === type && f.total)) {
+    for (const f of now.filter((f) => f.type === type && f.total && only(f))) {
       const r = row(f.id);
       r.months[months.indexOf(f.month)]! += f.total! * sign;
       r.total_minor += f.total! * sign;
     }
-    for (const f of then.filter((f) => f.type === type && f.total)) row(f.id).previous_minor += f.total! * sign;
+    for (const f of then.filter((f) => f.type === type && f.total && only(f))) row(f.id).previous_minor += f.total! * sign;
     const categories = [...rows.values()].sort((a, b) => b.total_minor - a.total_minor || b.previous_minor - a.previous_minor);
     return {
       total_minor: categories.map((c) => c.total_minor).reduce(add, 0),
@@ -58,6 +58,8 @@ export async function incomeAndSpending(scope: Scope, period: Period) {
     months,
     income,
     spending,
+    /** The part of spending in categories marked as tax-deductible now, whenever it was spent. */
+    deductible: section('expense', (row) => row.deductible),
     saved: {
       total_minor: income.total_minor - spending.total_minor,
       previous_minor: income.previous_minor - spending.previous_minor,

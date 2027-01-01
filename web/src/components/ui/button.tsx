@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 import { cn } from '@/lib/cn';
 
 export const buttonVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex shrink-0 items-center justify-center gap-2 rounded-full text-sm font-medium whitespace-nowrap springy disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -14,7 +14,7 @@ export const buttonVariants = cva(
         destructive: 'border border-destructive/40 text-destructive hover:bg-destructive/10',
         link: 'text-accent-foreground underline-offset-4 hover:underline',
       },
-      size: { default: 'h-10 px-4', sm: 'h-8 px-3', icon: 'size-10', link: 'h-auto' },
+      size: { default: 'h-11 px-5', sm: 'h-9 px-4', icon: 'size-10', link: 'h-auto' },
     },
     defaultVariants: { variant: 'default', size: 'default' },
   },

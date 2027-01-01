@@ -39,6 +39,7 @@ const toAccount = (a: AccountRow, amount: number) => ({
   icon: a.icon,
   sort_order: a.sortOrder,
   system: a.systemKey !== null,
+  deductible: a.deductible,
   archived: a.archivedAt !== null,
   balance_minor: flip(amount, everydaySign(a.type)),
   balance_confirmed_at: a.balanceConfirmedAt,
@@ -107,8 +108,10 @@ const SUBTYPES: Record<AccountType, readonly string[]> = {
 
 export type AccountCreate = {
   type: AccountType; subtype: string; name: string; currency?: string; parent_id?: string; code?: string;
-  color?: string; icon?: string; sort_order?: number;
+  color?: string; icon?: string; sort_order?: number; deductible?: boolean;
 };
+
+const NOT_DEDUCTIBLE = 'Only expense categories can be tax-deductible';
 
 export async function createAccount(scope: Scope, input: AccountCreate, op: Operation) {
   const { db, entity } = scope;
@@ -121,6 +124,7 @@ export async function createAccount(scope: Scope, input: AccountCreate, op: Oper
       throw invalid('currency', `Must be ${entity.baseCurrency} for this type`);
     }
     if (input.parent_id) await usable(scope, [{ id: input.parent_id, path: 'parent_id', types: [input.type] }]);
+    if (input.deductible && input.type !== 'expense') throw invalid('deductible', NOT_DEDUCTIBLE);
     const id = newId();
     const now = nowIso();
     return {
@@ -130,7 +134,7 @@ export async function createAccount(scope: Scope, input: AccountCreate, op: Oper
         db.insert(accounts).values({
           id, entityId: entity.id, type: input.type, subtype: input.subtype, name: input.name, currency,
           parentId: input.parent_id, code: input.code, color: input.color, icon: input.icon,
-          sortOrder: input.sort_order, createdAt: now, updatedAt: now,
+          sortOrder: input.sort_order, deductible: input.deductible, createdAt: now, updatedAt: now,
         }),
         audit(scope, 'account.create', id, { after: input }),
       ],
@@ -140,21 +144,22 @@ export async function createAccount(scope: Scope, input: AccountCreate, op: Oper
 }
 
 export type AccountUpdate = {
-  name?: string; code?: string | null; color?: string | null; icon?: string | null; sort_order?: number; archived?: boolean;
+  name?: string; code?: string | null; color?: string | null; icon?: string | null; sort_order?: number; archived?: boolean; deductible?: boolean;
 };
 
 export async function updateAccount(scope: Scope, id: string, input: AccountUpdate) {
   const row = await getRow(scope, id);
   if (input.archived && row.systemKey) throw new ApiError('system_account', 'Myser needs this account, so it cannot be archived');
+  if (input.deductible && row.type !== 'expense') throw invalid('deductible', NOT_DEDUCTIBLE);
   const now = nowIso();
   await commit(scope.db, [
     scope.db.update(accounts).set({
-      name: input.name, code: input.code, color: input.color, icon: input.icon, sortOrder: input.sort_order,
+      name: input.name, code: input.code, color: input.color, icon: input.icon, sortOrder: input.sort_order, deductible: input.deductible,
       archivedAt: input.archived === undefined ? undefined : input.archived ? (row.archivedAt ?? now) : null,
       updatedAt: now,
     }).where(eq(accounts.id, id)),
     audit(scope, 'account.update', id, {
-      before: { name: row.name, code: row.code, color: row.color, icon: row.icon, sort_order: row.sortOrder, archived: row.archivedAt !== null },
+      before: { name: row.name, code: row.code, color: row.color, icon: row.icon, sort_order: row.sortOrder, archived: row.archivedAt !== null, deductible: row.deductible },
       after: input,
     }),
   ]);

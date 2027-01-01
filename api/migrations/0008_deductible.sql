@@ -1,0 +1,1 @@
+ALTER TABLE `accounts` ADD `deductible` integer DEFAULT false NOT NULL;

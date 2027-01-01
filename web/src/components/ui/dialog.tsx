@@ -6,8 +6,8 @@ import { cn } from '@/lib/cn';
 import { Button, buttonVariants } from './button';
 import { FormError, Input } from './form';
 
-const backdrop = 'fixed inset-0 bg-black/45 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0';
-const popup = 'fixed z-10 flex flex-col bg-card shadow-xl transition duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 inset-x-0 bottom-0 max-h-[92dvh] rounded-t-2xl sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:max-h-[90dvh] sm:w-full sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border';
+const backdrop = 'fixed inset-0 bg-[#052a22]/45 backdrop-blur-sm transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0';
+const popup = 'fixed z-10 flex flex-col bg-card shadow-2xl transition duration-300 ease-settle data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:opacity-0 motion-safe:max-sm:data-starting-style:translate-y-full motion-safe:sm:data-starting-style:scale-90 inset-x-0 bottom-0 max-h-[92dvh] rounded-t-[1.75rem] sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:max-h-[90dvh] sm:w-full sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[1.75rem]';
 
 /** A sheet from the bottom on phones, a centred window on larger screens. */
 export function Dialog({ title, onClose, children, className }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
@@ -16,11 +16,11 @@ export function Dialog({ title, onClose, children, className }: { title: string;
       <Base.Portal>
         <Base.Backdrop className={backdrop} />
         <Base.Popup className={cn(popup, 'sm:max-w-lg', className)}>
-          <div className="flex items-center justify-between border-b py-2 pr-2 pl-5">
-            <Base.Title className="font-semibold">{title}</Base.Title>
+          <div className="flex items-center justify-between pt-4 pr-3 pb-1 pl-6">
+            <Base.Title className="text-xl font-semibold tracking-tight">{title}</Base.Title>
             <Base.Close className={buttonVariants({ variant: 'ghost', size: 'icon' })} aria-label="Close"><X /></Base.Close>
           </div>
-          <div className="overflow-y-auto p-5">{children}</div>
+          <div className="overflow-y-auto p-6 pt-3">{children}</div>
         </Base.Popup>
       </Base.Portal>
     </Base.Root>
@@ -35,8 +35,8 @@ export function Confirm({ title, children, action, dismiss = 'Cancel', busy, err
     <AlertDialog.Root open onOpenChange={(open) => !open && onClose()}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={backdrop} />
-        <AlertDialog.Popup className={cn(popup, 'gap-4 p-5 sm:max-w-md')}>
-          <AlertDialog.Title className="font-semibold">{title}</AlertDialog.Title>
+        <AlertDialog.Popup className={cn(popup, 'gap-4 p-6 sm:max-w-md')}>
+          <AlertDialog.Title className="text-xl font-semibold tracking-tight">{title}</AlertDialog.Title>
           <AlertDialog.Description render={<div />} className="text-sm text-muted-foreground">{children}</AlertDialog.Description>
           {word && <Input label={`Type “${word}” to confirm`} value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />}
           <FormError error={error} />

@@ -150,6 +150,12 @@ final agedProvider = FutureProvider.autoDispose.family<AgedReport, ({bool sales,
 final contactsProvider = FutureProvider<List<Contact>>((ref) async => (await ref.watch(apiProvider).contacts.listContacts(entityId: ref.watch(entityProvider).id)).data);
 final taxRatesProvider = FutureProvider<TaxRates>((ref) => ref.watch(apiProvider).tax.listTaxRates(entityId: ref.watch(entityProvider).id));
 final membersProvider = FutureProvider.autoDispose<List<Member>>((ref) async => (await ref.watch(apiProvider).members.listMembers(entityId: ref.watch(entityProvider).id)).data);
+
+/// The first name of who added something, in books that more than one person uses. Null in others.
+final addedByProvider = Provider.autoDispose.family<String?, String>((ref, user) {
+  final members = ref.watch(membersProvider).value ?? const <Member>[];
+  return members.length < 2 ? null : members.where((m) => m.userId == user).firstOrNull?.name.split(' ').first;
+});
 final invitesProvider = FutureProvider.autoDispose<List<Invite>>((ref) async => (await ref.watch(apiProvider).members.listInvites(entityId: ref.watch(entityProvider).id)).data);
 
 typedef DocumentFilter = ({DocumentType type, ListDocumentsState? state, String? contact, String? q});

@@ -11,6 +11,9 @@ class Summary {
     required this.incomeMinor,
     required this.spendingMinor,
 
+    /// Income minus spending. For a business, its profit.
+    required this.savedMinor,
+
     /// What is owned minus what is owed on `to`, or today if that is earlier. Foreign accounts count at the value they were recorded at.
     required this.netWorthMinor,
 
@@ -29,6 +32,9 @@ class Summary {
     if (!json.containsKey("spending_minor")) {
       throw ArgumentError("Missing required property: spending_minor");
     }
+    if (!json.containsKey("saved_minor")) {
+      throw ArgumentError("Missing required property: saved_minor");
+    }
     if (!json.containsKey("net_worth_minor")) {
       throw ArgumentError("Missing required property: net_worth_minor");
     }
@@ -37,6 +43,7 @@ class Summary {
       to: json["to"] as String,
       incomeMinor: SignedMinor.fromJson(json["income_minor"]),
       spendingMinor: SignedMinor.fromJson(json["spending_minor"]),
+      savedMinor: SignedMinor.fromJson(json["saved_minor"]),
       netWorthMinor: SignedMinor.fromJson(json["net_worth_minor"]),
       categories: (json["categories"] as List<Object?>)
           .map((item) => SummaryCategoriesItem.fromJson(item as Map<String, Object?>))
@@ -59,6 +66,9 @@ class Summary {
 
   final SignedMinor spendingMinor;
 
+  /// Income minus spending. For a business, its profit.
+  final SignedMinor savedMinor;
+
   /// What is owned minus what is owed on `to`, or today if that is earlier. Foreign accounts count at the value they were recorded at.
   final SignedMinor netWorthMinor;
 
@@ -73,6 +83,7 @@ class Summary {
     "to",
     "income_minor",
     "spending_minor",
+    "saved_minor",
     "net_worth_minor",
     "categories",
     "months",
@@ -87,6 +98,7 @@ class Summary {
     "to": this.to,
     "income_minor": this.incomeMinor.toJson(),
     "spending_minor": this.spendingMinor.toJson(),
+    "saved_minor": this.savedMinor.toJson(),
     "net_worth_minor": this.netWorthMinor.toJson(),
     "categories": this.categories.map((item) => item.toJson()).toList(),
     "months": this.months.map((item) => item.toJson()).toList(),

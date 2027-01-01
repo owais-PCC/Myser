@@ -18,7 +18,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [006](#adr-006) | Native Kotlin Android, iOS later, freeze the Capacitor app | 2026-12-16 | Replaced by [029](#adr-029) |
 | [007](#adr-007) | No Budget/Tracker modes | 2026-12-16 | Accepted |
 | [008](#adr-008) | Accounting rules on the server, one OpenAPI contract | 2026-12-16 | Accepted |
-| [009](#adr-009) | Visual design base | 2026-12-31 | Accepted |
+| [009](#adr-009) | Visual design base | 2026-12-31 | Accepted, colours replaced by [031](#adr-031) and [033](#adr-033) |
 | [010](#adr-010) | One double-entry ledger; categories are accounts | 2026-12-31 | Accepted |
 | [011](#adr-011) | Posted entries never change | 2026-12-31 | Accepted |
 | [012](#adr-012) | Calculate balances; no closing entries | 2026-12-31 | Accepted |
@@ -42,6 +42,9 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [030](#adr-030) | How the phone app looks and moves | 2026-12-31 | Accepted |
 | [031](#adr-031) | The phone app is forest and mint, and its light keeps its colour | 2027-01-01 | Accepted |
 | [032](#adr-032) | Receipts are read, and invoices made, on the phone | 2027-01-01 | Accepted |
+| [033](#adr-033) | The website looks like the phone app | 2027-01-01 | Accepted |
+| [034](#adr-034) | One menu to add anything, and categories that are tax-deductible | 2027-01-01 | Accepted |
+| [035](#adr-035) | What is cancelled stays in the books | 2027-01-01 | Accepted |
 
 ---
 
@@ -107,7 +110,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-009"></a>
 ## ADR-009: Visual design base
-2026-12-31 · Accepted
+2026-12-31 · Accepted, colours replaced by [ADR-031](#adr-031) and [ADR-033](#adr-033)
 
 **Decision.** Indigo (#4338ca) theme, with green only for money in and Groceries. shadcn/ui on Base UI for web, Material 3 for Android, one shared set of design tokens.
 **Why.** Not recorded in the plan.
@@ -386,3 +389,43 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** No cost per receipt, no receipt goes to another company to be read, and no key to keep. The old app read receipts on the phone too. We need only two calls, so a plugin would add more than it saves.
 **Consequences.** The app is about 20 MB larger. Urdu text on a receipt isn't read. PDFs attached as receipts are stored but not read. How well reading works has to be judged with real receipts on real phones, and the iPhone part has never run.
+
+<a id="adr-033"></a>
+## ADR-033: The website looks like the phone app
+2027-01-01 · Accepted · Replaces indigo from [ADR-009](#adr-009) on the website, and "stays indigo" in [ADR-031](#adr-031)
+
+**Decision.**
+- The website takes the phone app's forest and mint, its typeface Geist, its chart colours and its drifting light. Phones get the same floating dock, and wide screens a dark sidebar.
+- The light is the phone's shader, drawn with WebGL (`web/src/components/Light.tsx`). Without WebGL a still gradient takes its place.
+- The rules for motion are those of [ADR-030](#adr-030): it shows what happened, stands still when the device asks for less motion, and the light comes to rest after 20 seconds. It is made with CSS and a few lines of our own, without an animation library.
+- Printed pages stay white and plain.
+
+**Why.** The owner asked for the same design on both, because how it looks is a main reason to choose it over others.
+**Consequences.** The shader and the colours now exist twice. A change to one has to be made in the other.
+
+<a id="adr-034"></a>
+## ADR-034: One menu to add anything, and categories that are tax-deductible
+2027-01-01 · Accepted
+
+**Decision.**
+- A business adds everything from one "New" menu, on the website and on the phone, sorted into money out, money in and other. Each item says in plain words what it is for, such as "Bill: an invoice you owe a vendor". Personal books on the phone open the add screen directly.
+- The overview of a business leads with its profit, then income, expenses, and what is unpaid and overdue.
+- In shared books each transaction shows who added it.
+- An expense category can be marked as tax-deductible. A report adds these up. The mark belongs to the category and not to each expense, and counts for what was spent before it was set.
+
+**Why.** The owner wants what QuickBooks offers, easier and cheaper, and couldn't find where to enter a bill. Marking a category is done once, while marking each expense would be forgotten.
+**Consequences.** Something that is only partly deductible needs a category of its own. The report says what was marked, not what a country's law allows.
+
+<a id="adr-035"></a>
+## ADR-035: What is cancelled stays in the books
+2027-01-01 · Accepted · Confirms [ADR-011](#adr-011), [ADR-027](#adr-027) and [ADR-028](#adr-028)
+
+**Decision.**
+- Nothing that was posted is ever erased. Cancelling an expense, invoice or bill posts an entry that is its exact opposite, and the original stays. Database triggers refuse anything else.
+- A voided invoice, bill or credit stays in its list, marked void, and keeps its number.
+- An invoice or bill on which something was paid or credited can't be voided. It is corrected with a credit note, or with a vendor credit for a bill (also called a debit note). The screens say so and lead there.
+- A deleted expense, income, transfer or payment disappears from the list of transactions. The ledger keeps it and its opposite.
+- A payment that was recorded by mistake can still be deleted in this way. After that the invoice is unpaid again and can be voided.
+
+**Why.** The owner asked for standard accounting practice. Hiding voided invoices was considered on the same day and rejected.
+**Consequences.** Only drafts, which were never in the ledger, are really deleted.

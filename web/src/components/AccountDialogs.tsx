@@ -64,16 +64,18 @@ export function AccountDialog({ account, category, onClose }: { account?: Accoun
   const [icon, setIcon] = useState(account?.icon ?? '');
   const [kind, setKind] = useState('asset/bank');
   const [currency, setCurrency] = useState(entity.base_currency);
+  const [deductible, setDeductible] = useState(account?.deductible ?? false);
   const [missing, setMissing] = useState(false);
   const [key] = useState(newKey);
   const done = (message: string) => () => {
     toast.success(message);
     onClose();
   };
+  const tax = category === 'expense' ? { deductible } : {};
   const save = useWrite(entity.id, () => {
-    if (account) return api.updateAccount(entity.id, account.id, category ? { name, icon: icon.trim() || null } : { name });
+    if (account) return api.updateAccount(entity.id, account.id, category ? { name, icon: icon.trim() || null, ...tax } : { name });
     const [type, subtype] = (category ? [category, 'category'] : kind.split('/')) as [AccountCreate['type'], AccountCreate['subtype']];
-    return api.createAccount(entity.id, category ? { type, subtype, name, icon: icon.trim() || undefined } : { type, subtype, name, currency }, key);
+    return api.createAccount(entity.id, category ? { type, subtype, name, icon: icon.trim() || undefined, ...tax } : { type, subtype, name, currency }, key);
   }, done('Saved'));
   const archive = useWrite(entity.id, () => api.updateAccount(entity.id, account!.id, { archived: !account!.archived }), done(account?.archived ? 'Restored' : 'Archived'));
   return (
@@ -87,6 +89,12 @@ export function AccountDialog({ account, category, onClose }: { account?: Accoun
           {category && <Input label="Icon" value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={8} placeholder="🍎" className="w-16" inputClassName="text-center" />}
           <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus className="flex-1" error={missing && !name.trim() ? 'Enter a name' : null} />
         </div>
+        {category === 'expense' && (
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-foreground/6 px-4 py-3 text-sm has-focus-visible:outline-2 has-focus-visible:outline-accent-foreground">
+            <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={deductible} onChange={(e) => setDeductible(e.target.checked)} />
+            <span><span className="block font-medium">Tax-deductible</span><span className="text-muted-foreground">Adds it up for you in the tax-deductible report.</span></span>
+          </label>
+        )}
         {!account && !category && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Select label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>

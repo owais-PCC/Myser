@@ -72,7 +72,7 @@ export function Accounts() {
                   {visible.filter((a) => a.type === type).map((a) => (
                     <li key={a.id} className="flex items-center gap-3 py-2 pr-3 pl-5 text-sm">
                       <CategoryIcon icon={a.icon} color={a.color} />
-                      <span className="min-w-0 flex-1 font-medium wrap-anywhere">{a.name}{archivedTag(a)}</span>
+                      <span className="min-w-0 flex-1 font-medium wrap-anywhere">{a.name}{archivedTag(a)}{a.deductible && <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground">Deductible</span>}</span>
                       {editButton({ account: a, category: type })}
                     </li>
                   ))}

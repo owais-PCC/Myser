@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
 import '../documents.dart';
+import '../forms.dart';
 import '../motion.dart';
 import '../receipts.dart';
 import '../theme.dart';
@@ -14,6 +15,7 @@ import 'budgets.dart';
 import 'document_edit.dart';
 import 'documents.dart';
 import 'more.dart';
+import 'new.dart';
 import 'overview.dart';
 import 'transactions.dart';
 
@@ -92,7 +94,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       ),
       bottomNavigationBar: _Dock(
         tabs: tabs, tab: _tab, onTab: _open,
-        add: !entity.canPost ? null : invoicing ? (label: 'New ${words(document).lower}', page: DocumentEdit(type: document)) : (label: 'Add', page: const AddScreen()),
+        add: !entity.canPost ? null : invoicing ? (label: 'New ${words(document).lower}', page: DocumentEdit(type: document)) : entity.isBusiness ? (label: 'Add something new', page: null) : (label: 'Add', page: const AddScreen()),
       ),
     );
   }
@@ -105,7 +107,8 @@ class _Dock extends StatelessWidget {
   final ValueChanged<int> onTab;
 
   /// What the button adds, if this person may add anything.
-  final ({String label, Widget page})? add;
+  /// Without a page it opens the menu of everything there is to add.
+  final ({String label, Widget? page})? add;
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +157,8 @@ class _Dock extends StatelessWidget {
                   onTap: () {
                     final box = context.findRenderObject()! as RenderBox;
                     unawaited(HapticFeedback.lightImpact());
-                    unawaited(Navigator.push(context, OpenFrom<void>(box.localToGlobal(Offset.zero) & box.size, (_) => add.page, color: color, still: still(context))));
+                    if (add.page == null) return unawaited(openSheet<void>(context, (_) => const NewMenu()));
+                    unawaited(Navigator.push(context, OpenFrom<void>(box.localToGlobal(Offset.zero) & box.size, (_) => add.page!, color: color, still: still(context))));
                   },
                   child: Container(
                     width: 64, height: 64, decoration: BoxDecoration(color: color, shape: BoxShape.circle, boxShadow: shadow),

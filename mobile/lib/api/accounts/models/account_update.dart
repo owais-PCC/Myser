@@ -8,6 +8,9 @@ class AccountUpdate {
     this.icon,
     this.sortOrder,
     this.archived,
+
+    /// Only for expense categories.
+    this.deductible,
     this.additionalProperties = const {},
   });
 
@@ -18,6 +21,7 @@ class AccountUpdate {
     icon: json.containsKey("icon") ? json["icon"] as String? : null,
     sortOrder: json.containsKey("sort_order") ? json["sort_order"] as int : null,
     archived: json.containsKey("archived") ? json["archived"] as bool : null,
+    deductible: json.containsKey("deductible") ? json["deductible"] as bool : null,
     additionalProperties: {
       for (final entry in json.entries)
         if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -36,7 +40,10 @@ class AccountUpdate {
 
   final bool? archived;
 
-  static const _knownKeys = <String>{"name", "code", "color", "icon", "sort_order", "archived"};
+  /// Only for expense categories.
+  final bool? deductible;
+
+  static const _knownKeys = <String>{"name", "code", "color", "icon", "sort_order", "archived", "deductible"};
 
   final Map<String, Object?> additionalProperties;
 
@@ -49,5 +56,6 @@ class AccountUpdate {
     if (this.icon != null) "icon": this.icon,
     if (this.sortOrder != null) "sort_order": this.sortOrder,
     if (this.archived != null) "archived": this.archived,
+    if (this.deductible != null) "deductible": this.deductible,
   };
 }

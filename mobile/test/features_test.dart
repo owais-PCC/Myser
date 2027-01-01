@@ -124,6 +124,28 @@ void main() {
     expect(find.text('Rs 550 left of your limit'), findsOneWidget);
   });
 
+  testWidgets('in shared books everyone sees who added something', (tester) async {
+    await open(tester, Fake(members: ['Ali Khan', 'Sara Khan']));
+    await tap(tester, dock('Transactions'));
+    expect(find.textContaining('· Ali'), findsOneWidget);
+    await tap(tester, find.text('Bakery'));
+    expect(find.text('Added by'), findsOneWidget);
+  });
+
+  testWidgets('a business adds everything from one menu', (tester) async {
+    await open(tester, Recorded());
+    await tap(tester, dock('More'));
+    await tap(tester, find.text('Harbour Coffee'));
+    for (final (item, shown) in [('Bill', 'New bill'), ('Pay a bill', 'Unpaid bills'), ('Receive payment', 'Unpaid invoices'), ('Credit note', 'New credit note'), ('Contact', 'Add contact')]) {
+      await tap(tester, dock('Add something new'));
+      await tester.ensureVisible(find.text(item));
+      await tap(tester, find.text(item));
+      expect(find.text(shown), findsOneWidget);
+      Navigator.of(tester.element(find.text(shown))).pop();
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('an invoice is written, with the total shown before saving', (tester) async {
     final fake = Recorded();
     await open(tester, fake);

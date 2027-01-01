@@ -1,27 +1,68 @@
+import { ArrowRight, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import type { AgedReport } from '@/api/client';
 import { useAged, useBooks, useBudgets, useRecurring, useSummary, useTransactions } from '@/api/queries';
+import { kindLabel, SetBalanceDialog } from '@/components/AccountDialogs';
+import { isWallet } from '@/components/AccountOptions';
+import { Figure } from '@/components/Figure';
+import { Light } from '@/components/Light';
 import { MonthNav, useMonth } from '@/components/MonthNav';
 import { MonthsChart } from '@/components/MonthsChart';
-import { SetBalanceDialog } from '@/components/AccountDialogs';
 import { TransactionTable } from '@/components/TransactionTable';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CategoryIcon, Empty, LoadError, Skeleton, Title } from '@/components/ui/misc';
+import { Card, CategoryIcon, Empty, LoadError, Skeleton } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { addMonths, monthRange, showMonth, today } from '@/lib/dates';
 import { money } from '@/lib/money';
 
-const Stat = ({ label, value, note, className }: { label: string; value?: string; note?: ReactNode; className?: string }) => (
-  <Card className="p-5">
-    <p className="text-sm text-muted-foreground">{label}</p>
-    {value === undefined ? <Skeleton className="mt-1 h-8 w-32" /> : <p className={cn('mt-1 text-2xl font-semibold tracking-tight wrap-anywhere', className)}>{value}</p>}
-    <p className="mt-1 text-sm text-muted-foreground">{note}&nbsp;</p>
-  </Card>
+const Heading = ({ children, to, link = 'See all' }: { children: ReactNode; to?: string; link?: string }) => (
+  <div className="flex items-center justify-between gap-3 px-6 pt-5">
+    <h2 className="text-lg font-semibold tracking-tight">{children}</h2>
+    {to && <Link to={to} className="text-sm text-accent-foreground underline-offset-4 hover:underline">{link}</Link>}
+  </div>
+);
+const Notice = ({ children }: { children: ReactNode }) => (
+  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent px-6 py-3 text-sm text-accent-foreground">{children}</div>
 );
 
-const Heading = ({ children, link }: { children: ReactNode; link?: ReactNode }) => (
-  <div className="flex items-center justify-between px-5 pt-5 text-sm"><h2 className="font-semibold">{children}</h2>{link}</div>
-);
+/** Invoices or bills that are still unpaid, and how much of that is late. */
+function Unpaid({ title, path, aged, currency, lateColor, add }:
+  { title: string; path: string; aged?: AgedReport; currency: string; lateColor: string; add?: string }) {
+  const [early = 0, ...rest] = aged?.buckets ?? [];
+  const late = rest.reduce((a, b) => a + b, 0);
+  const parts = [
+    { label: 'Overdue', amount: late, color: lateColor, state: 'overdue' }, { label: 'Not due yet', amount: early, color: 'bg-chart-income', state: 'unpaid' },
+  ];
+  return (
+    <Card className="flex flex-col">
+      <Heading to={path}>{title}</Heading>
+      <div className="grid gap-4 p-6 pt-2">
+        {!aged ? <Skeleton className="h-24" /> : (
+          <>
+            <p className="text-3xl font-semibold tracking-tight wrap-anywhere"><Figure minor={aged.total_minor} currency={currency} /></p>
+            <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+              {parts.filter((p) => p.amount > 0).map((p) => <div key={p.label} className={cn('grow-right min-w-2', p.color)} style={{ flexGrow: p.amount }} />)}
+            </div>
+            {!late && !early && !aged.credit_minor ? (
+              <p className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">Nothing unpaid.{add && <Link to={`${path}/new`} className={buttonVariants({ variant: 'outline', size: 'sm' })}><Plus /> {add}</Link>}</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                {parts.map((p) => (
+                  <Link key={p.label} to={`${path}?state=${p.state}`} className="rounded-sm underline-offset-4 hover:underline">
+                    <span className="flex items-center gap-1.5 text-muted-foreground"><i className={cn('size-2.5 rounded-full', p.color)} aria-hidden />{p.label}</span>
+                    <span className="font-medium tabular-nums">{money(p.amount, currency)}</span>
+                  </Link>
+                ))}
+                {aged.credit_minor > 0 && <p className="col-span-2 text-muted-foreground">Less {money(aged.credit_minor, currency)} in <Link to={`${path}/credits?state=unpaid`} className="underline underline-offset-4">credits not used yet</Link></p>}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
 
 export function Overview() {
   const { entity, accounts, canPost } = useBooks();
@@ -40,74 +81,112 @@ export function Overview() {
   const [settingBalance, setSettingBalance] = useState(false);
 
   const s = summary.data;
-  const before = trend.data?.months.at(-2);
   const spending = s?.categories.filter((c) => c.type === 'expense' && c.amount_minor > 0) ?? [];
   const most = spending[0]?.amount_minor ?? 1;
-  const shown = spending.slice(0, 7);
+  const shown = spending.slice(0, 6);
   const unconfirmed = canPost && accounts.find((a) => !a.archived && (a.type === 'asset' || a.type === 'liability') && !a.balance_confirmed_at);
   const error = summary.error ?? trend.error ?? recent.error;
   if (error && !s) {
     return <Card><LoadError error={error} retry={() => { void summary.refetch(); void trend.refetch(); void recent.refetch(); }} /></Card>;
   }
   const rows = recent.data?.pages[0]?.data;
+  const wallets = accounts.filter((a) => isWallet(a) && a.subtype !== 'tax_payable' && !a.archived);
+  const facts = s && (business
+    ? [{ label: 'Income', minor: s.income_minor, to: 'reports' }, { label: 'Expenses', minor: s.spending_minor, to: 'reports' }]
+    : [{ label: 'Income', minor: s.income_minor, to: 'reports' }, { label: 'Net worth', minor: s.net_worth_minor, to: 'reports?view=worth' }]);
 
   return (
-    <div className="grid gap-4">
-      <Title actions={<MonthNav last={thisMonth} />}>Overview</Title>
+    <div className="grid gap-4 md:gap-5">
+      <section className="relative isolate grid min-h-72 content-between gap-10 overflow-hidden rounded-[2rem] p-6 text-white md:min-h-80 md:p-9">
+        <Light />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-lg font-semibold wrap-anywhere">{entity.name}<span className="sr-only"> overview</span></h1>
+          <div className="[&>div]:bg-black/25 [&>div]:shadow-none [&_button:hover]:bg-white/15"><MonthNav last={thisMonth} /></div>
+        </div>
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+          <div>
+            <p className="font-medium">{business ? (s && s.saved_minor < 0 ? 'Loss' : 'Profit') : 'Spent'} in {showMonth(month)}</p>
+            <p className="mt-1 text-5xl font-semibold tracking-tight wrap-anywhere md:text-7xl">
+              {s ? <Figure minor={business ? Math.abs(s.saved_minor) : s.spending_minor} currency={currency} /> : <span aria-hidden>&nbsp;</span>}
+            </p>
+            {limit && (
+              <div className="mt-4 max-w-md">
+                <div aria-hidden className="h-2 overflow-hidden rounded-full bg-white/25"><div className="grow-right h-full rounded-full bg-white" style={{ width: `${limit.budget_minor > 0 ? Math.min((limit.spent_minor / limit.budget_minor) * 100, 100) : 100}%` }} /></div>
+                <Link to={`budgets?month=${month}`} className="mt-2 inline-block text-sm underline-offset-4 hover:underline">{money(Math.abs(limit.remaining_minor), currency)} {limit.remaining_minor < 0 ? 'over your limit' : 'left of your limit'}</Link>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-3 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
+            {facts?.map((f) => (
+              <Link key={f.label} to={f.to} className="springy min-w-0 rounded-2xl bg-[#052a22]/55 px-5 py-4 backdrop-blur-md hover:bg-[#052a22]/75 sm:min-w-44">
+                <span className="text-sm text-white/90">{f.label}</span>
+                <span className="block text-xl font-semibold tracking-tight wrap-anywhere"><Figure minor={f.minor} currency={currency} /></span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
 
       {waiting > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-3 text-sm text-accent-foreground">
+        <Notice>
           <p>{waiting === 1 ? '1 recurring entry is' : `${waiting} recurring entries are`} waiting for you.</p>
           <Link to="recurring" className={buttonVariants({ size: 'sm' })}>Review</Link>
-        </div>
+        </Notice>
       )}
       {unconfirmed && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-3 text-sm text-accent-foreground">
+        <Notice>
           <p>Tell Myserly how much {unconfirmed.type === 'liability' ? 'you owe on' : 'is in'} <strong>{unconfirmed.name}</strong> so your net worth is right.</p>
           <Button size="sm" onClick={() => setSettingBalance(true)}>Set balance</Button>
           {settingBalance && <SetBalanceDialog account={unconfirmed} onClose={() => setSettingBalance(false)} />}
-        </div>
+        </Notice>
       )}
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label={business ? 'Expenses' : 'Spent'} value={s && money(s.spending_minor, currency)} note={limit ? (
-          <Link to={`budgets?month=${month}`} className={cn('underline underline-offset-4', limit.remaining_minor < 0 && 'text-destructive')}>
-            {money(Math.abs(limit.remaining_minor), currency)} {limit.remaining_minor < 0 ? 'over your limit' : 'left of your limit'}
-          </Link>
-        ) : before && `${money(before.spending_minor, currency)} in ${showMonth(before.month)}`} />
-        <Stat label="Income" value={s && money(s.income_minor, currency)} note={before && `${money(before.income_minor, currency)} in ${showMonth(before.month)}`} />
-        <Stat label="Net worth" value={s && money(s.net_worth_minor, currency)} note={month === thisMonth ? 'Today' : `End of ${showMonth(month)}`} />
-      </div>
 
       {business && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {([['Customers owe you', 'invoices', receivable], ['You owe vendors', 'bills', payable]] as const).map(([label, to, aged]) => {
-            const overdue = aged ? aged.buckets.slice(1).reduce((a, b) => a + b, 0) : 0;
-            return (
-              <Stat key={to} label={label} value={aged && money(aged.total_minor, currency)} note={overdue > 0
-                ? <Link to={`${to}?state=overdue`} className="text-destructive underline underline-offset-4">{money(overdue, currency)} overdue</Link>
-                : aged && <Link to={to} className="underline underline-offset-4">{aged.buckets[0] ? 'Nothing overdue' : 'All paid'}</Link>} />
-            );
-          })}
+        <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
+          <Unpaid title="Customers owe you" path="invoices" aged={receivable} currency={currency} lateColor="bg-chart-spending" add={canPost ? 'New invoice' : undefined} />
+          <Unpaid title="You owe vendors" path="bills" aged={payable} currency={currency} lateColor="bg-chart-spending" add={canPost ? 'New bill' : undefined} />
         </div>
       )}
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
+        <Card>
+          <Heading to="reports" link="Reports">Last six months</Heading>
+          <div className="p-6">
+            {trend.data ? <MonthsChart months={trend.data.months} currency={currency} /> : <Skeleton className="h-60" />}
+          </div>
+        </Card>
+        <Card>
+          <Heading to="accounts" link="Manage">Accounts</Heading>
+          <ul className="p-3">
+            {wallets.slice(0, 5).map((a) => (
+              <li key={a.id}>
+                <Link to={`transactions?account=${a.id}`} className="springy flex items-center justify-between gap-3 rounded-lg p-3 hover:bg-muted">
+                  <span className="min-w-0"><span className="block truncate font-medium">{a.name}</span><span className="block truncate text-sm text-muted-foreground">{kindLabel(a)}</span></span>
+                  <span className="font-medium whitespace-nowrap tabular-nums">{a.type === 'liability' && a.balance_minor > 0 && <span className="sr-only">You owe </span>}{a.type === 'liability' && a.balance_minor > 0 ? money(-a.balance_minor, a.currency) : money(a.balance_minor, a.currency)}</span>
+                </Link>
+              </li>
+            ))}
+            {wallets.length > 5 && <li><Link to="accounts" className="flex items-center gap-1 p-3 text-sm text-accent-foreground">{wallets.length - 5} more <ArrowRight className="size-3.5" aria-hidden /></Link></li>}
+          </ul>
+        </Card>
+      </div>
+
+      <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-[2fr_3fr]">
         <Card>
           <Heading>Where it went</Heading>
-          {!s ? <div className="p-5"><Skeleton className="h-48" /></div> : !shown.length ? <Empty title={business ? 'No expenses this month' : 'No spending this month'} /> : (
-            <ul className="grid gap-1 p-3">
-              {shown.map((c) => {
+          {!s ? <div className="p-6"><Skeleton className="h-48" /></div> : !shown.length ? <Empty title={business ? 'No expenses this month' : 'No spending this month'} /> : (
+            <ul className="grid gap-2 p-4">
+              {shown.map((c, i) => {
                 const category = accounts.find((a) => a.id === c.account_id);
                 return (
                   <li key={c.account_id}>
-                    <Link to={business ? 'reports?period=month' : `transactions?from=${range.from}&to=${range.to}&account=${c.account_id}`} className="flex items-center gap-3 rounded-lg p-2 hover:bg-muted">
-                      <CategoryIcon icon={category?.icon ?? null} color={category?.color ?? null} />
-                      <span className="grid min-w-0 flex-1 gap-1.5 text-sm">
-                        <span className="flex justify-between gap-3"><span className="truncate">{category?.name}</span>
-                          <span className="font-medium tabular-nums">{money(c.amount_minor, currency)}</span></span>
-                        <span className="h-1.5 rounded-r bg-chart-spending" style={{ width: `${Math.max((c.amount_minor / most) * 100, 1)}%` }} />
-                      </span>
+                    <Link to={business ? 'reports?period=month' : `transactions?from=${range.from}&to=${range.to}&account=${c.account_id}`}
+                      className="springy relative isolate flex items-center gap-2 overflow-hidden rounded-[1.25rem] bg-muted py-2 pr-4 pl-2 font-medium hover:brightness-97">
+                      <span aria-hidden className="grow-right absolute inset-y-0 left-0 -z-10 rounded-[1.25rem]"
+                        style={{ width: `${Math.max((c.amount_minor / most) * 100, 4)}%`, backgroundColor: `color-mix(in oklab, ${category?.color ?? 'var(--chart-income)'} 30%, transparent)`, animationDelay: `${i * 70}ms` }} />
+                      <CategoryIcon icon={category?.icon ?? null} color={null} className="bg-transparent" />
+                      <span className="min-w-0 flex-1 truncate">{category?.name}</span>
+                      <span className="tabular-nums">{money(c.amount_minor, currency)}</span>
                     </Link>
                   </li>
                 );
@@ -118,21 +197,14 @@ export function Overview() {
             </ul>
           )}
         </Card>
-        <Card>
-          <Heading link={<Link to="reports" className="text-accent-foreground underline-offset-4 hover:underline">See as a table</Link>}>Last six months</Heading>
-          <div className="p-5">
-            {trend.data ? <MonthsChart months={trend.data.months} currency={currency} /> : <Skeleton className="h-60" />}
+        <Card className="overflow-hidden">
+          <Heading to="transactions">Latest this month</Heading>
+          <div className="mt-3">
+            {!rows ? <div className="p-6"><Skeleton className="h-32" /></div> : rows.length ? <TransactionTable transactions={rows} short />
+              : <Empty title="Nothing recorded yet">{canPost && 'Use “New” to record your first expense or income.'}</Empty>}
           </div>
         </Card>
       </div>
-
-      <Card className="overflow-hidden">
-        <Heading link={<Link to="transactions" className="text-accent-foreground underline-offset-4 hover:underline">See all</Link>}>Latest this month</Heading>
-        <div className="mt-3">
-          {!rows ? <div className="p-5"><Skeleton className="h-32" /></div> : rows.length ? <TransactionTable transactions={rows} />
-            : <Empty title="Nothing recorded yet">{canPost && 'Use “Add” to record your first expense or income.'}</Empty>}
-        </div>
-      </Card>
     </div>
   );
 }

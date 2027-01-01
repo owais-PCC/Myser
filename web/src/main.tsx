@@ -75,7 +75,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <Toaster position="top-center" theme="system" />
+      <Toaster position="top-center" theme="system" toastOptions={{ style: { background: 'var(--dock)', color: '#fff', border: 'none', borderRadius: '1.25rem', fontFamily: 'inherit' }, classNames: { description: 'text-white/80' } }} />
     </QueryClientProvider>
   </StrictMode>,
 );

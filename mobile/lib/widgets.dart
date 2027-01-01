@@ -151,11 +151,12 @@ class TransactionRow extends ConsumerWidget {
     final t = transaction;
     final d = describe(t, ref.watch(accountByIdProvider));
     final title = t.payee ?? t.description ?? d.what;
+    final by = ref.watch(addedByProvider(t.createdBy));
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
       leading: CategoryIcon(d.icon, d.color),
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text([if (showDate) showDay(t.date), if (title != d.what) d.what, d.where].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text([if (showDate) showDay(t.date), if (title != d.what) d.what, d.where, ?by].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: AtEnd(child: Text(signed(t), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()], color: t.direction == TransactionDirection.in2 ? MoneyColors.of(context).moneyIn : null))),
       onTap: () => openSheet<void>(context, (_) => Details(t)),
     );

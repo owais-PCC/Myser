@@ -116,6 +116,15 @@ describe('invoices', () => {
     await me.ok('POST', `${s.at}/documents/${d.id}/void`);
     expect([await s.balance('Accounts receivable'), await s.balance('Sales'), await s.balance('GST'), await s.balance('Cash')]).toEqual([0, 0, 0, 0]);
     expect((await s.pay([[d.id, 100]])).status).toBe(422);
+    // It stays in the list as void, and the ledger keeps its entry next to one that is its exact opposite.
+    const list = async (state: string) => (await me.ok('GET', `${s.at}/documents?type=invoice${state}`)).data.map((x: any) => x.id);
+    expect([await list(''), await list('&state=void')]).toEqual([[d.id], [d.id]]);
+    const journal = (await me.ok('GET', `${s.at}/journal-entries`)).data;
+    const entry = journal.find((e: any) => e.id === d.entry_id);
+    const opposite = journal.find((e: any) => e.reverses_id === d.entry_id);
+    expect(entry.reversed_by_id).toBe(opposite.id);
+    const amounts = (e: any, sign: number) => e.lines.map((l: any) => [l.account_id, sign * l.amount_minor]);
+    expect(amounts(opposite, -1)).toEqual(amounts(entry, 1));
   });
 
   test('lines share accounts, rates and discounts correctly', async () => {

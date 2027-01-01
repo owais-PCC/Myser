@@ -1,4 +1,4 @@
-import { Plus, Settings } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import type { Me } from '@/api/client';
@@ -6,8 +6,8 @@ import { BooksContext, useAccounts, type Books } from '@/api/queries';
 import { cn } from '@/lib/cn';
 import { Brand } from './Brand';
 import { pagesFor, phonePagesFor } from './pages';
-import { TransactionDialog } from './TransactionDialog';
-import { Button, buttonVariants } from './ui/button';
+import { NewMenu } from './NewMenu';
+import { Button } from './ui/button';
 import { Select } from './ui/form';
 import { LoadError, Skeleton } from './ui/misc';
 
@@ -16,8 +16,7 @@ export function Layout({ me }: { me: Me }) {
   const entity = me.entities.find((e) => e.id === entityId);
   const accounts = useAccounts(entityId);
   const navigate = useNavigate();
-  // An invoice or bill has its own buttons, which the round one would cover on a phone.
-  const onDocument = /\/(invoices|bills)\/(?!credits$)./.test(useLocation().pathname);
+  const { pathname } = useLocation();
   const [adding, setAdding] = useState(false);
   const canPost = entity !== undefined && entity.role !== 'viewer';
   const ready = canPost && accounts.data !== undefined;
@@ -26,7 +25,7 @@ export function Layout({ me }: { me: Me }) {
     if (entity) localStorage.setItem('myser.last-entity', entity.id);
   }, [entity]);
 
-  // "n" adds a transaction from anywhere, unless the user is typing or a dialog is open.
+  // "n" opens the menu of what can be added from anywhere, unless the user is typing or a dialog is open.
   useEffect(() => {
     if (!ready) return;
     const listen = (e: KeyboardEvent) => {
@@ -50,42 +49,41 @@ export function Layout({ me }: { me: Me }) {
     </Select>
   );
   const links = (className: string, pages = pagesFor(entity)) => pages.map(({ to, label, icon: Icon, end }) => (
-    <NavLink key={to} to={to} end={end} className={({ isActive }) => cn(className, isActive ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted')}>
-      <Icon className="size-5 md:size-4" aria-hidden />{label}
+    <NavLink key={to} to={to} end={end} className={({ isActive }) => cn('springy', className, isActive ? 'bg-white/16 text-white' : 'text-white/75 hover:bg-white/8 hover:text-white')}>
+      <Icon className="size-5 md:size-4.5" aria-hidden />{label}
     </NavLink>
   ));
+  const [left, right] = [phonePagesFor(entity).slice(0, 2), phonePagesFor(entity).slice(2)];
+  const inDock = 'grid h-13 content-center justify-items-center gap-0.5 rounded-[1.25rem] text-[0.6875rem] font-medium max-[360px]:text-[0.625rem]';
 
   return (
-    <div className="md:grid md:grid-cols-[15rem_minmax(0,1fr)] print:block">
+    <div className="md:grid md:grid-cols-[17rem_minmax(0,1fr)] print:block">
       <a href="#main" className="sr-only z-30 rounded-lg bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-5 border-r bg-card p-4 md:flex print:hidden">
-        <div className="px-1 pt-1"><Brand /></div>
-        {switcher('gap-0')}
-        {canPost && <Button disabled={!ready} onClick={() => setAdding(true)} aria-keyshortcuts="n"><Plus /> Add <kbd className="rounded bg-white/20 px-1.5 text-xs">N</kbd></Button>}
-        <nav aria-label="Main" className="grid gap-1">{links('flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium')}</nav>
-      </aside>
-      <header className="flex items-center justify-between gap-3 border-b bg-card px-4 py-2 md:hidden print:hidden">
+      <div className="sticky top-0 hidden h-dvh p-3 pr-0 md:block print:hidden">
+        <aside className="flex h-full flex-col gap-4 overflow-y-auto rounded-[1.75rem] bg-dock bg-[radial-gradient(90%_45%_at_100%_0%,rgb(53_192_136/0.38),transparent)] p-4 text-white [--accent-foreground:#a9ecd0]">
+          <div className="px-2 pt-1"><Brand /></div>
+          {switcher('gap-0 [&_select]:bg-white/10 [&_select]:hover:bg-white/15 [&_option]:text-foreground [&_svg]:text-white/75')}
+          {canPost && <Button disabled={!ready} onClick={() => setAdding(true)} aria-keyshortcuts="n" className="bg-white text-[#0b5a41] hover:bg-[#e3f5ec]"><Plus /> New <kbd className="rounded-md bg-[#0b5a41]/10 px-1.5 font-sans text-xs">N</kbd></Button>}
+          <nav aria-label="Main" className="grid gap-1">{links('flex h-10 items-center gap-3 rounded-full px-4 text-sm font-medium')}</nav>
+        </aside>
+      </div>
+      <header className="flex items-center justify-between gap-3 px-4 pt-3 md:hidden print:hidden">
         <Brand />
-        <div className="flex items-center gap-1">
-          {switcher('gap-0 w-36')}
-          <NavLink to="settings" aria-label="Settings" className={({ isActive }) => cn(buttonVariants({ variant: 'ghost', size: 'icon' }), isActive && 'bg-accent text-accent-foreground')}><Settings /></NavLink>
-        </div>
+        {switcher('gap-0 max-w-44')}
       </header>
 
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl min-w-0 p-4 pb-28 outline-none md:p-8 print:max-w-none print:p-0">
-        {books ? <BooksContext value={books}><Outlet key={entity.id} /></BooksContext>
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl min-w-0 p-4 pb-32 outline-none md:p-8 print:max-w-none print:p-0">
+        {books ? <BooksContext value={books}><div key={pathname} className="enter"><Outlet /></div></BooksContext>
           : accounts.error ? <LoadError error={accounts.error} retry={() => void accounts.refetch()} />
-            : <div className="grid gap-4"><Skeleton className="h-10 w-48" /><Skeleton className="h-28" /><Skeleton className="h-64" /></div>}
+            : <div className="grid gap-4"><Skeleton className="h-72 rounded-[2rem]" /><Skeleton className="h-28" /><Skeleton className="h-64" /></div>}
       </main>
 
-      {canPost && !onDocument && (
-        <Button size="icon" disabled={!ready} aria-label="Add transaction" onClick={() => setAdding(true)}
-          className="fixed right-4 z-20 bottom-[calc(5rem+env(safe-area-inset-bottom))] size-14 rounded-2xl shadow-lg md:hidden print:hidden [&_svg]:size-6"><Plus /></Button>
-      )}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 gap-0.5 border-t bg-card p-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] md:hidden print:hidden">
-        {links('grid justify-items-center gap-1 rounded-lg py-2 text-[0.6875rem] font-medium max-[360px]:text-[0.625rem] max-[360px]:tracking-tight', phonePagesFor(entity))}
+      <nav aria-label="Main" className={cn('fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 mx-auto grid max-w-md items-center gap-0.5 rounded-[1.75rem] bg-dock p-1.5 shadow-2xl md:hidden print:hidden [--accent-foreground:#a9ecd0]', canPost ? 'grid-cols-[1fr_1fr_auto_1fr_1fr]' : 'grid-cols-4')}>
+        {links(inDock, left)}
+        {canPost && <Button size="icon" disabled={!ready} aria-label="Add something new" onClick={() => setAdding(true)} className="mx-1 size-13 bg-white text-[#0b5a41] hover:bg-[#e3f5ec] [&_svg]:size-6"><Plus /></Button>}
+        {links(inDock, right)}
       </nav>
-      {adding && books && <BooksContext value={books}><TransactionDialog onClose={() => setAdding(false)} /></BooksContext>}
+      {adding && books && <BooksContext value={books}><NewMenu onClose={() => setAdding(false)} /></BooksContext>}
     </div>
   );
 }

@@ -20,6 +20,9 @@ class AccountCreate {
     this.color,
     this.icon,
     this.sortOrder,
+
+    /// Tax-deductible. Only for expense categories.
+    this.deductible,
     this.additionalProperties = const {},
   });
 
@@ -33,6 +36,7 @@ class AccountCreate {
     color: json.containsKey("color") ? json["color"] as String : null,
     icon: json.containsKey("icon") ? json["icon"] as String : null,
     sortOrder: json.containsKey("sort_order") ? json["sort_order"] as int : null,
+    deductible: json.containsKey("deductible") ? json["deductible"] as bool : null,
     additionalProperties: {
       for (final entry in json.entries)
         if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -59,6 +63,9 @@ class AccountCreate {
 
   final int? sortOrder;
 
+  /// Tax-deductible. Only for expense categories.
+  final bool? deductible;
+
   static const _knownKeys = <String>{
     "type",
     "subtype",
@@ -69,6 +76,7 @@ class AccountCreate {
     "color",
     "icon",
     "sort_order",
+    "deductible",
   };
 
   final Map<String, Object?> additionalProperties;
@@ -85,5 +93,6 @@ class AccountCreate {
     if (this.color != null) "color": this.color,
     if (this.icon != null) "icon": this.icon,
     if (this.sortOrder != null) "sort_order": this.sortOrder,
+    if (this.deductible != null) "deductible": this.deductible,
   };
 }

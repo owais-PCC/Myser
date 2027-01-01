@@ -95,7 +95,7 @@ export function UnusedCredit({ doc }: { doc: Doc }) {
   const credits = useDocuments(entity.id, { type, state: 'unpaid', contact_id: doc.contact_id, limit: 5 }).data?.pages[0]?.data.filter((c) => !doc.credits.some((d) => d.document_id === c.id)) ?? [];
   if (!credits.length) return null;
   return (
-    <p className="rounded-2xl bg-accent px-5 py-3 text-sm text-accent-foreground print:hidden">
+    <p className="rounded-lg bg-accent px-5 py-3 text-sm text-accent-foreground print:hidden">
       {doc.contact_name} has credit you can use on this {WORDS[doc.type].lower}: {credits.map((c, i) => (
         <span key={c.id}>{i > 0 && ', '}<Link to={`/e/${entity.id}/${WORDS[type].path}/${c.id}`} className="font-medium underline underline-offset-4">{c.number ?? WORDS[type].one} ({money(c.due_minor, c.currency)})</Link></span>
       ))}.

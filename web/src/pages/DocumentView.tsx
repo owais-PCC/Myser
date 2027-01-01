@@ -85,11 +85,16 @@ function View({ doc }: { doc: Doc }) {
         </Title>
       </div>
       {doc.state === 'draft' && canPost && (
-        <p className="rounded-2xl bg-accent px-5 py-3 text-sm text-accent-foreground print:hidden">
+        <p className="rounded-lg bg-accent px-5 py-3 text-sm text-accent-foreground print:hidden">
           {NEXT[doc.type]}
         </p>
       )}
       {canPost && unpaid && !credit && <UnusedCredit doc={doc} />}
+      {canPost && words.credit && doc.paid_minor > 0 && (
+        <p className="text-sm text-muted-foreground print:hidden">
+          Something was already paid or credited here, so this {words.lower} can’t be voided. To correct it, <Link to={`/e/${entity.id}/${WORDS[words.credit].path}/new?for=${doc.id}`} className="text-accent-foreground underline underline-offset-4">add a {WORDS[words.credit].lower}</Link>{!words.sale && ' (also called a debit note)'}.
+        </p>
+      )}
       <Paper doc={doc} contact={contact} accountName={(id) => accounts.find((a) => a.id === id)?.name ?? ''} />
       {doc.payments.length > 0 && (
         <Card className="p-5 text-sm print:hidden">
@@ -132,7 +137,7 @@ function View({ doc }: { doc: Doc }) {
       )}
       {asking === 'void' && (
         <Confirm title={`Void ${name}?`} action="Void" busy={cancel.isPending} error={cancel.error} onConfirm={() => cancel.mutate(undefined)} onClose={close}>
-          It stays in the list but no longer counts. {words.sale && 'Its number isn’t used again.'}
+          It stays in the list, marked void, and an opposite entry cancels it in your books. {words.sale && 'Its number isn’t used again.'}
         </Confirm>
       )}
       {asking === 'delete' && (
@@ -175,7 +180,7 @@ function Paper({ doc, contact, accountName }: { doc: Doc; contact?: Contact; acc
     </div>
   );
   return (
-    <Card className="grid gap-8 p-5 text-sm sm:p-10 print:border-0 print:p-0">
+    <Card className="grid gap-8 p-5 text-sm sm:p-10 print:p-0">
       <div className="flex flex-wrap items-start justify-between gap-6">
         {sale ? us : them}
         <p className="text-2xl font-semibold tracking-tight">

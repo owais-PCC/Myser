@@ -25,6 +25,9 @@ class Account {
 
     /// The server posts to this account itself.
     required this.system,
+
+    /// An expense category marked as tax-deductible.
+    required this.deductible,
     required this.archived,
 
     /// Current balance in the account's currency, positive in the everyday sense: money held, debt owed, income earned, amount spent. For categories this is the all-time total.
@@ -72,6 +75,7 @@ class Account {
       icon: json["icon"] as String?,
       sortOrder: json["sort_order"] as int,
       system: json["system"] as bool,
+      deductible: json["deductible"] as bool,
       archived: json["archived"] as bool,
       balanceMinor: SignedMinor.fromJson(json["balance_minor"]),
       balanceConfirmedAt: json["balance_confirmed_at"] == null
@@ -110,6 +114,9 @@ class Account {
   /// The server posts to this account itself.
   final bool system;
 
+  /// An expense category marked as tax-deductible.
+  final bool deductible;
+
   final bool archived;
 
   /// Current balance in the account's currency, positive in the everyday sense: money held, debt owed, income earned, amount spent. For categories this is the all-time total.
@@ -130,6 +137,7 @@ class Account {
     "icon",
     "sort_order",
     "system",
+    "deductible",
     "archived",
     "balance_minor",
     "balance_confirmed_at",
@@ -151,6 +159,7 @@ class Account {
     "icon": this.icon,
     "sort_order": this.sortOrder,
     "system": this.system,
+    "deductible": this.deductible,
     "archived": this.archived,
     "balance_minor": this.balanceMinor.toJson(),
     "balance_confirmed_at": this.balanceConfirmedAt?.toUtc().toIso8601String(),

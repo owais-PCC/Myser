@@ -48,7 +48,7 @@ class DocumentsClient {
 
   /// List invoices or bills
   ///
-  /// Newest issue date first.
+  /// Newest issue date first. Void ones stay in the list.
   Future<models.ListDocumentsResponse200> listDocuments({
     Map<String, Object?> extra = const {
       "openapi.servers": [

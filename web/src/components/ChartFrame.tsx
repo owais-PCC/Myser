@@ -7,7 +7,7 @@ export type Series = { label: string; className: string };
 
 export const Legend = ({ series }: { series: Series[] }) => (
   <div className="flex gap-4 text-sm text-muted-foreground" aria-hidden>
-    {series.map((s) => <span key={s.label} className="flex items-center gap-1.5"><i className={cn('size-2.5 rounded-xs', s.className)} />{s.label}</span>)}
+    {series.map((s) => <span key={s.label} className="flex items-center gap-1.5"><i className={cn('size-2.5 rounded-full', s.className)} />{s.label}</span>)}
   </div>
 );
 
@@ -39,12 +39,12 @@ export function ChartColumn({ index, count, title, values, currencyText, childre
   return (
     <li tabIndex={0} className="group relative flex flex-1 items-end justify-center gap-0.5 rounded-sm hover:bg-muted/60" aria-label={currencyText}>
       {children}
-      <div className={cn('pointer-events-none absolute top-0 z-10 hidden rounded-lg border bg-card p-3 text-xs whitespace-nowrap shadow-lg group-hover:block group-focus-visible:block',
+      <div className={cn('pointer-events-none absolute top-0 z-10 hidden rounded-lg bg-dock p-3 text-xs whitespace-nowrap text-white shadow-lg group-hover:block group-focus-visible:block',
         index < count / 3 ? 'left-0' : index >= (count * 2) / 3 ? 'right-0' : 'left-1/2 -translate-x-1/2')}>
         <p className="mb-1.5 font-medium">{title}</p>
         {values.map((v) => (
-          <p key={v.label} className="flex items-center gap-1.5"><i className={cn('size-2 rounded-xs', v.className)} />
-            <span className="text-muted-foreground">{v.label}</span><span className="ml-auto pl-4 font-medium tabular-nums">{v.amount}</span></p>
+          <p key={v.label} className="flex items-center gap-1.5"><i className={cn('size-2 rounded-full', v.className)} />
+            <span className="text-white/75">{v.label}</span><span className="ml-auto pl-4 font-medium tabular-nums">{v.amount}</span></p>
         ))}
       </div>
     </li>

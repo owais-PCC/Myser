@@ -363,8 +363,16 @@ test('reports', async () => {
       total_minor: 500, previous_minor: 1030, months: [200, 300],
       categories: [{ account_id: b.food, total_minor: 500, previous_minor: 1000, months: [200, 300] }, { account_id: b.household, total_minor: 0, previous_minor: 30, months: [0, 0] }],
     },
+    deductible: { total_minor: 0, previous_minor: 0, months: [0, 0], categories: [] },
     saved: { total_minor: 8500, previous_minor: -1030, months: [8800, -300] },
   });
+  // Marking a category counts what was already spent in it too.
+  expect(await me.ok('PATCH', `${b.at}/accounts/${b.food}`, { deductible: true })).toMatchObject({ deductible: true });
+  expect((await get('income-and-spending', '2026-10-01', '2026-11-30')).deductible).toEqual({
+    total_minor: 500, previous_minor: 1000, months: [200, 300], categories: [{ account_id: b.food, total_minor: 500, previous_minor: 1000, months: [200, 300] }],
+  });
+  expect(await code(`/accounts/${b.salary}`, { deductible: true }, 'PATCH')).toEqual([422, 'invalid', 'deductible']);
+  expect(await code('/accounts', { type: 'asset', subtype: 'cash', name: 'X', deductible: true })).toEqual([422, 'invalid', 'deductible']);
   const previous = async (from: string, to: string) => Object.values((await get('income-and-spending', from, to)).previous);
   expect(await previous('2026-03-01', '2026-03-31')).toEqual(['2026-02-01', '2026-02-28']);
   expect(await previous('2026-01-01', '2026-12-31')).toEqual(['2025-01-01', '2025-12-31']);
@@ -397,7 +405,7 @@ test('summary', async () => {
   await me.ok('POST', `${b.at}/transactions`, expense({ date: '2026-12-03', splits: [{ category_id: b.food, amount_minor: 100 }] }));
   const get = (from: string, to: string) => me.ok('GET', `${b.at}/summary?from=${from}&to=${to}`);
   expect(await get('2026-10-01', '2026-12-31')).toEqual({
-    from: '2026-10-01', to: '2026-12-31', income_minor: 90000, spending_minor: 50100, net_worth_minor: 18500 - 50000 + 90000 - 100,
+    from: '2026-10-01', to: '2026-12-31', income_minor: 90000, spending_minor: 50100, saved_minor: 39900, net_worth_minor: 18500 - 50000 + 90000 - 100,
     categories: [{ account_id: b.salary, type: 'income', amount_minor: 90000 }, { account_id: b.food, type: 'expense', amount_minor: 50100 }],
     months: [
       { month: '2026-10', income_minor: 0, spending_minor: 50000 },

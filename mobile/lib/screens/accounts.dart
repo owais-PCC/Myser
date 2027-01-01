@@ -149,6 +149,7 @@ class _AccountFormState extends ConsumerState<AccountForm> with Working {
   late final _name = TextEditingController(text: widget.account?.name);
   late final _icon = TextEditingController(text: widget.account?.icon);
   late String? _color = widget.account?.color ?? (widget.category == null ? null : _colors[5]);
+  late bool _deductible = widget.account?.deductible ?? false;
   String _kind = 'asset/bank';
   late String _currency = ref.read(entityProvider).currency;
   bool _checked = false;
@@ -168,13 +169,14 @@ class _AccountFormState extends ConsumerState<AccountForm> with Working {
     final api = ref.read(apiProvider).accounts;
     final books = ref.read(entityProvider).id;
     final category = widget.category;
+    final deductible = category == AccountType.expense ? _deductible : null;
     final ok = await work(() async {
       if (widget.account case final a?) {
-        await api.updateAccount(entityId: books, accountId: a.id, body: AccountPatch({'name': name, if (category != null) ...{'icon': icon, 'color': _color}}));
+        await api.updateAccount(entityId: books, accountId: a.id, body: AccountPatch({'name': name, if (category != null) ...{'icon': icon, 'color': _color, 'deductible': ?deductible}}));
       } else {
         final [type, subtype] = category == null ? _kind.split('/') : [category.toJson(), 'category'];
         await api.createAccount(entityId: books, idempotencyKey: _key, body: AccountCreate(
-          type: AccountType.fromJson(type), subtype: AccountCreateSubtype.fromJson(subtype), name: name, icon: category == null ? null : icon, color: category == null ? null : _color, currency: category == null ? Currency(_currency) : null,
+          type: AccountType.fromJson(type), subtype: AccountCreateSubtype.fromJson(subtype), name: name, deductible: deductible, icon: category == null ? null : icon, color: category == null ? null : _color, currency: category == null ? Currency(_currency) : null,
         ));
       }
     });
@@ -202,6 +204,8 @@ class _AccountFormState extends ConsumerState<AccountForm> with Working {
               ),
             ),
         ]),
+      if (widget.category == AccountType.expense)
+        SwitchListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 4), title: const Text('Tax-deductible'), subtitle: const Text('Adds it up for you in Reports'), value: _deductible, onChanged: (v) => setState(() => _deductible = v)),
       if (a == null && !category) ...[
         Chooser('Kind', options: [for (final k in _kinds.entries) option(k.key, k.value)], value: _kind, onChanged: (k) => setState(() => _kind = k)),
         Chooser('Currency', options: currencyOptions, value: _currency, onChanged: (c) => setState(() => _currency = c)),
@@ -237,7 +241,7 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
     final can = ref.watch(entityProvider).canPost;
     void open([Account? a]) => unawaited(openSheet<void>(context, (_) => AccountForm(account: a, category: _type)));
     Widget list(Iterable<Account> all) => Column(children: [
-      for (final a in all) ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2), leading: CategoryIcon(a.icon, a.color), title: Text(a.name), onTap: can ? () => open(a) : null),
+      for (final a in all) ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2), leading: CategoryIcon(a.icon, a.color), title: Text(a.name), subtitle: a.deductible ? const Text('Tax-deductible') : null, onTap: can ? () => open(a) : null),
     ]);
     return SubPage(
       title: 'Categories',
