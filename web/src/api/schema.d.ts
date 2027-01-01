@@ -924,6 +924,161 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/entities/{entityId}/bank-imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See what a bank's file holds, without saving anything (bookkeeper)
+         * @description Reads CSV, and OFX or QFX, up to 1 MB and 2,000 lines. Without `columns` the server works them out, or takes those used for the last file of this account with the same columns. Send them to correct it.
+         */
+        post: operations["previewBankFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/bank-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** Imported files, newest first, and how many lines wait on each account */
+        get: operations["listBankImports"];
+        put?: never;
+        /**
+         * Save the lines of a bank's file to go through (bookkeeper)
+         * @description Lines that an earlier file of this account already had are left out. Nothing reaches the books until each line is settled.
+         */
+        post: operations["importBankFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/bank-imports/{bankImportId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                bankImportId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take back a file (bookkeeper)
+         * @description Removes its lines that aren't in the books. Those that are stay, and then so does the import.
+         */
+        delete: operations["removeBankImport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/bank-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** Lines of bank statements, newest first, with what each one probably is */
+        get: operations["listBankLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/bank-lines/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say what lines are (bookkeeper)
+         * @description Each line is either a transaction that is already in the books, or becomes a new expense or income of one category. All or none of them. For a transfer, a payment, several categories or an account in another currency, create that and pass the line's id as `bank_line_id`.
+         */
+        post: operations["settleBankLines"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/bank-lines/{bankLineId}/ignore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                bankLineId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a line aside that shouldn't be in the books (bookkeeper)
+         * @description Repeating it changes nothing.
+         */
+        post: operations["ignoreBankLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/bank-lines/{bankLineId}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                bankLineId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo what was decided about a line (bookkeeper)
+         * @description A transaction that was made from the line is deleted. One it was only matched with stays. Repeating it changes nothing.
+         */
+        post: operations["reopenBankLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/entities/{entityId}/receipts": {
         parameters: {
             query?: never;
@@ -1379,6 +1534,8 @@ export interface components {
             splits: components["schemas"]["Split"][];
             /** @description The total in the entity's currency. Required when the account uses another currency. The server divides it across the splits. */
             base_total_minor?: components["schemas"]["PositiveMinor"];
+            /** @description The line of a bank statement this records. Only when creating; a correction keeps it. */
+            bank_line_id?: components["schemas"]["Id"];
             payee?: string;
             description?: string;
             notes?: string;
@@ -1402,9 +1559,159 @@ export interface components {
             received_minor?: components["schemas"]["PositiveMinor"];
             /** @description Value in the entity's currency. Required when neither account uses it. */
             base_total_minor?: components["schemas"]["PositiveMinor"];
+            /** @description The line of a bank statement this records. Only when creating; a correction keeps it. */
+            bank_line_id?: components["schemas"]["Id"];
             description?: string;
             notes?: string;
             receipt_ids?: components["schemas"]["Id"][];
+        };
+        /** @description What the columns of a CSV file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`. */
+        BankColumns: {
+            date: number | null;
+            description: number | null;
+            /** @description One column for both directions. */
+            amount: number | null;
+            money_in: number | null;
+            money_out: number | null;
+            /** @description Says debit or credit next to `amount`. */
+            direction: number | null;
+            /**
+             * @description Whether 03/04 is the third of April or the fourth of March.
+             * @enum {string}
+             */
+            day_order: "dmy" | "mdy";
+            /** @description The file shows money going out as a positive `amount`, as many cards do. */
+            reversed: boolean;
+        };
+        BankFile: {
+            account_id: components["schemas"]["Id"];
+            file_name: string;
+            /** @description The file in Base64. */
+            content: string;
+            columns?: components["schemas"]["BankColumns"];
+        };
+        BankFileImport: {
+            account_id: components["schemas"]["Id"];
+            file_name: string;
+            /** @description The file in Base64. */
+            content: string;
+            columns?: components["schemas"]["BankColumns"];
+            /**
+             * Format: date
+             * @description Leaves out lines up to and including this date, such as the `balance_date`.
+             */
+            after?: string;
+        };
+        BankPreview: {
+            /** @enum {string} */
+            format: "csv" | "ofx";
+            /** @description Left out for a format that has no columns. */
+            columns?: components["schemas"]["BankColumns"];
+            /** @description What the columns are called. */
+            names: string[];
+            /** @description What the first line has in each column. */
+            examples: string[];
+            lines: number;
+            /** @description Without those an earlier file already had. */
+            new_lines: number;
+            /** @description Rows without a date or an amount, such as totals. */
+            skipped: number;
+            /** Format: date */
+            from: string | null;
+            /** Format: date */
+            to: string | null;
+            /** @description Money that came in with the new lines. */
+            in_minor: components["schemas"]["SignedMinor"];
+            out_minor: components["schemas"]["SignedMinor"];
+            /**
+             * Format: date
+             * @description The day whose balance someone stated last. That balance already includes everything up to then.
+             */
+            balance_date: string | null;
+            /** @description New lines up to `balance_date`. Adding them changes the balance. */
+            before_balance: number;
+            /** @description The first lines, as they were understood. */
+            sample: components["schemas"]["BankSample"][];
+        };
+        BankSample: {
+            /** Format: date */
+            date: string;
+            description: string;
+            amount_minor: components["schemas"]["SignedMinor"];
+        };
+        BankImport: {
+            id: components["schemas"]["Id"];
+            account_id: components["schemas"]["Id"];
+            file_name: string;
+            lines: number;
+            /** @description Lines still to go through. */
+            open: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        BankImports: {
+            data: components["schemas"]["BankImport"][];
+            /** @description Accounts with lines still to go through. */
+            open: {
+                account_id: components["schemas"]["Id"];
+                lines: number;
+            }[];
+        };
+        BankMatch: {
+            id: components["schemas"]["Id"];
+            kind: components["schemas"]["TransactionKind"];
+            /** Format: date */
+            date: string;
+            label: string | null;
+            /** @description The first one of an expense or income. */
+            category_id: string | null;
+        };
+        BankLine: {
+            id: components["schemas"]["Id"];
+            account_id: components["schemas"]["Id"];
+            currency: components["schemas"]["Currency"];
+            /** Format: date */
+            date: string;
+            /** @description Negative when money went out. */
+            amount_minor: components["schemas"]["SignedMinor"];
+            /** @description The bank's own text. */
+            description: string;
+            /** @description Who it seems to be, for the new transaction. */
+            payee: string;
+            /** @enum {string} */
+            state: "open" | "added" | "matched" | "ignored";
+            /** @description What stands for it in the books. */
+            transaction?: components["schemas"]["BankMatch"];
+            suggestion: components["schemas"]["BankSuggestion"];
+        };
+        /** @description At most one of `transaction` and `document`. */
+        BankSuggestion: {
+            /** @description Whether `transaction` can be taken without asking: the name fits too, or there is none and the days are close. */
+            sure: boolean;
+            /** @description Probably already in the books with the same amount */
+            transaction?: components["schemas"]["BankMatch"];
+            /** @description An unpaid invoice or bill with exactly this amount due. */
+            document?: components["schemas"]["BankDocument"];
+            /** @description Used for the same shop or person before. */
+            category_id: string | null;
+        };
+        BankDocument: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "invoice" | "bill";
+            number: string | null;
+            contact_name: string;
+        };
+        BankSettle: {
+            lines: components["schemas"]["BankSettleLine"][];
+        };
+        /** @description Either `transaction_id` or `category_id`. */
+        BankSettleLine: {
+            id: components["schemas"]["Id"];
+            transaction_id?: components["schemas"]["Id"];
+            category_id?: components["schemas"]["Id"];
+            /** @description Left out */
+            payee?: string;
         };
         RecurringTransaction: {
             /** @enum {string} */
@@ -1847,6 +2154,8 @@ export interface components {
                 document_id: components["schemas"]["Id"];
                 amount_minor: components["schemas"]["PositiveMinor"];
             }[];
+            /** @description The line of a bank statement this records. Only when creating; a correction keeps it. */
+            bank_line_id?: components["schemas"]["Id"];
             notes?: string;
         };
         /** @description Assets always equal liabilities plus equity. */
@@ -3857,6 +4166,238 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Invalid"];
+        };
+    };
+    previewBankFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankFile"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankPreview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    listBankImports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankImports"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importBankFile: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankFileImport"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankImport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    removeBankImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                bankImportId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listBankLines: {
+        parameters: {
+            query?: {
+                account_id?: components["schemas"]["Id"];
+                /** @description `done` are those in the books or ignored. */
+                state?: "open" | "done";
+                /** @description `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BankLine"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    settleBankLines: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID made once per user action and reused on every retry of it. The same key and body returns the first result; the same key with another body fails with `idempotency_mismatch`. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankSettle"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    ignoreBankLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                bankLineId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ignored */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    reopenBankLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                bankLineId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open again */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     uploadReceipt: {

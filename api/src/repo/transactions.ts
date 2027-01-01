@@ -7,15 +7,16 @@ import { post, reverse, type NewEntry } from '../ledger/posting.ts';
 import { alreadyReplaced, ApiError, invalid, notFound } from '../lib/errors.ts';
 import { newId } from '../lib/util.ts';
 import { usable } from './accounts.ts';
+import { claimLine, freeLines, moveLines } from './bank-links.ts';
 import { findEntry, forIds, pageOfEntries, voidEntry, type Entry, type PageQuery } from './entries.ts';
 import { attach, checkReceipts, receiptsOf } from './receipts.ts';
 
 export type TransactionKind = 'expense' | 'income' | 'transfer' | 'payment';
-const KINDS: TransactionKind[] = ['expense', 'income', 'transfer', 'payment'];
+export const KINDS: TransactionKind[] = ['expense', 'income', 'transfer', 'payment'];
 const isTransaction = (e: Entry): e is Entry & { kind: TransactionKind } => (KINDS as string[]).includes(e.kind);
 
 type Item = { name: string; category_id: string; quantity: string; unit_price?: string | null; total_minor: number };
-type Texts = { description?: string; notes?: string; receipt_ids?: string[] };
+type Texts = { description?: string; notes?: string; receipt_ids?: string[]; /** The line of a bank statement this records. */ bank_line_id?: string };
 
 export type TransactionInput = Texts & {
   kind: 'expense' | 'income'; date: string; account_id: string; payee?: string; base_total_minor?: number;
@@ -130,14 +131,14 @@ export function postDraft(scope: Scope, id: string, { items, ...entry }: Draft, 
   ];
 }
 
-async function create(scope: Scope, op: Operation, receiptIds: string[] | undefined, draft: () => Promise<Drafted>) {
+async function create(scope: Scope, op: Operation, { receipt_ids: receiptIds, bank_line_id: lineId }: Texts, draft: () => Promise<Drafted>) {
   const id = await once(scope, op, async () => {
     const [{ draft: entry }] = await Promise.all([draft(), checkReceipts(scope, receiptIds ?? [])]);
     const id = newId();
     return {
       id,
       entityId: scope.entity.id,
-      statements: [...postDraft(scope, id, entry, receiptIds ?? []), audit(scope, 'entry.post', id)],
+      statements: [...postDraft(scope, id, entry, receiptIds ?? []), ...(await claimLine(scope, lineId, id, entry.lines)), audit(scope, 'entry.post', id)],
     };
   });
   return getTransaction(scope, id);
@@ -160,6 +161,7 @@ async function replace(scope: Scope, oldId: string, kinds: TransactionKind[], op
         scope.db.delete(t.attachments).where(eq(t.attachments.entryId, oldId)),
         ...postDraft(scope, id, { ...entry, replacesEntryId: oldId }, receipts),
         scope.db.update(t.recurringOccurrences).set({ entryId: id }).where(eq(t.recurringOccurrences.entryId, oldId)),
+        ...(await moveLines(scope, oldId, id, entry.lines)),
         audit(scope, 'entry.replace', oldId, { after: { replaced_by_id: id } }),
       ],
     };
@@ -168,9 +170,9 @@ async function replace(scope: Scope, oldId: string, kinds: TransactionKind[], op
 }
 
 export const createTransaction = (scope: Scope, input: TransactionInput, op: Operation) =>
-  create(scope, op, input.receipt_ids, () => draftTransaction(scope, input));
+  create(scope, op, input, () => draftTransaction(scope, input));
 export const createTransfer = (scope: Scope, input: TransferInput, op: Operation) =>
-  create(scope, op, input.receipt_ids, () => draftTransfer(scope, input));
+  create(scope, op, input, () => draftTransfer(scope, input));
 export const replaceTransaction = (scope: Scope, id: string, input: TransactionInput, op: Operation) =>
   replace(scope, id, ['expense', 'income'], op, input.receipt_ids, () => draftTransaction(scope, input));
 export const replaceTransfer = (scope: Scope, id: string, input: TransferInput, op: Operation) =>
@@ -277,6 +279,9 @@ export async function updateDetails(scope: Scope, id: string, input: DetailsInpu
 
 export async function voidTransaction(scope: Scope, id: string) {
   const entry = await getEntry(scope, id);
-  // Without the payment, what it settled is due again.
-  await voidEntry(scope, entry, entry.kind === 'payment' ? [scope.db.delete(t.allocations).where(eq(t.allocations.sourceEntryId, id))] : []);
+  await voidEntry(scope, entry, [
+    freeLines(scope, id),
+    // Without the payment, what it settled is due again.
+    ...(entry.kind === 'payment' ? [scope.db.delete(t.allocations).where(eq(t.allocations.sourceEntryId, id))] : []),
+  ]);
 }

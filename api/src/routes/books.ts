@@ -4,6 +4,7 @@ import * as z from 'zod';
 import { ApiError, invalid } from '../lib/errors.ts';
 import { isCurrency, sha256 } from '../lib/util.ts';
 import * as accounts from '../repo/accounts.ts';
+import * as bank from '../repo/bank.ts';
 import { getBudgets, setBudget } from '../repo/budgets.ts';
 import * as journal from '../repo/journal.ts';
 import * as receipts from '../repo/receipts.ts';
@@ -48,6 +49,8 @@ const balance = z.strictObject({
 
 const decimal = z.string().regex(/^[0-9]{1,12}(\.[0-9]{1,6})?$/, 'Must be a decimal number as text');
 const receiptIds = z.array(field.id).max(20);
+/** Only on something new: a correction keeps the line of what it corrects. */
+const fromBank = { bank_line_id: field.id.optional() };
 const texts = {
   description: field.text(500).optional(),
   notes: field.text(2000).optional(),
@@ -116,6 +119,25 @@ const journalInput = z.strictObject({
     base_minor: field.signedMinor.optional(),
     description: field.text(200).optional(),
   })).min(2).max(100),
+});
+
+const column = z.int().min(0).max(39).nullable();
+const statementFile = z.strictObject({
+  account_id: field.id,
+  file_name: z.string().trim().min(1).max(200),
+  content: z.string().min(1).max(1_500_000),
+  columns: z.strictObject({
+    date: column, description: column, amount: column, money_in: column, money_out: column, direction: column,
+    day_order: z.enum(['dmy', 'mdy']), reversed: z.boolean(),
+  }).optional(),
+});
+const settle = z.strictObject({
+  lines: z.array(z.strictObject({
+    id: field.id, transaction_id: field.id.optional(), category_id: field.id.optional(), payee: field.text(200).optional(),
+  }).refine((v) => (v.transaction_id === undefined) !== (v.category_id === undefined), 'Send either transaction_id or category_id')).min(1).max(bank.MAX_SETTLE),
+});
+const bankLineQuery = z.object({
+  account_id: field.id.optional(), state: z.enum(['open', 'done']).default('open'), cursor: z.string().optional(), limit: z.coerce.number().int().min(1).max(50).default(50),
 });
 
 const month = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'Must be a month as YYYY-MM');
@@ -191,7 +213,7 @@ export const books = new Hono<AppEnv>()
     c.json(await transactions.listTransactions(scopeFor(c, 'viewer'), readQuery(c, transactionQuery, ['kind']))))
   .post('/transactions', async (c) => {
     const s = scopeFor(c, 'bookkeeper');
-    return c.json(await transactions.createTransaction(s, ...(await readWrite(c, transactionInput))), 201);
+    return c.json(await transactions.createTransaction(s, ...(await readWrite(c, transactionInput.extend(fromBank)))), 201);
   })
   .get('/transactions/:id', async (c) => c.json(await transactions.getTransaction(scopeFor(c, 'viewer'), c.req.param('id'))))
   .patch('/transactions/:id', async (c) => {
@@ -208,11 +230,41 @@ export const books = new Hono<AppEnv>()
   })
   .post('/transfers', async (c) => {
     const s = scopeFor(c, 'bookkeeper');
-    return c.json(await transactions.createTransfer(s, ...(await readWrite(c, transferInput))), 201);
+    return c.json(await transactions.createTransfer(s, ...(await readWrite(c, transferInput.extend(fromBank)))), 201);
   })
   .post('/transfers/:id/replace', async (c) => {
     const s = scopeFor(c, 'bookkeeper');
     return c.json(await transactions.replaceTransfer(s, c.req.param('id'), ...(await readWrite(c, transferInput))), 201);
+  })
+
+  // bank statements
+  .post('/bank-imports/preview', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await bank.previewStatement(s, await readBody(c, statementFile)));
+  })
+  .get('/bank-imports', async (c) => c.json(await bank.listImports(scopeFor(c, 'viewer'))))
+  .post('/bank-imports', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    return c.json(await bank.importStatement(s, ...(await readWrite(c, statementFile.extend({ after: field.date.optional() })))), 201);
+  })
+  .delete('/bank-imports/:id', async (c) => {
+    await bank.removeImport(scopeFor(c, 'bookkeeper'), c.req.param('id'));
+    return c.body(null, 204);
+  })
+  .get('/bank-lines', async (c) => c.json(await bank.listBankLines(scopeFor(c, 'viewer'), readQuery(c, bankLineQuery))))
+  .post('/bank-lines/settle', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    const [body, op] = await readWrite(c, settle);
+    await bank.settleLines(s, body.lines, op);
+    return c.body(null, 204);
+  })
+  .post('/bank-lines/:id/ignore', async (c) => {
+    await bank.ignoreLine(scopeFor(c, 'bookkeeper'), c.req.param('id'));
+    return c.body(null, 204);
+  })
+  .post('/bank-lines/:id/reopen', async (c) => {
+    await bank.reopenLine(scopeFor(c, 'bookkeeper'), c.req.param('id'));
+    return c.body(null, 204);
   })
 
   // receipts

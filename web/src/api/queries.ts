@@ -1,6 +1,6 @@
 import { keepPreviousData, QueryCache, QueryClient, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, use } from 'react';
-import { api, ApiError, ConnectionError, type Account, type AgedType, type DocumentFilter, type Entity, type Me, type TransactionFilter } from './client';
+import { api, ApiError, ConnectionError, type Account, type AgedType, type BankFile, type DocumentFilter, type Entity, type Me, type TransactionFilter } from './client';
 
 export const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({
@@ -76,6 +76,21 @@ export const useTaxReport = (id: string, range: { from: string; to: string }) =>
   useQuery({ queryKey: inEntity(id, 'tax', range), queryFn: ({ signal }) => api.taxReport(id, range, signal) });
 export const useAged = (id: string, type: AgedType, date: string, enabled = true) =>
   useQuery({ queryKey: inEntity(id, 'aged', type, date), queryFn: ({ signal }) => api.aged(id, type, date, signal), enabled });
+
+export const useBankImports = (id: string) => useQuery({ queryKey: inEntity(id, 'bank-imports'), queryFn: ({ signal }) => api.bankImports(id, signal) });
+export const useBankLines = (id: string, filter: { account_id?: string; state: 'open' | 'done' }) =>
+  useInfiniteQuery({
+    queryKey: inEntity(id, 'bank-lines', filter),
+    queryFn: ({ pageParam, signal }) => api.bankLines(id, filter, pageParam, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+/** What a file holds. `file.key` stands for its content, which is too long for a key. */
+export const useBankPreview = (id: string, file: { key: string; body: BankFile } | undefined) =>
+  useQuery({
+    queryKey: inEntity(id, 'bank-preview', file?.key, file?.body.account_id, file?.body.columns),
+    queryFn: ({ signal }) => api.previewBankFile(id, file!.body, signal), enabled: Boolean(file), placeholderData: keepPreviousData, gcTime: 0,
+  });
 
 /** A change to the open books. Everything shown about them is loaded again, whether it succeeded or not. */
 export function useWrite<T, V>(entityId: string, run: (values: V) => Promise<T>, onDone?: (result: T) => void) {

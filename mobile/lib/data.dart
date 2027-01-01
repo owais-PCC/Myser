@@ -174,10 +174,26 @@ class Documents extends Paged<DocumentSummary> {
 
 final documentProvider = FutureProvider.autoDispose.family<Document, String>((ref, id) => ref.watch(apiProvider).documents.getDocument(entityId: ref.watch(entityProvider).id, documentId: Id(id)));
 
+final bankImportsProvider = FutureProvider.autoDispose<BankImports>((ref) => ref.watch(apiProvider).bank.listBankImports(entityId: ref.watch(entityProvider).id));
+
+typedef BankFilter = ({String? account, bool done});
+final bankLinesProvider = AsyncNotifierProvider.autoDispose.family<BankLines, Page<BankLine>, BankFilter>(BankLines.new);
+
+class BankLines extends Paged<BankLine> {
+  BankLines(this.filter);
+  final BankFilter filter;
+
+  @override
+  Future<Page<BankLine>> load(String? cursor) async {
+    final page = await ref.read(apiProvider).bank.listBankLines(entityId: ref.read(entityProvider).id, accountId: filter.account.id, state: filter.done ? ListBankLinesState.done : ListBankLinesState.open, cursor: cursor);
+    return (items: page.data, next: page.nextCursor?.value);
+  }
+}
+
 /// Loads again what saving or deleting something can change. What isn't on a screen waits until it is.
 void refreshBooks(void Function(ProviderOrFamily) invalidate) => <ProviderOrFamily>[
   accountsProvider, summaryProvider, latestProvider, transactionsProvider, budgetsProvider, recurringProvider, contactsProvider, taxRatesProvider, documentsProvider, documentProvider, //
-  incomeReportProvider, netWorthProvider, taxReportProvider, balanceSheetProvider, trialBalanceProvider, agedProvider, membersProvider, invitesProvider,
+  incomeReportProvider, netWorthProvider, taxReportProvider, balanceSheetProvider, trialBalanceProvider, agedProvider, membersProvider, invitesProvider, bankImportsProvider, bankLinesProvider,
 ].forEach(invalidate);
 
 /// Changes that send exactly this. The generated classes leave out null, which here takes a value away.

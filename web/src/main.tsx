@@ -11,6 +11,7 @@ import './index.css';
 import { WORDS } from './lib/documents';
 import { keptInvite } from './lib/invite';
 import { Accounts } from './pages/Accounts';
+import { Bank } from './pages/Bank';
 import { Budgets } from './pages/Budgets';
 import { Contacts } from './pages/Contacts';
 import { DocumentEdit } from './pages/DocumentEdit';
@@ -59,6 +60,7 @@ const router = createBrowserRouter([
         { path: `${WORDS[type].path}/:documentId`, element: <DocumentView type={type} /> },
         { path: `${WORDS[type].path}/:documentId/edit`, element: <DocumentEdit key={type} type={type} /> },
       ]),
+      { path: 'bank', element: <Bank /> },
       { path: 'contacts', element: <Contacts /> },
       { path: 'more', element: <More /> },
       { path: 'budgets', element: <Budgets /> },

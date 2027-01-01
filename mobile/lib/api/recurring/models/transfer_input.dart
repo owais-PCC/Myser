@@ -21,6 +21,9 @@ class TransferInput {
 
     /// Value in the entity's currency. Required when neither account uses it.
     this.baseTotalMinor,
+
+    /// The line of a bank statement this records. Only when creating; a correction keeps it.
+    this.bankLineId,
     this.description,
     this.notes,
     this.receiptIds,
@@ -44,6 +47,7 @@ class TransferInput {
       amountMinor: PositiveMinor.fromJson(json["amount_minor"]),
       receivedMinor: json.containsKey("received_minor") ? PositiveMinor.fromJson(json["received_minor"]) : null,
       baseTotalMinor: json.containsKey("base_total_minor") ? PositiveMinor.fromJson(json["base_total_minor"]) : null,
+      bankLineId: json.containsKey("bank_line_id") ? Id.fromJson(json["bank_line_id"]) : null,
       description: json.containsKey("description") ? json["description"] as String : null,
       notes: json.containsKey("notes") ? json["notes"] as String : null,
       receiptIds: json.containsKey("receipt_ids")
@@ -73,6 +77,9 @@ class TransferInput {
   /// Value in the entity's currency. Required when neither account uses it.
   final PositiveMinor? baseTotalMinor;
 
+  /// The line of a bank statement this records. Only when creating; a correction keeps it.
+  final Id? bankLineId;
+
   final String? description;
 
   final String? notes;
@@ -86,6 +93,7 @@ class TransferInput {
     "amount_minor",
     "received_minor",
     "base_total_minor",
+    "bank_line_id",
     "description",
     "notes",
     "receipt_ids",
@@ -102,6 +110,7 @@ class TransferInput {
     "amount_minor": this.amountMinor.toJson(),
     if (this.receivedMinor != null) "received_minor": this.receivedMinor?.toJson(),
     if (this.baseTotalMinor != null) "base_total_minor": this.baseTotalMinor?.toJson(),
+    if (this.bankLineId != null) "bank_line_id": this.bankLineId?.toJson(),
     if (this.description != null) "description": this.description,
     if (this.notes != null) "notes": this.notes,
     if (this.receiptIds != null) "receipt_ids": this.receiptIds?.map((item) => item.toJson()).toList(),

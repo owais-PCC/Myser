@@ -2,7 +2,7 @@ import { Paperclip, Plus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { api, newKey, type Receipt, type RecurringInput, type RecurringRule, type Transaction, type TransactionInput } from '@/api/client';
+import { api, newKey, type BankLine, type Receipt, type RecurringInput, type RecurringRule, type Transaction, type TransactionInput } from '@/api/client';
 import { useBooks, useMembers, useWrite } from '@/api/queries';
 import { cn } from '@/lib/cn';
 import { showDate, today } from '@/lib/dates';
@@ -33,6 +33,8 @@ type Props = {
   /** A recurring entry to edit, or with `due`, the waiting date of it to record. */
   rule?: RecurringRule;
   due?: string;
+  /** A line of a bank statement to record. Its account and amount are given. */
+  line?: BankLine;
   /** What to start with when adding one. */
   kind?: Kind;
   /** Start with a repeat chosen. */
@@ -41,7 +43,7 @@ type Props = {
 };
 
 /** Adds a transaction, once or repeating, or shows and edits an existing one. */
-export function TransactionDialog({ transaction: old, rule, due, kind: wanted, repeating, onClose }: Props) {
+export function TransactionDialog({ transaction: old, rule, due, line, kind: wanted, repeating, onClose }: Props) {
   const { entity, accounts, canPost } = useBooks();
   const base = entity.base_currency;
   const members = useMembers(entity.id).data ?? [];
@@ -53,14 +55,16 @@ export function TransactionDialog({ transaction: old, rule, due, kind: wanted, r
   const editingRule = rule !== undefined && due === undefined;
   const text = (minor: number | null | undefined, currency: string) => (minor == null ? '' : toText(minor, currency));
 
+  const lineAmount = line ? toText(Math.abs(line.amount_minor), line.currency) : '';
+
   const [kind, setKind] = useState<Kind>((start?.kind as Kind | undefined) ?? wanted ?? 'expense');
-  const [date, setDate] = useState(start?.date ?? today(entity.timezone));
-  const [account, setAccount] = useState(start?.account_id ?? firstWallet);
-  const [to, setTo] = useState(start?.to_account_id ?? '');
-  const [payee, setPayee] = useState(start?.payee ?? '');
+  const [date, setDate] = useState(start?.date ?? line?.date ?? today(entity.timezone));
+  const [account, setAccount] = useState(start?.account_id ?? (!line ? firstWallet : wanted === 'transfer' && line.amount_minor > 0 ? '' : line.account_id));
+  const [to, setTo] = useState(start?.to_account_id ?? (line && line.amount_minor > 0 ? line.account_id : ''));
+  const [payee, setPayee] = useState(start?.payee ?? line?.payee ?? '');
   const [notes, setNotes] = useState(start?.notes ?? '');
-  const [amount, setAmount] = useState(start?.kind === 'transfer' ? text(start.total_minor, start.currency) : '');
-  const [received, setReceived] = useState(start?.to_account_id ? text(start.received_minor, currencyOf(start.to_account_id)) : '');
+  const [amount, setAmount] = useState(start?.kind === 'transfer' ? text(start.total_minor, start.currency) : lineAmount);
+  const [received, setReceived] = useState(start?.to_account_id ? text(start.received_minor, currencyOf(start.to_account_id)) : line && line.amount_minor > 0 ? lineAmount : '');
   const [baseTotal, setBaseTotal] = useState(text(start?.base_total_minor, base));
   const [receipts, setReceipts] = useState<Receipt[]>(old?.receipts ?? []);
   const nextKey = useRef(1);
@@ -68,7 +72,7 @@ export function TransactionDialog({ transaction: old, rule, due, kind: wanted, r
   const [splits, setSplits] = useState<SplitRow[]>(() =>
     start?.splits.length
       ? start.splits.map((s) => ({ key: nextKey.current++, category: s.category_id, amount: text(s.amount_minor, start.currency), description: s.description ?? null }))
-      : [blank()]);
+      : [{ ...blank(), category: line?.suggestion.category_id ?? '', amount: lineAmount }]);
   const [repeat, setRepeat] = useState(rule && !due ? `${rule.frequency}:${rule.interval}` : repeating ? 'monthly:1' : '');
   const [endDate, setEndDate] = useState(rule?.end_date ?? '');
   const [auto, setAuto] = useState(rule?.auto_post ?? true);
@@ -116,7 +120,7 @@ export function TransactionDialog({ transaction: old, rule, due, kind: wanted, r
     if (!account) found.account = 'Choose an account';
     const receipt_ids = receipts.map((r) => r.id);
     const baseMinor = needsBase ? read('base', baseTotal, base) : undefined;
-    const texts = { notes: notes.trim() || undefined, description: start?.description ?? undefined, receipt_ids };
+    const texts = { notes: notes.trim() || undefined, description: start?.description ?? line?.description ?? undefined, receipt_ids, bank_line_id: line?.id };
     let run: () => Promise<unknown>;
     let entry: Pick<RecurringInput, 'transaction' | 'transfer'>;
 
@@ -155,7 +159,7 @@ export function TransactionDialog({ transaction: old, rule, due, kind: wanted, r
     }
     setProblems(found);
     if (Object.keys(found).length) return;
-    localStorage.setItem(`${LAST_ACCOUNT}.${entity.id}`, account);
+    if (!line) localStorage.setItem(`${LAST_ACCOUNT}.${entity.id}`, account);
     if (!repeat) return save.mutate(run);
     const [frequency, interval] = repeat.split(':') as [RecurringInput['frequency'], string];
     const body: RecurringInput = {
@@ -192,7 +196,7 @@ export function TransactionDialog({ transaction: old, rule, due, kind: wanted, r
   }
 
   const title = editingRule ? (canPost ? 'Edit recurring entry' : 'Recurring entry') : old ? (canPost ? 'Edit transaction' : 'Transaction')
-    : due ? `Add: ${showDate(due)}` : 'Add transaction';
+    : due ? `Add: ${showDate(due)}` : line && transfer ? 'Transfer between accounts' : 'Add transaction';
   const saving = repeat ? saveRule : save;
   const now = today(entity.timezone);
 
@@ -200,21 +204,27 @@ export function TransactionDialog({ transaction: old, rule, due, kind: wanted, r
     <Dialog title={title} onClose={onClose}>
       <form noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <fieldset disabled={!canPost || saving.isPending} className="grid gap-4">
-          {(!old || old.kind !== 'transfer') && (
+          {!line && (!old || old.kind !== 'transfer') && (
             <Segments label="Type" value={kind} onChange={switchKind} options={old ? KINDS.slice(0, 2) : KINDS} />
           )}
 
+          {line && <p className="rounded-lg bg-muted px-4 py-3 text-sm wrap-anywhere">Your bank says: <strong className="font-medium">{line.description}</strong>, {money(Math.abs(line.amount_minor), line.currency)} {line.amount_minor < 0 ? 'out' : 'in'} on {showDate(line.date)}</p>}
           {transfer ? (
             <>
               <Input label={`Amount (${currency})`} value={amount} onChange={(e) => setAmount(e.target.value)} error={problems.amount} autoFocus={!old} {...amountProps} />
               <div className="grid gap-4 sm:grid-cols-2">
-                <Select label="From" value={account} onChange={(e) => setAccount(e.target.value)} error={problems.account}>
-                  <AccountOptions accounts={accounts} type="money" selected={account} entityCurrency={base} />
+                <Select label="From" value={account} disabled={line && line.amount_minor < 0} onChange={(e) => {
+                  setAccount(e.target.value);
+                  // In another currency, what was sent isn’t what the bank’s line says.
+                  if (line) setAmount(currencyOf(e.target.value) === line.currency ? lineAmount : '');
+                }} error={problems.account}>
+                  {line && <option value="">Choose</option>}
+                  <AccountOptions accounts={line && line.amount_minor > 0 ? accounts.filter((a) => a.id !== line.account_id) : accounts} type="money" selected={account} entityCurrency={base} />
                 </Select>
-                <Select label="To" value={to} onChange={(e) => setTo(e.target.value)} error={problems.to}
+                <Select label="To" value={to} disabled={line && line.amount_minor > 0} onChange={(e) => setTo(e.target.value)} error={problems.to}
                   hint={wallets.length < 2 ? 'Add a second account first, under Accounts.' : undefined}>
                   <option value="">Choose</option>
-                  <AccountOptions accounts={accounts} type="money" selected={to} entityCurrency={base} />
+                  <AccountOptions accounts={line && line.amount_minor < 0 ? accounts.filter((a) => a.id !== line.account_id) : accounts} type="money" selected={to} entityCurrency={base} />
                 </Select>
               </div>
               {needsReceived && (
@@ -248,7 +258,7 @@ export function TransactionDialog({ transaction: old, rule, due, kind: wanted, r
               )}
               <Input label={kind === 'income' ? 'From' : 'Paid to'} value={payee} maxLength={200} onChange={(e) => setPayee(e.target.value)}
                 placeholder={kind === 'income' ? 'Who paid you' : 'Shop or person'} />
-              <Select label={kind === 'income' ? 'Paid into' : 'Paid from'} value={account} onChange={(e) => setAccount(e.target.value)} error={problems.account}>
+              <Select label={kind === 'income' ? 'Paid into' : 'Paid from'} value={account} disabled={Boolean(line)} onChange={(e) => setAccount(e.target.value)} error={problems.account}>
                 <AccountOptions accounts={accounts} type="money" selected={account} entityCurrency={base} />
               </Select>
             </>
@@ -260,7 +270,7 @@ export function TransactionDialog({ transaction: old, rule, due, kind: wanted, r
           )}
           <Input label={repeat ? 'First date' : 'Date'} type="date" value={date} onChange={(e) => setDate(e.target.value)} error={problems.date}
             hint={repeat && !editingRule && date && date < now ? 'The dates from then until today are included.' : undefined} />
-          {!old && !due && (
+          {!old && !due && !line && (
             <Select label="Repeat" value={repeat} onChange={(e) => setRepeat(e.target.value)} disabled={receipts.length > 0}
               hint={receipts.length ? 'Remove the receipt first. A repeating entry can’t have one, but you can add it to each transaction later.' : undefined}>
               {!editingRule && <option value="">Doesn’t repeat</option>}

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { authFor } from '../src/auth.ts';
 import worker, { app } from '../src/index.ts';
 import { runJobs } from '../src/repo/jobs.ts';
-import { exercised, isBusiness, openBooks, operations, start, type World } from './harness.ts';
+import { exercised, isBank, isBusiness, openBooks, operations, start, type World } from './harness.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -276,7 +276,7 @@ describe('receipts', () => {
 });
 
 describe('deletion', () => {
-  const TABLES = ['recurring_rules', 'recurring_occurrences', 'budgets', 'attachments', 'entry_items', 'journal_lines', 'journal_entries', 'files', 'accounts', 'entity_members', 'entity_invites', 'operations', 'audit_log'];
+  const TABLES = ['bank_imports', 'bank_lines', 'recurring_rules', 'recurring_occurrences', 'budgets', 'attachments', 'entry_items', 'journal_lines', 'journal_entries', 'files', 'accounts', 'entity_members', 'entity_invites', 'operations', 'audit_log'];
   const fill = async (me: Awaited<ReturnType<World['signUp']>>, name: string) => {
     const b = await openBooks(me, { name });
     const r = await me.ok('POST', `${b.at}/receipts`, undefined, upload(png(name)));
@@ -286,6 +286,10 @@ describe('deletion', () => {
     const { date, ...rent } = spend(b);
     await me.ok('POST', `${b.at}/recurring`, { transaction: rent, frequency: 'yearly', start_date: date, auto_post: true });
     await me.ok('PUT', `${b.at}/budgets`, { month: '2026-12', account_id: b.food, amount_minor: 1 });
+    const file = { account_id: b.cash, file_name: 'a.csv', content: btoa(`2026-12-01,Shop,-1.00\n2026-12-02,Shop,-2.00`) };
+    await me.ok('POST', `${b.at}/bank-imports`, file);
+    const { data: [line] } = await me.ok('GET', `${b.at}/bank-lines`);
+    await me.ok('POST', `${b.at}/bank-lines/settle`, { lines: [{ id: line.id, category_id: b.food }] });
     return b;
   };
   const left = async (entityId: string) => {
@@ -321,8 +325,8 @@ describe('deletion', () => {
     await w.settle();
     expect((await me.call('GET', '/me')).status).toBe(401);
     expect(await left(own.entity.id)).toBe(0);
-    // The one from fill(), the one its recurring rule added, and the one just made by the person who left.
-    expect((await partner.ok('GET', `${shared.at}/transactions`)).data).toHaveLength(3);
+    // The one from fill(), those its recurring rule and its bank statement added, and the one just made by the person who left.
+    expect((await partner.ok('GET', `${shared.at}/transactions`)).data).toHaveLength(4);
   });
 });
 
@@ -343,6 +347,6 @@ test('browsers may use every method in the contract', async () => {
 });
 
 test('every other operation in the contract was exercised', () => {
-  const mine = operations.filter((o) => !isBusiness(o)).map((o) => o.id).filter((id) => !exercised.has(id));
+  const mine = operations.filter((o) => !isBusiness(o) && !isBank(o)).map((o) => o.id).filter((id) => !exercised.has(id));
   expect(mine).toEqual([]);
 });

@@ -38,8 +38,12 @@ class Fake {
   bool offline = false;
   int? budget;
 
+  /// What another test's server answers instead.
+  http.Response? instead(http.Request r) => null;
+
   http.Client get client => MockClient((r) async {
     requests.add(r);
+    if (instead(r) case final answer?) return answer;
     if (r.method == 'POST' && !r.headers['Idempotency-Key']!.contains(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'))) {
       throw StateError('The key must be a UUID');
     }
@@ -71,12 +75,15 @@ class Fake {
 
 /// A phone with a receipt to choose, and the text on it.
 class FakePhone extends Phone {
-  const FakePhone({this.words = const [], this.share = false});
+  const FakePhone({this.words = const [], this.share = false, this.file = 'Date,Description,Amount'});
+  final String file;
   final List<Word> words;
   final bool share;
   static final jpeg = Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0]);
   @override
   Future<XFile?> pick(ReceiptFrom from) async => XFile.fromData(jpeg, name: 'receipt.jpg', path: 'receipt.jpg');
+  @override
+  Future<XFile?> statement() async => XFile.fromData(utf8.encode(file), name: 'october.csv', path: 'october.csv');
   @override
   Future<XFile?> shared() async => share ? pick(ReceiptFrom.files) : null;
   @override

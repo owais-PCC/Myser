@@ -12,6 +12,7 @@ import '../forms.dart';
 import '../money.dart';
 import '../motion.dart';
 import '../widgets.dart';
+import 'bank.dart';
 import 'transactions.dart';
 
 const _kinds = {
@@ -28,10 +29,11 @@ class AccountsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final can = ref.watch(entityProvider).canPost;
+    final waiting = {for (final o in ref.watch(bankImportsProvider).value?.open ?? const <BankImportsOpenItem>[]) o.accountId.value: o.lines};
     Widget group(String title, List<Account> list, int order) => Section(title: title, order: order, children: [
       for (final a in list)
         ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2), leading: CategoryIcon(a.icon, a.color, fallback: walletIcon(a)), title: Text(a.name), subtitle: Text(kindOf(a)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2), leading: CategoryIcon(a.icon, a.color, fallback: walletIcon(a)), title: Text(a.name), subtitle: Text([kindOf(a), if (waiting[a.id.value] case final n?) '$n to review'].join(' · ')),
           trailing: AtEnd(child: Text(money(a.balanceMinor.value, a.currency.value), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]))),
           onTap: () => openSheet<void>(context, (_) => _AccountSheet(a.id.value)),
         ),
@@ -75,7 +77,8 @@ class _AccountSheet extends ConsumerWidget {
       ]),
       FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(money(a.balanceMinor.value, a.currency.value), style: Theme.of(context).textTheme.displaySmall)),
       if (a.balanceConfirmedAt == null && a.isWallet && can) const Text('Tell Myserly the real balance once, and it keeps it up to date from there.'),
-      if (can && a.isWallet && !a.archived) FilledButton(onPressed: () => openSheet<void>(context, (_) => _BalanceForm(a)), child: const Text('Set balance')),
+      if (can && a.isWallet && !a.archived) FilledButton(onPressed: () => openSheet<void>(context, (_) => BalanceForm(a)), child: const Text('Set balance')),
+      if (can && a.isWallet && !a.archived) OutlinedButton(onPressed: () => openPage<void>(context, BankPage(account: a.id.value)), child: const Text('Bank statements')),
       Row(spacing: 10, children: [
         Expanded(child: OutlinedButton(onPressed: () => openPage<void>(context, TransactionsPage(a.name, (q: null, kind: null, account: a.id.value, from: null, to: null))), child: const Text('Transactions'))),
         if (can) Expanded(child: OutlinedButton(onPressed: () => openSheet<void>(context, (_) => AccountForm(account: a)), child: const Text('Edit'))),
@@ -84,15 +87,16 @@ class _AccountSheet extends ConsumerWidget {
   }
 }
 
-class _BalanceForm extends ConsumerStatefulWidget {
-  const _BalanceForm(this.account);
+/// Says what an account really holds.
+class BalanceForm extends ConsumerStatefulWidget {
+  const BalanceForm(this.account, {super.key});
   final Account account;
 
   @override
-  ConsumerState<_BalanceForm> createState() => _BalanceFormState();
+  ConsumerState<BalanceForm> createState() => BalanceFormState();
 }
 
-class _BalanceFormState extends ConsumerState<_BalanceForm> with Working {
+class BalanceFormState extends ConsumerState<BalanceForm> with Working {
   final _key = newKey();
   late final _balance = TextEditingController(text: widget.account.balanceConfirmedAt == null ? '' : toText(widget.account.balanceMinor.value, widget.account.currency.value));
   final _worth = TextEditingController();

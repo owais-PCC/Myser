@@ -31,7 +31,7 @@ class _Part {
 /// Records an expense, income or transfer: amount, category, done. The rest is filled in and can be changed.
 /// The same screen changes one, and everything that repeats.
 class AddScreen extends ConsumerStatefulWidget {
-  const AddScreen({super.key, this.transaction, this.rule, this.due, this.kind = EntryKind.expense, this.repeating = false, this.receipt});
+  const AddScreen({super.key, this.transaction, this.rule, this.due, this.kind = EntryKind.expense, this.repeating = false, this.receipt, this.line, this.category});
 
   /// What to change.
   final Transaction? transaction;
@@ -46,6 +46,10 @@ class AddScreen extends ConsumerStatefulWidget {
 
   /// A receipt to read and attach, for example shared from another app.
   final XFile? receipt;
+
+  /// The line of a bank statement this records. Its account and amount are given.
+  final BankLine? line;
+  final String? category;
 
   @override
   ConsumerState<AddScreen> createState() => _AddScreenState();
@@ -75,6 +79,8 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
   Timer? _recall;
 
   Transaction? get _old => widget.transaction;
+  BankLine? get _line => widget.line;
+  bool get _into => _line != null && _line!.amountMinor.value > 0;
   bool get _editingRule => widget.rule != null && widget.due == null;
   bool get _transfer => _kind == EntryKind.transfer;
   String get _typed => _transfer ? _sent : _parts[_at].typed;
@@ -105,6 +111,21 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
       if (start.worth != null) _worth.text = toText(start.worth!, base);
       if (start.received != null) _received.text = toText(start.received!, accounts[start.to]?.currency.value ?? base);
       _receipts = [...?_old?.receipts];
+    } else if (_line case final line?) {
+      final amount = toText(line.amountMinor.value.abs(), line.currency.value);
+      _date = line.date;
+      _dated = true;
+      if (_transfer) {
+        _to = _into ? line.accountId.value : null;
+        // Most transfers are between accounts in the same currency.
+        final others = accounts.values.where((a) => a.isWallet && !a.archived && a.id.value != line.accountId.value);
+        _account = _into ? (others.where((a) => a.currency.value == line.currency.value).firstOrNull ?? others.firstOrNull)?.id.value : line.accountId.value;
+        _startLine();
+      } else {
+        _account = line.accountId.value;
+        _parts = [_Part(category: widget.category, typed: amount)];
+        _payee.text = line.payee;
+      }
     } else {
       // Most people pay from the same account every time.
       unawaited(ref.read(storageProvider).read(key: _accountKey).then((last) {
@@ -114,6 +135,15 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
     if (_editingRule) _repeat = Repeat.of(widget.rule!);
     if (widget.repeating) _repeat = const Repeat('monthly:1');
     if (widget.receipt case final receipt?) unawaited(Future.microtask(() => _attach(receipt)));
+  }
+
+  /// The bank says what left or arrived. The other side is only known in the same currency.
+  void _startLine() {
+    final line = _line!;
+    final amount = toText(line.amountMinor.value.abs(), line.currency.value);
+    final same = ref.read(accountByIdProvider)[_account]?.currency.value == line.currency.value;
+    _sent = same ? amount : '';
+    if (_into) _received.text = amount;
   }
 
   @override
@@ -138,13 +168,20 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
     if (_transfer) {
       if (toMinor(_sent, account.currency.value) == null) return 'Enter an amount';
       if (to == null) return 'Choose where it goes';
-      return to.id.value == account.id.value ? 'Choose two different accounts' : null;
+      if (to.id.value == account.id.value) return 'Choose two different accounts';
+      final there = _needsReceived(account, to) ? parseMinor(_received.text, to.currency.value) : toMinor(_sent, account.currency.value);
+      return _differs(_into ? there : toMinor(_sent, account.currency.value));
     }
     for (final part in _parts) {
       if (toMinor(part.typed, account.currency.value) == null) return 'Enter an amount';
       if (part.category == null) return 'Choose a category';
     }
-    return null;
+    return _differs(_parts.fold(0, (sum, p) => sum! + toMinor(p.typed, account.currency.value)!));
+  }
+
+  String? _differs(int? amount) {
+    final line = _line;
+    return line == null || amount == line.amountMinor.value.abs() ? null : 'It has to be ${money(line.amountMinor.value.abs(), line.currency.value)}, as your bank says';
   }
 
   bool _needsReceived(Account account, Account? to) => _transfer && to != null && to.currency.value != account.currency.value;
@@ -184,7 +221,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
       final arrived = received == null ? null : PositiveMinor(received);
       final body = TransferInput(
         date: _date, fromAccountId: account.id, toAccountId: to!.id, amountMinor: PositiveMinor(total), receivedMinor: arrived, baseTotalMinor: baseTotal, //
-        description: description, notes: notes, receiptIds: ids,
+        description: description, notes: notes, receiptIds: ids, bankLineId: _line?.id,
       );
       repeated = null;
       repeatedTransfer = RecurringTransfer(fromAccountId: account.id, toAccountId: to.id, amountMinor: PositiveMinor(total), receivedMinor: arrived, baseTotalMinor: baseTotal, description: description, notes: notes);
@@ -202,7 +239,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
       final body = TransactionInput(
         kind: kind, date: _date, accountId: account.id, splits: splits, baseTotalMinor: baseTotal, payee: payee, description: description, notes: notes, receiptIds: ids,
         // Kept from the original, because a correction sends the whole record again.
-        receiptTaxMinor: old?.receiptTaxMinor, items: sameKind && old.items.isNotEmpty ? old.items : null,
+        receiptTaxMinor: old?.receiptTaxMinor, items: sameKind && old.items.isNotEmpty ? old.items : null, bankLineId: _line?.id,
       );
       repeatedTransfer = null;
       repeated = RecurringTransaction(
@@ -228,7 +265,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
       if (!_editingRule && saved.nextDate != null) message = 'Saved. The next date is ${showDate(saved.nextDate!)}.';
     });
     if (!ok || !mounted) return;
-    unawaited(ref.read(storageProvider).write(key: _accountKey, value: account.id.value));
+    if (_line == null) unawaited(ref.read(storageProvider).write(key: _accountKey, value: account.id.value));
     if (!still(context)) {
       setState(() => _saved = true);
       await Future<void>.delayed(SavedTick.time);
@@ -391,7 +428,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final hue = (_transfer ? null : colorOf(ref.watch(accountByIdProvider)[_parts[_at].category]?.color)) ?? scheme.primary;
-    final kinds = {
+    final kinds = _line != null ? {_kind: switch (_kind) { EntryKind.expense => 'Add expense', EntryKind.income => 'Add income', EntryKind.transfer => 'Add transfer' }} : {
       if (_old?.kind != TransactionKind.transfer) EntryKind.expense: 'Expense',
       if (_old?.kind != TransactionKind.transfer) EntryKind.income: 'Income',
       if (_old == null || _old!.kind == TransactionKind.transfer) EntryKind.transfer: 'Transfer',
@@ -410,7 +447,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
                   padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
                   child: Row(spacing: 8, children: [
                     const CloseButton(),
-                    Expanded(child: kinds.length == 1 ? Text('Edit transfer', style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center) : Toggle(options: kinds, value: _kind, onChanged: _switch)),
+                    Expanded(child: kinds.length == 1 ? Text(_line == null ? 'Edit transfer' : kinds.values.first, style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center) : Toggle(options: kinds, value: _kind, onChanged: _switch)),
                     if (_editingRule)
                       PopupMenuButton<VoidCallback>(
                         tooltip: 'More', enabled: !busy, onSelected: (act) => act(),
@@ -479,15 +516,19 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
           if (_transfer)
             _Between(
               from: account, to: to,
-              onFrom: () async {
-                final id = await _pickWallet('From', wallets, account.id.value);
-                if (id != null && mounted) setState(() => _useAccount(id, wallets));
+              onFrom: _line != null && !_into ? null : () async {
+                final id = await _pickWallet('From', [for (final a in wallets) if (!_into || a.id.value != _to) a], account.id.value);
+                if (id == null || !mounted) return;
+                setState(() {
+                  _useAccount(id, wallets);
+                  if (_line != null) _startLine();
+                });
               },
-              onTo: () async {
+              onTo: _into ? null : () async {
                 final id = await _pickWallet('To', [for (final a in wallets) if (a.id.value != account.id.value) a], _to);
                 if (id != null && mounted) setState(() => _to = id);
               },
-              onSwap: to == null ? null : () => setState(() {
+              onSwap: to == null || _line != null ? null : () => setState(() {
                 final from = account.id.value;
                 _useAccount(to.id.value, wallets);
                 _to = from;
@@ -517,6 +558,8 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
+              if (_line case final line?)
+                Text('Your bank says: ${line.description}, ${money(line.amountMinor.value.abs(), line.currency.value)} ${_into ? 'in' : 'out'} on ${showDate(line.date)}', style: TextStyle(color: scheme.onSurfaceVariant)),
               if (_reading case final reading?)
                 _unread == null ? Scanning(reading.bytes) : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Failure(_unread),
@@ -528,14 +571,14 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
               if (_filled) Enter(child: _Notice(Icons.auto_awesome_rounded, 'Filled in from the receipt. Check that it’s right.', onClose: () => setState(() => _filled = false))),
               if (_again) _Notice(Icons.warning_amber_rounded, 'You added this receipt before. Check that it isn’t recorded twice.', onClose: () => setState(() => _again = false)),
               Wrap(spacing: 8, runSpacing: 2, children: [
-                if (!_transfer)
+                if (!_transfer && _line == null)
                   ActionChip(avatar: const Icon(Icons.account_balance_wallet_outlined, size: 18), label: Text(account.name), tooltip: 'Account', onPressed: () async {
                     final id = await _pickWallet(_kind == EntryKind.expense ? 'Paid from' : 'Paid into', wallets, account.id.value);
                     if (id != null && mounted) setState(() => _useAccount(id, wallets));
                   }),
                 ActionChip(avatar: const Icon(Icons.calendar_today_outlined, size: 18), label: Text(repeat == null ? showDay(_date) : 'From ${showDate(_date)}'), tooltip: repeat == null ? 'Date' : 'First date', onPressed: _pickDate),
                 if (_receipts.length < 20 && repeat == null && _reading == null) ActionChip(avatar: const Icon(Icons.receipt_long_outlined, size: 18), label: const Text('Receipt'), tooltip: 'Add a receipt', onPressed: _addReceipt),
-                if (_old == null && widget.due == null && _receipts.isEmpty && _reading == null)
+                if (_old == null && _line == null && widget.due == null && _receipts.isEmpty && _reading == null)
                   ActionChip(avatar: const Icon(Icons.repeat_rounded, size: 18), label: Text(repeat == null ? 'Repeat' : every(repeat.key)), tooltip: 'Repeat', onPressed: () async {
                     final foreign = currency != base || (_transfer && to != null && to.currency.value != base);
                     final chosen = await openSheet<Repeat>(context, (_) => RepeatSheet(repeat ?? const Repeat(null), first: _date, foreign: foreign, required: _editingRule));
@@ -633,15 +676,14 @@ class _Between extends StatelessWidget {
   const _Between({required this.from, required this.to, required this.onFrom, required this.onTo, required this.onSwap, required this.alone});
   final Account from;
   final Account? to;
-  final VoidCallback onFrom, onTo;
-  final VoidCallback? onSwap;
+  final VoidCallback? onFrom, onTo, onSwap;
   final bool alone;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    Widget side(String label, Account? a, VoidCallback onTap) => Springy(
+    Widget side(String label, Account? a, VoidCallback? onTap) => Springy(
       onTap: onTap, depth: 0.97, label: '$label: ${a?.name ?? 'choose an account'}',
       child: ExcludeSemantics(
         child: Container(

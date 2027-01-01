@@ -78,6 +78,20 @@
       "when": 1798798047493,
       "tag": "0010_estimate_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798800863017,
+      "tag": "0011_bank",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798800863716,
+      "tag": "0012_bank_guards",
+      "breakpoints": true
     }
   ]
 }

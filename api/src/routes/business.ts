@@ -63,6 +63,7 @@ const documentQuery = z.object({
 
 const settled = z.array(z.strictObject({ document_id: field.id, amount_minor: field.minor })).min(1).max(50);
 const paymentInput = z.strictObject({
+  bank_line_id: field.id.optional(),
   date: field.date,
   account_id: field.id,
   documents: settled,

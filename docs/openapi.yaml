@@ -43,6 +43,8 @@ tags:
     description: Expenses, income and payments.
   - name: Transfers
     description: Money moved between the user's own accounts.
+  - name: Bank
+    description: Statements downloaded from a bank, and matching them with the books.
   - name: Contacts
     description: Customers and vendors.
   - name: Tax
@@ -1207,6 +1209,160 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Invalid' }
 
+  /entities/{entityId}/bank-imports/preview:
+    parameters: [{ $ref: '#/components/parameters/EntityId' }]
+    post:
+      tags: [Bank]
+      operationId: previewBankFile
+      summary: See what a bank's file holds, without saving anything (bookkeeper)
+      description: >
+        Reads CSV, and OFX or QFX, up to 1 MB and 2,000 lines. Without `columns` the server works them out,
+        or takes those used for the last file of this account with the same columns. Send them to correct it.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BankFile' } } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/BankPreview' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /entities/{entityId}/bank-imports:
+    parameters: [{ $ref: '#/components/parameters/EntityId' }]
+    get:
+      tags: [Bank]
+      operationId: listBankImports
+      summary: Imported files, newest first, and how many lines wait on each account
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/BankImports' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Bank]
+      operationId: importBankFile
+      summary: Save the lines of a bank's file to go through (bookkeeper)
+      description: >
+        Lines that an earlier file of this account already had are left out. Nothing reaches the books
+        until each line is settled.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BankFileImport' } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/BankImport' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /entities/{entityId}/bank-imports/{bankImportId}:
+    parameters:
+      - $ref: '#/components/parameters/EntityId'
+      - { name: bankImportId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    delete:
+      tags: [Bank]
+      operationId: removeBankImport
+      summary: Take back a file (bookkeeper)
+      description: Removes its lines that aren't in the books. Those that are stay, and then so does the import.
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /entities/{entityId}/bank-lines:
+    parameters: [{ $ref: '#/components/parameters/EntityId' }]
+    get:
+      tags: [Bank]
+      operationId: listBankLines
+      summary: Lines of bank statements, newest first, with what each one probably is
+      parameters:
+        - { name: account_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: state, in: query, description: '`done` are those in the books or ignored.', schema: { type: string, enum: [open, done], default: open } }
+        - $ref: '#/components/parameters/Cursor'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 50 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/BankLine' } }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /entities/{entityId}/bank-lines/settle:
+    parameters: [{ $ref: '#/components/parameters/EntityId' }]
+    post:
+      tags: [Bank]
+      operationId: settleBankLines
+      summary: Say what lines are (bookkeeper)
+      description: >
+        Each line is either a transaction that is already in the books, or becomes a new expense or income of one
+        category. All or none of them. For a transfer, a payment, several categories or an account in another
+        currency, create that and pass the line's id as `bank_line_id`.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BankSettle' } } }
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /entities/{entityId}/bank-lines/{bankLineId}/ignore:
+    parameters:
+      - $ref: '#/components/parameters/EntityId'
+      - { name: bankLineId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    post:
+      tags: [Bank]
+      operationId: ignoreBankLine
+      summary: Set a line aside that shouldn't be in the books (bookkeeper)
+      description: Repeating it changes nothing.
+      responses:
+        '204': { description: Ignored }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /entities/{entityId}/bank-lines/{bankLineId}/reopen:
+    parameters:
+      - $ref: '#/components/parameters/EntityId'
+      - { name: bankLineId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    post:
+      tags: [Bank]
+      operationId: reopenBankLine
+      summary: Undo what was decided about a line (bookkeeper)
+      description: A transaction that was made from the line is deleted. One it was only matched with stays. Repeating it changes nothing.
+      responses:
+        '204': { description: Open again }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /entities/{entityId}/receipts:
     parameters: [{ $ref: '#/components/parameters/EntityId' }]
     post:
@@ -1746,6 +1902,7 @@ components:
           description: >
             The total in the entity's currency. Required when the account uses another currency.
             The server divides it across the splits.
+        bank_line_id: { allOf: [{ $ref: '#/components/schemas/Id' }], description: The line of a bank statement this records. Only when creating; a correction keeps it. }
         payee: { type: string, maxLength: 200 }
         description: { type: string, maxLength: 500 }
         notes: { type: string, maxLength: 2000 }
@@ -1777,9 +1934,145 @@ components:
         base_total_minor:
           allOf: [{ $ref: '#/components/schemas/PositiveMinor' }]
           description: Value in the entity's currency. Required when neither account uses it.
+        bank_line_id: { allOf: [{ $ref: '#/components/schemas/Id' }], description: The line of a bank statement this records. Only when creating; a correction keeps it. }
         description: { type: string, maxLength: 500 }
         notes: { type: string, maxLength: 2000 }
         receipt_ids: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/Id' } }
+    BankColumns:
+      type: object
+      description: What the columns of a CSV file hold. They are numbered from 0. Use either `amount`, or `money_in` and `money_out`.
+      required: [date, description, amount, money_in, money_out, direction, day_order, reversed]
+      properties:
+        date: { type: integer, minimum: 0, maximum: 39, nullable: true }
+        description: { type: integer, minimum: 0, maximum: 39, nullable: true }
+        amount: { type: integer, minimum: 0, maximum: 39, nullable: true, description: 'One column for both directions.' }
+        money_in: { type: integer, minimum: 0, maximum: 39, nullable: true }
+        money_out: { type: integer, minimum: 0, maximum: 39, nullable: true }
+        direction: { type: integer, minimum: 0, maximum: 39, nullable: true, description: 'Says debit or credit next to `amount`.' }
+        day_order: { type: string, enum: [dmy, mdy], description: 'Whether 03/04 is the third of April or the fourth of March.' }
+        reversed: { type: boolean, description: 'The file shows money going out as a positive `amount`, as many cards do.' }
+    BankFile:
+      type: object
+      required: [account_id, file_name, content]
+      properties:
+        account_id: { $ref: '#/components/schemas/Id' }
+        file_name: { type: string, minLength: 1, maxLength: 200 }
+        content: { type: string, minLength: 1, maxLength: 1500000, description: The file in Base64. }
+        columns: { $ref: '#/components/schemas/BankColumns' }
+    BankFileImport:
+      type: object
+      required: [account_id, file_name, content]
+      properties:
+        account_id: { $ref: '#/components/schemas/Id' }
+        file_name: { type: string, minLength: 1, maxLength: 200 }
+        content: { type: string, minLength: 1, maxLength: 1500000, description: The file in Base64. }
+        columns: { $ref: '#/components/schemas/BankColumns' }
+        after: { type: string, format: date, description: 'Leaves out lines up to and including this date, such as the `balance_date`.' }
+    BankPreview:
+      type: object
+      required: [format, names, examples, lines, new_lines, skipped, from, to, in_minor, out_minor, balance_date, before_balance, sample]
+      properties:
+        format: { type: string, enum: [csv, ofx] }
+        columns: { allOf: [{ $ref: '#/components/schemas/BankColumns' }], description: Left out for a format that has no columns. }
+        names: { type: array, items: { type: string }, description: What the columns are called. }
+        examples: { type: array, items: { type: string }, description: What the first line has in each column. }
+        lines: { type: integer }
+        new_lines: { type: integer, description: Without those an earlier file already had. }
+        skipped: { type: integer, description: 'Rows without a date or an amount, such as totals.' }
+        from: { type: string, format: date, nullable: true }
+        to: { type: string, format: date, nullable: true }
+        in_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: Money that came in with the new lines. }
+        out_minor: { $ref: '#/components/schemas/SignedMinor' }
+        balance_date: { type: string, format: date, nullable: true, description: The day whose balance someone stated last. That balance already includes everything up to then. }
+        before_balance: { type: integer, description: New lines up to `balance_date`. Adding them changes the balance. }
+        sample:
+          type: array
+          description: The first lines, as they were understood.
+          items: { $ref: '#/components/schemas/BankSample' }
+    BankSample:
+      type: object
+      required: [date, description, amount_minor]
+      properties:
+        date: { type: string, format: date }
+        description: { type: string }
+        amount_minor: { $ref: '#/components/schemas/SignedMinor' }
+    BankImport:
+      type: object
+      required: [id, account_id, file_name, lines, open, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        account_id: { $ref: '#/components/schemas/Id' }
+        file_name: { type: string }
+        lines: { type: integer }
+        open: { type: integer, description: Lines still to go through. }
+        created_at: { type: string, format: date-time }
+    BankImports:
+      type: object
+      required: [data, open]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/BankImport' } }
+        open:
+          type: array
+          description: Accounts with lines still to go through.
+          items: { type: object, required: [account_id, lines], properties: { account_id: { $ref: '#/components/schemas/Id' }, lines: { type: integer } } }
+    BankMatch:
+      type: object
+      required: [id, kind, date, label, category_id]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/TransactionKind' }
+        date: { type: string, format: date }
+        label: { type: string, nullable: true }
+        category_id: { type: string, nullable: true, description: The first one of an expense or income. }
+    BankLine:
+      type: object
+      required: [id, account_id, currency, date, amount_minor, description, payee, state, suggestion]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        account_id: { $ref: '#/components/schemas/Id' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        date: { type: string, format: date }
+        amount_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: Negative when money went out. }
+        description: { type: string, description: The bank's own text. }
+        payee: { type: string, description: 'Who it seems to be, for the new transaction.' }
+        state: { type: string, enum: [open, added, matched, ignored] }
+        transaction: { allOf: [{ $ref: '#/components/schemas/BankMatch' }], description: What stands for it in the books. }
+        suggestion: { $ref: '#/components/schemas/BankSuggestion' }
+    BankSuggestion:
+      type: object
+      description: At most one of `transaction` and `document`.
+      required: [category_id, sure]
+      properties:
+        sure: { type: boolean, description: 'Whether `transaction` can be taken without asking: the name fits too, or there is none and the days are close.' }
+        transaction: { allOf: [{ $ref: '#/components/schemas/BankMatch' }], description: Probably already in the books with the same amount, at most a few days apart. }
+        document: { allOf: [{ $ref: '#/components/schemas/BankDocument' }], description: An unpaid invoice or bill with exactly this amount due. }
+        category_id: { type: string, nullable: true, description: Used for the same shop or person before. }
+    BankDocument:
+      type: object
+      required: [id, type, number, contact_name]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        type: { type: string, enum: [invoice, bill] }
+        number: { type: string, nullable: true }
+        contact_name: { type: string }
+    BankSettle:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: { $ref: '#/components/schemas/BankSettleLine' }
+    BankSettleLine:
+      type: object
+      description: Either `transaction_id` or `category_id`.
+      required: [id]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        transaction_id: { $ref: '#/components/schemas/Id' }
+        category_id: { $ref: '#/components/schemas/Id' }
+        payee: { type: string, maxLength: 200, description: Left out, it is taken from the bank's text. }
     RecurringTransaction:
       type: object
       required: [kind, account_id, splits]
@@ -2157,6 +2450,7 @@ components:
         date: { type: string, format: date }
         account_id: { allOf: [{ $ref: '#/components/schemas/Id' }], description: Where the money came in or went out. Must be in the entity's currency. }
         documents: { type: array, minItems: 1, maxItems: 50, items: { type: object, required: [document_id, amount_minor], properties: { document_id: { $ref: '#/components/schemas/Id' }, amount_minor: { $ref: '#/components/schemas/PositiveMinor' } } } }
+        bank_line_id: { allOf: [{ $ref: '#/components/schemas/Id' }], description: The line of a bank statement this records. Only when creating; a correction keeps it. }
         notes: { type: string, maxLength: 2000 }
     BalanceSheet:
       type: object

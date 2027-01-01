@@ -10,6 +10,9 @@ class PaymentInput {
     /// Where the money came in or went out. Must be in the entity's currency.
     required this.accountId,
     required this.documents,
+
+    /// The line of a bank statement this records. Only when creating; a correction keeps it.
+    this.bankLineId,
     this.notes,
     this.additionalProperties = const {},
   });
@@ -24,6 +27,7 @@ class PaymentInput {
       documents: (json["documents"] as List<Object?>)
           .map((item) => PaymentInputDocumentsItem.fromJson(item as Map<String, Object?>))
           .toList(),
+      bankLineId: json.containsKey("bank_line_id") ? Id.fromJson(json["bank_line_id"]) : null,
       notes: json.containsKey("notes") ? json["notes"] as String : null,
       additionalProperties: {
         for (final entry in json.entries)
@@ -39,9 +43,12 @@ class PaymentInput {
 
   final List<PaymentInputDocumentsItem> documents;
 
+  /// The line of a bank statement this records. Only when creating; a correction keeps it.
+  final Id? bankLineId;
+
   final String? notes;
 
-  static const _knownKeys = <String>{"date", "account_id", "documents", "notes"};
+  static const _knownKeys = <String>{"date", "account_id", "documents", "bank_line_id", "notes"};
 
   final Map<String, Object?> additionalProperties;
 
@@ -51,6 +58,7 @@ class PaymentInput {
     "date": this.date,
     "account_id": this.accountId.toJson(),
     "documents": this.documents.map((item) => item.toJson()).toList(),
+    if (this.bankLineId != null) "bank_line_id": this.bankLineId?.toJson(),
     if (this.notes != null) "notes": this.notes,
   };
 }

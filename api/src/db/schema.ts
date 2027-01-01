@@ -2,6 +2,7 @@
 // Integrity triggers cannot be expressed here; they are in migrations/0001_guards.sql.
 import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import type { Columns } from '../bank/statement.ts';
 
 const bool = (name: string) => integer(name, { mode: 'boolean' });
 const authTime = (name: string) => integer(name, { mode: 'timestamp_ms' });
@@ -456,6 +457,52 @@ export const recurringOccurrences = sqliteTable('recurring_occurrences', {
   foreignKey({ columns: [t.entityId, t.entryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
   check('recurring_occurrences_status', sql`${t.status} IN ('waiting', 'created', 'skipped')`),
   check('recurring_occurrences_entry', sql`(${t.status} = 'created') = (${t.entryId} IS NOT NULL)`),
+]);
+
+// ---------------------------------------------------------------- bank statements
+
+export const bankImports = sqliteTable('bank_imports', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  accountId: text('account_id').notNull(),
+  fileName: text('file_name').notNull(),
+  // What the columns were called and what they hold, so the next file of this bank is understood at once.
+  layout: text('layout', { mode: 'json' }).$type<{ names: string[]; columns: Columns }>(),
+  createdBy: text('created_by').notNull(),
+  createdAt: text('created_at').notNull(),
+}, (t) => [
+  unique('bank_imports_entity_id').on(t.entityId, t.id),
+  index('bank_imports_account').on(t.accountId, t.id),
+  foreignKey({ columns: [t.entityId, t.accountId], foreignColumns: [accounts.entityId, accounts.id] }),
+]);
+
+/** One line of a statement. It is in the ledger only once it is linked to an entry. */
+export const bankLines = sqliteTable('bank_lines', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull(),
+  importId: text('import_id').notNull(),
+  accountId: text('account_id').notNull(),
+  date: text('date').notNull(),
+  amountMinor: integer('amount_minor').notNull(), // as in journal_lines: negative when money went out
+  description: text('description').notNull(),
+  payeeKey: text('payee_key').notNull(), // the same for every visit to one shop
+  fingerprint: text('fingerprint').notNull(), // recognises the line in another file
+  ignored: bool('ignored').notNull().default(false),
+  entryId: text('entry_id'),
+  /** The entry was made from this line, not found in the books. */
+  added: bool('added').notNull().default(false),
+}, (t) => [
+  uniqueIndex('bank_lines_fingerprint').on(t.accountId, t.fingerprint),
+  // A transfer may stand on the statements of both accounts.
+  uniqueIndex('bank_lines_entry').on(t.entryId, t.accountId),
+  index('bank_lines_date').on(t.entityId, t.accountId, t.date, t.id),
+  index('bank_lines_payee').on(t.entityId, t.payeeKey),
+  index('bank_lines_import').on(t.importId),
+  foreignKey({ columns: [t.entityId, t.importId], foreignColumns: [bankImports.entityId, bankImports.id] }),
+  foreignKey({ columns: [t.entityId, t.accountId], foreignColumns: [accounts.entityId, accounts.id] }),
+  foreignKey({ columns: [t.entityId, t.entryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
+  check('bank_lines_amount', sql`${t.amountMinor} <> 0`),
+  check('bank_lines_state', sql`NOT (${t.ignored} AND ${t.entryId} IS NOT NULL) AND (${t.entryId} IS NOT NULL OR NOT ${t.added})`),
 ]);
 
 // ---------------------------------------------------------------- control

@@ -32,6 +32,13 @@ export type DocumentSummary = S['DocumentSummary'];
 /** An invoice or bill. Not called Document, which is the browser's page. */
 export type Doc = S['Document'];
 export type PaymentInput = S['PaymentInput'];
+export type BankColumns = S['BankColumns'];
+export type BankFile = S['BankFile'];
+export type BankPreview = S['BankPreview'];
+export type BankImport = S['BankImport'];
+export type BankImports = S['BankImports'];
+export type BankLine = S['BankLine'];
+export type BankSettleLine = S['BankSettleLine'];
 export type BalanceSheet = S['BalanceSheet'];
 export type TrialBalance = S['TrialBalance'];
 export type TaxReport = S['TaxReport'];
@@ -181,6 +188,18 @@ export const api = {
   trialBalance: (id: string, date: string, signal?: AbortSignal): Promise<TrialBalance> => get(`/entities/${id}/reports/trial-balance${query({ date })}`, signal),
   taxReport: (id: string, range: Range, signal?: AbortSignal): Promise<TaxReport> => get(`/entities/${id}/reports/tax${query(range)}`, signal),
   aged: (id: string, type: AgedType, date: string, signal?: AbortSignal): Promise<AgedReport> => get(`/entities/${id}/reports/aged${query({ type, date })}`, signal),
+
+  previewBankFile: (id: string, body: BankFile, signal?: AbortSignal): Promise<BankPreview> =>
+    send(`/v1/entities/${id}/bank-imports/preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }),
+  importBankFile: (id: string, body: S['BankFileImport'], key: string): Promise<BankImport> => write('POST', `/entities/${id}/bank-imports`, body, key),
+  bankImports: (id: string, signal?: AbortSignal): Promise<BankImports> => get(`/entities/${id}/bank-imports`, signal),
+  removeBankImport: (id: string, bankImport: string): Promise<void> => write('DELETE', `/entities/${id}/bank-imports/${bankImport}`),
+  bankLines: (id: string, filter: { account_id?: string; state: 'open' | 'done' }, cursor?: string, signal?: AbortSignal): Promise<Page<BankLine>> =>
+    get(`/entities/${id}/bank-lines${query({ ...filter, cursor })}`, signal),
+  settleBankLines: (id: string, lines: BankSettleLine[], key: string): Promise<void> => write('POST', `/entities/${id}/bank-lines/settle`, { lines }, key),
+  /** Repeating these two changes nothing, so they need no key. */
+  ignoreBankLine: (id: string, line: string): Promise<void> => write('POST', `/entities/${id}/bank-lines/${line}/ignore`),
+  reopenBankLine: (id: string, line: string): Promise<void> => write('POST', `/entities/${id}/bank-lines/${line}/reopen`),
 
   uploadReceipt: (id: string, file: File): Promise<Receipt> => {
     const body = new FormData();

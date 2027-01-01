@@ -8,6 +8,7 @@ import '../api/myser_api.dart' hide Problem;
 import '../forms.dart';
 import '../motion.dart';
 import 'add.dart';
+import 'bank.dart';
 import 'contacts.dart';
 import 'document_edit.dart';
 import 'documents.dart';
@@ -64,6 +65,7 @@ class NewMenu extends ConsumerWidget {
           unawaited(openSheet<void>(navigator.context, (_) => const ContactForm()));
         }),
         item(Icons.swap_horiz_rounded, 'Transfer', 'Between your own accounts', () => open(const AddScreen(kind: EntryKind.transfer), full: true)),
+        item(Icons.account_balance_outlined, 'Bank statement', 'Let your bank do the typing', () => open(const BankPage(importing: true))),
         item(Icons.event_repeat_rounded, 'Recurring', 'Rent, salary, subscriptions', () => open(const AddScreen(repeating: true), full: true)),
       ]),
     ]);

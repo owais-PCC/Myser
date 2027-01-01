@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ClipboardList, CreditCard, FileText, HandCoins, ReceiptText, Repeat, Undo2, UserPlus, WalletCards } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ClipboardList, CreditCard, FileText, HandCoins, Landmark, ReceiptText, Repeat, Undo2, UserPlus, WalletCards } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useBooks } from '@/api/queries';
@@ -19,6 +19,7 @@ export function NewMenu({ onClose }: { onClose: () => void }) {
   const account: Item[] = canManage ? [{ label: 'Account', text: 'Bank, cash, wallet or card', icon: WalletCards, form: 'account' }] : [];
   const transfer: Item = { label: 'Transfer', text: 'Between your own accounts', icon: ArrowLeftRight, form: 'transfer' };
   const recurring: Item = { label: 'Recurring', text: 'Rent, salary, subscriptions', icon: Repeat, form: 'recurring' };
+  const bank: Item = { label: 'Bank statement', text: 'Bring in what your bank recorded', icon: Landmark, to: 'bank?import=1' };
   const groups: { title: string; items: Item[] }[] = business ? [
     { title: 'Money out', items: [
       { label: 'Expense', text: 'Something you already paid', icon: ArrowUpRight, form: 'expense' },
@@ -33,10 +34,10 @@ export function NewMenu({ onClose }: { onClose: () => void }) {
       { label: 'Income', text: 'Paid on the spot, no invoice', icon: ArrowDownLeft, form: 'income' },
       { label: 'Credit note', text: 'Take something off an invoice', icon: Undo2, to: 'invoices/credits/new' },
     ] },
-    { title: 'Other', items: [{ label: 'Contact', text: 'A customer or vendor', icon: UserPlus, form: 'contact' }, transfer, recurring, ...account] },
+    { title: 'Other', items: [{ label: 'Contact', text: 'A customer or vendor', icon: UserPlus, form: 'contact' }, transfer, recurring, bank, ...account] },
   ] : [
     { title: 'What happened?', items: [
-      { label: 'Expense', text: 'Something you paid for', icon: ArrowUpRight, form: 'expense' }, { label: 'Income', text: 'Money you received', icon: ArrowDownLeft, form: 'income' }, transfer, recurring, ...account,
+      { label: 'Expense', text: 'Something you paid for', icon: ArrowUpRight, form: 'expense' }, { label: 'Income', text: 'Money you received', icon: ArrowDownLeft, form: 'income' }, transfer, recurring, bank, ...account,
     ] },
   ];
 

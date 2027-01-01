@@ -36,6 +36,8 @@ function check(pointer: string[], value: unknown, what: string) {
 
 export const operations: { method: string; path: string; id: string }[] = Object.entries<Json>(spec.paths).flatMap(([path, item]) =>
   Object.keys(item).filter((k) => k !== 'parameters').map((method) => ({ method, path, id: item[method].operationId })));
+/** Covered by bank.test.ts. */
+export const isBank = (o: { path: string }) => /\/bank-/.test(o.path);
 /** Covered by business.test.ts; api.test.ts covers the rest. */
 export const isBusiness = (o: { path: string }) => /\/(contacts|tax|tax-rates|documents|payments|balance-sheet|trial-balance|aged)(\/|$)/.test(o.path);
 export const exercised = new Set<string>();

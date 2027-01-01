@@ -19,6 +19,9 @@ class TransactionInput {
 
     /// The total in the entity's currency. Required when the account uses another currency. The server divides it across the splits.
     this.baseTotalMinor,
+
+    /// The line of a bank statement this records. Only when creating; a correction keeps it.
+    this.bankLineId,
     this.payee,
     this.description,
     this.notes,
@@ -42,6 +45,7 @@ class TransactionInput {
       accountId: Id.fromJson(json["account_id"]),
       splits: (json["splits"] as List<Object?>).map((item) => Split.fromJson(item as Map<String, Object?>)).toList(),
       baseTotalMinor: json.containsKey("base_total_minor") ? PositiveMinor.fromJson(json["base_total_minor"]) : null,
+      bankLineId: json.containsKey("bank_line_id") ? Id.fromJson(json["bank_line_id"]) : null,
       payee: json.containsKey("payee") ? json["payee"] as String : null,
       description: json.containsKey("description") ? json["description"] as String : null,
       notes: json.containsKey("notes") ? json["notes"] as String : null,
@@ -72,6 +76,9 @@ class TransactionInput {
   /// The total in the entity's currency. Required when the account uses another currency. The server divides it across the splits.
   final PositiveMinor? baseTotalMinor;
 
+  /// The line of a bank statement this records. Only when creating; a correction keeps it.
+  final Id? bankLineId;
+
   final String? payee;
 
   final String? description;
@@ -92,6 +99,7 @@ class TransactionInput {
     "account_id",
     "splits",
     "base_total_minor",
+    "bank_line_id",
     "payee",
     "description",
     "notes",
@@ -110,6 +118,7 @@ class TransactionInput {
     "account_id": this.accountId.toJson(),
     "splits": this.splits.map((item) => item.toJson()).toList(),
     if (this.baseTotalMinor != null) "base_total_minor": this.baseTotalMinor?.toJson(),
+    if (this.bankLineId != null) "bank_line_id": this.bankLineId?.toJson(),
     if (this.payee != null) "payee": this.payee,
     if (this.description != null) "description": this.description,
     if (this.notes != null) "notes": this.notes,

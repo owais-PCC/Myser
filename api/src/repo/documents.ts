@@ -8,6 +8,7 @@ import { sum } from '../ledger/money.ts';
 import { post, reverse, type NewLine } from '../ledger/posting.ts';
 import { ApiError, alreadyInvoiced, changedMeanwhile, hasPayments, invalid, notFound, numberTaken } from '../lib/errors.ts';
 import { newId, nowIso, todayIn } from '../lib/util.ts';
+import { claimLine } from './bank-links.ts';
 import { usable } from './accounts.ts';
 import { findContact } from './contacts.ts';
 import { findEntry } from './entries.ts';
@@ -35,7 +36,7 @@ const settles = (type: DocumentType | 'estimate'): DocumentType | undefined => t
 // ---------------------------------------------------------------- reading
 
 /** Paid or credited on an invoice or bill. For a credit, what was refunded or used on others. */
-const paid = sql<number>`(SELECT COALESCE(SUM(a.amount_minor), 0) FROM allocations a
+export const paid = sql<number>`(SELECT COALESCE(SUM(a.amount_minor), 0) FROM allocations a
   WHERE a.document_id = documents.id OR a.source_entry_id = documents.entry_id)`.mapWith(Number);
 
 const stateOf = (d: DocumentRow, paidMinor: number, today: string) => {
@@ -427,7 +428,7 @@ export async function voidDocument(scope: Scope, id: string) {
 const labelOf = (type: DocumentType) => KIND[type].label.toLowerCase();
 
 export type PaymentInput = {
-  date: string; account_id: string; notes?: string; documents: { document_id: string; amount_minor: number }[];
+  date: string; account_id: string; notes?: string; bank_line_id?: string; documents: { document_id: string; amount_minor: number }[];
 };
 
 /** Money received for invoices or paid for bills, or a credit paid back. All with the same contact. */
@@ -458,6 +459,7 @@ export async function createPayment(scope: Scope, input: PaymentInput, op: Opera
     const control = await systemAccount(scope, KIND[type].key);
     const id = newId();
     const numbers = rows.map((r) => r.d.number).filter(Boolean).join(', ');
+    const bankLine = await claimLine(scope, input.bank_line_id, id, [{ accountId: input.account_id, amountMinor: total }]);
     return {
       id,
       entityId: entity.id,
@@ -472,6 +474,7 @@ export async function createPayment(scope: Scope, input: PaymentInput, op: Opera
           ],
         }),
         ...insertMany(db, t.allocations, input.documents.map((p) => ({ sourceEntryId: id, documentId: p.document_id, entityId: entity.id, amountMinor: p.amount_minor }))),
+        ...bankLine,
         audit(scope, 'payment.create', id),
       ],
     };

@@ -46,6 +46,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [034](#adr-034) | One menu to add anything, and categories that are tax-deductible | 2027-01-01 | Accepted |
 | [035](#adr-035) | What is cancelled stays in the books | 2027-01-01 | Accepted |
 | [036](#adr-036) | How estimates work | 2027-01-01 | Accepted |
+| [037](#adr-037) | How bank statement import works | 2027-01-01 | Accepted |
 
 ---
 
@@ -445,3 +446,22 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** The owner wants what QuickBooks offers, and businesses often have to quote a price first. Own tables leave the guarded tables of invoices as they are: SQLite can't add a type to them without rebuilding them together with their triggers.
 **Consequences.** Left out for now: several invoices for one estimate, such as a deposit first, and a link where the customer accepts it. Myserly doesn't email estimates, as with invoices ([ADR-027](#adr-027)). An app older than 0.4.0 doesn't show them.
+
+<a id="adr-037"></a>
+## ADR-037: How bank statement import works
+2027-01-01 · Accepted
+
+**Decision.**
+- Someone downloads a file from their bank and brings it in. CSV and OFX/QFX are read. Myserly never asks for a bank password and doesn't connect to banks.
+- The server reads the file, so the website and the app understand it the same way. It guesses what the columns of a CSV file mean, shows the first lines, and lets the person correct it. The choice is remembered for the next file of that account with the same columns. The file itself isn't kept.
+- Its lines wait in their own table, outside the ledger. Nothing reaches the books until someone confirms it.
+- For each line the server suggests, in this order: an entry with the same amount at most a week before or three days after, an unpaid invoice or bill with exactly that amount due, or the category used for that shop before.
+- Equal amounts alone are common. Only a match whose name fits as well, or that has no name and is at most three days away, is included when lines are confirmed together. Others are asked about.
+- A line stands for exactly one entry with its account and amount. Triggers check this too. A transfer between two imported accounts can be tied to one line of each.
+- Undoing an added line voids its entry ([ADR-035](#adr-035)); undoing a match only unties it. Voiding or changing an entry so that the money differs opens its line again.
+- Lines that an earlier file already had are left out, so overlapping periods are safe. A file can be taken back: its open lines go, the rest stays.
+- A balance someone stated already includes what came before it, so lines up to that day are left out unless they ask for them.
+- At most 8 lines are recorded per request, because the free Cloudflare plan allows 50 queries. The apps send more in parts.
+
+**Why.** The owner wants what QuickBooks offers. Typing in every purchase is what makes people stop keeping books. Files work with nearly every bank in every country and cost nothing, while direct connections cost money per customer and need a provider per country.
+**Consequences.** Left out for now: Excel and PDF statements, comparing with the closing balance of the statement (reconciliation), rules that someone writes, and direct connections. Lines in a foreign currency are added with the details form, because the person has to say what they are worth. Identical purchases on one day are told apart by their order in the file.

@@ -116,6 +116,11 @@ Amounts are in minor units (paisa, cents).
 - The `(rule_id, due_date)` key prevents double posting. Each occurrence is written together with its entry.
 - An occurrence that can't be posted waits for the user, with the reason in `problem`.
 
+### Bank statements
+- `bank_imports` is a file someone brought in, `bank_lines` its lines. They are not part of the ledger: a line only points at the entry that stands for it, in `entry_id`.
+- `added` says whether the entry was made from the line or was there before. `fingerprint` keeps a line from coming in twice.
+- Triggers keep what the bank said unchangeable, and make sure that the entry has the same account and amount. Details: [ADR-037](./ADR.md#adr-037).
+
 ### Roles
 
 | | Owner | Admin | Bookkeeper | Viewer |
@@ -160,7 +165,7 @@ Each imported row's `op_id` is derived from its beta id, so running the import t
 | Topic | Where it fits |
 |---|---|
 | Offline support and sync | Not planned ([ADR-014](./ADR.md#adr-014)) |
-| Bank statement import and reconciliation | Phase 5. New tables that point at `journal_lines` |
+| Reconciliation with a statement's closing balance | Phase 5. Importing statements is done ([ADR-037](./ADR.md#adr-037)) |
 | Simple inventory | Phase 5. Items and stock movements; the `inventory` subtype is reserved |
 | Savings goals | Phase 2. A target linked to an account |
 | Plans and scan quotas | Phase 6. Belong to billing, not the ledger |

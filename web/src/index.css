@@ -101,6 +101,8 @@
   .grow-up { animation: grow-up 800ms var(--ease-settle) backwards; transform-origin: bottom; }
   .grow-down { animation: grow-up 800ms var(--ease-settle) backwards; transform-origin: top; }
   .grow-right { animation: grow-right 900ms var(--ease-settle) backwards; transform-origin: left; }
+  /* A line that is dealt with folds away. */
+  .folds { transition: grid-template-rows 320ms var(--ease-settle), opacity 200ms; }
   .springy { transition: transform 260ms var(--ease-settle), background-color 160ms, box-shadow 260ms; }
   .springy:active { transform: scale(0.96); }
 }

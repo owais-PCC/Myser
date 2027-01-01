@@ -1,18 +1,20 @@
-import { Pencil, Plus } from 'lucide-react';
+import { FileUp, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import type { Account } from '@/api/client';
-import { useBooks } from '@/api/queries';
+import { useBankImports, useBooks } from '@/api/queries';
 import { AccountDialog, kindLabel, SetBalanceDialog } from '@/components/AccountDialogs';
 import { isWallet } from '@/components/AccountOptions';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/cn';
 import { Card, CategoryIcon, Segments, Title } from '@/components/ui/misc';
 import { money } from '@/lib/money';
 
 type Editing = { account?: Account; category?: 'expense' | 'income' };
 
 export function Accounts() {
-  const { accounts, canPost, canManage } = useBooks();
+  const { entity, accounts, canPost, canManage } = useBooks();
+  const waiting = useBankImports(entity.id).data?.open ?? [];
   const [params, setParams] = useSearchParams();
   const view = params.get('view') === 'categories' ? 'categories' : 'accounts';
   const [editing, setEditing] = useState<Editing>();
@@ -40,7 +42,12 @@ export function Accounts() {
             <Card key={type}>
               <div className="flex min-h-14 items-center justify-between px-5 pt-2">
                 <h2 className="text-sm font-semibold">{title}</h2>
-                {type === 'asset' && canManage && <Button size="sm" variant="outline" onClick={() => setEditing({})}><Plus /> Add account</Button>}
+                {type === 'asset' && (
+                  <div className="flex gap-2">
+                    {canPost && <Link to="../bank?import=1" className={cn(buttonVariants({ size: 'sm', variant: 'outline' }), 'max-sm:w-10 max-sm:px-0')} aria-label="Import bank statement"><FileUp /><span className="max-sm:hidden">Import statement</span></Link>}
+                    {canManage && <Button size="sm" variant="outline" onClick={() => setEditing({})}><Plus /> Add account</Button>}
+                  </div>
+                )}
               </div>
               <ul className="divide-y">
                 {list.map((a) => (
@@ -48,6 +55,9 @@ export function Accounts() {
                     <div className="min-w-32 flex-1">
                       <p className="font-medium wrap-anywhere">{a.name}{archivedTag(a)}</p>
                       <p className="text-muted-foreground">{kindLabel(a)}{!a.balance_confirmed_at && ' · balance not set'}</p>
+                      {waiting.filter((w) => w.account_id === a.id).map((w) => (
+                        <Link key={a.id} to={`../bank?account=${a.id}`} className="mt-1 inline-flex rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground hover:underline">{w.lines} from your bank to review</Link>
+                      ))}
                     </div>
                     <span className="font-medium tabular-nums">{money(a.balance_minor, a.currency)}</span>
                     <div className="flex items-center">

@@ -6,6 +6,7 @@ import '../data.dart';
 import '../forms.dart';
 import '../widgets.dart';
 import 'accounts.dart';
+import 'bank.dart';
 import 'budgets.dart';
 import 'contacts.dart';
 import 'new_books.dart';
@@ -36,6 +37,7 @@ class MoreTab extends ConsumerWidget {
             const SizedBox(height: 8),
             Section(children: [
               to(Icons.account_balance_wallet_outlined, 'Accounts', const AccountsPage()),
+              to(Icons.account_balance_outlined, 'Bank statements', const BankPage()),
               if (open.isBusiness) to(Icons.savings_outlined, 'Budgets', const SubPage(title: 'Budgets', child: BudgetsView(tab: false))),
               to(Icons.event_repeat_rounded, 'Recurring', const RecurringPage()),
               to(Icons.bar_chart_rounded, 'Reports', const ReportsPage()),
