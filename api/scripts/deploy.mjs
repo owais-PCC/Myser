@@ -62,14 +62,14 @@ run('npm run build', join(api, '..', 'web'), { VITE_API_ORIGIN: '', VITE_SIGN_IN
 run('npm run build', join(api, '..', 'course'), { SITE: `${origin}/learn/` });
 run('npm run build', join(api, '..', 'site'), { SITE_ORIGIN: origin, SITE_PUBLIC: PUBLIC[env] ? 'yes' : 'no' });
 run('npm run check');
-// Before the code, so new code never meets an old database. Migrations must therefore also suit the code already running.
-run(`npx wrangler d1 migrations apply DB --env ${env} --remote`);
 let packed = '';
 if (process.argv.includes('--pack')) {
   const { path, stored, bucket } = packWeb(api, all, env);
   await upload(bucket, stored);
   packed = ` --config ${path}`;
 }
+// Before the code, so new code never meets an old database. Migrations must therefore also suit the code already running.
+run(`npx wrangler d1 migrations apply DB --env ${env} --remote`);
 run(`npx wrangler deploy --env ${env}${packed}`);
 
 console.log(`\nChecking ${origin}`);
