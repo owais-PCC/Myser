@@ -40,6 +40,8 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [028](#adr-028) | How credit notes and vendor credits work | 2026-12-31 | Accepted |
 | [029](#adr-029) | Flutter for Android and iPhone | 2026-12-31 | Accepted |
 | [030](#adr-030) | How the phone app looks and moves | 2026-12-31 | Accepted |
+| [031](#adr-031) | The phone app is forest and mint, and its light keeps its colour | 2027-01-01 | Accepted |
+| [032](#adr-032) | Receipts are read, and invoices made, on the phone | 2027-01-01 | Accepted |
 
 ---
 
@@ -346,7 +348,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 <a id="adr-030"></a>
 ## ADR-030: How the phone app looks and moves
-2026-12-31 · Accepted · Adds to [ADR-009](#adr-009)
+2026-12-31 · Accepted, colours replaced by [ADR-031](#adr-031) · Adds to [ADR-009](#adr-009)
 
 **Decision.**
 - One signature: a light that drifts slowly behind the month's figure. Its colours follow the share of income that is spent, from cool blue to warm red. The same light opens the app and, in a pale version, takes the colour of the chosen category while adding something.
@@ -358,3 +360,29 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** The owner wants a design that brings people back. One idea that says something about the user's money lasts longer than many separate effects.
 **Consequences.** Smoothness has to be judged on real phones, including slower ones. The web app keeps its plainer look until it is redesigned in the same direction.
+
+<a id="adr-031"></a>
+## ADR-031: The phone app is forest and mint, and its light keeps its colour
+2027-01-01 · Accepted · Replaces indigo from [ADR-009](#adr-009) and the changing colours from [ADR-030](#adr-030), on phones
+
+**Decision.**
+- The brand colour of the phone app is a deep forest green with mint light. The website stays indigo until it is redesigned.
+- The light behind the month's figure still drifts, but no longer changes with spending. Only the add screen changes colour, to that of the chosen category.
+- Money in is green and always has a plus sign or words as well, because green is now also the brand.
+- Charts show income in green and spending in terracotta. The pair was checked for colour blindness, and every chart also gives its figures in words.
+
+**Why.** The owner chose this from several mockups. A colour that changed by itself was confusing.
+**Consequences.** The phone app and the website look different for now.
+
+<a id="adr-032"></a>
+## ADR-032: Receipts are read, and invoices made, on the phone
+2027-01-01 · Accepted
+
+**Decision.**
+- The text on a receipt is read on the phone: Google's ML Kit with its Latin model inside the app on Android, Apple's Vision on iPhone. Our own code (`mobile/lib/scan.dart`) finds the amount, date, shop and a likely category. It only fills in what is still empty, and the person checks it before saving.
+- The connection to the phone is a small channel of our own (`myserly/phone`), not a plugin.
+- On Android a receipt can be shared to Myserly from another app. The iPhone needs a share extension for this, which isn't made yet.
+- The PDF of an invoice or credit note is made on the phone. Names and addresses in Urdu and Arabic print with a font inside the app.
+
+**Why.** No cost per receipt, no receipt goes to another company to be read, and no key to keep. The old app read receipts on the phone too. We need only two calls, so a plugin would add more than it saves.
+**Consequences.** The app is about 20 MB larger. Urdu text on a receipt isn't read. PDFs attached as receipts are stored but not read. How well reading works has to be judged with real receipts on real phones, and the iPhone part has never run.

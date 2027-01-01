@@ -5,14 +5,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
+import '../documents.dart';
 import '../motion.dart';
+import '../receipts.dart';
 import '../theme.dart';
 import 'add.dart';
+import 'budgets.dart';
+import 'document_edit.dart';
+import 'documents.dart';
 import 'more.dart';
 import 'overview.dart';
 import 'transactions.dart';
 
-const _tabs = [(Icons.donut_large_rounded, 'Overview'), (Icons.swap_vert_rounded, 'Transactions'), (Icons.more_horiz_rounded, 'More')];
+/// The third tab is what each kind of books is opened for most.
+List<(IconData, String, Widget)> _tabsOf(bool business) => [
+  (Icons.donut_large_rounded, 'Overview', const OverviewTab()), (Icons.swap_vert_rounded, 'Transactions', const TransactionsTab()), //
+  business ? (Icons.receipt_long_rounded, 'Invoices', const DocumentsTab()) : (Icons.savings_rounded, 'Budgets', const BudgetsView()), (Icons.more_horiz_rounded, 'More', const MoreTab()),
+];
 
 /// The tabs, and the dock that floats over them with the button to add something.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -31,6 +40,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_shared());
   }
 
   @override
@@ -44,7 +54,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   /// Shows what was added elsewhere, for example on the website, when coming back to the app.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) refreshBooks(ref.invalidate);
+    if (state != AppLifecycleState.resumed) return;
+    refreshBooks(ref.invalidate);
+    unawaited(_shared());
+  }
+
+  /// A receipt shared from another app starts a new expense.
+  Future<void> _shared() async {
+    final receipt = await ref.read(phoneProvider).shared();
+    if (receipt == null || !mounted || !ref.read(entityProvider).canPost) return;
+    unawaited(Navigator.push(context, MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => AddScreen(receipt: receipt))));
   }
 
   void _open(int tab) {
@@ -57,6 +76,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   @override
   Widget build(BuildContext context) {
     final entity = ref.watch(entityProvider);
+    final tabs = _tabsOf(entity.isBusiness);
+    final document = ref.watch(documentTypeProvider);
+    final invoicing = entity.isBusiness && _tab == 2;
     return Scaffold(
       extendBody: true,
       body: FadeTransition(
@@ -64,20 +86,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
         child: ScaleTransition(
           scale: _shown.drive(Tween(begin: 0.98, end: 1)),
           child: IndexedStack(index: _tab, children: [
-            for (final (i, tab) in const [OverviewTab(), TransactionsTab(), MoreTab()].indexed) TickerMode(enabled: i == _tab, child: tab),
+            for (final (i, (_, _, tab)) in tabs.indexed) TickerMode(enabled: i == _tab, child: tab),
           ]),
         ),
       ),
-      bottomNavigationBar: _Dock(tab: _tab, onTab: _open, canAdd: entity.canPost),
+      bottomNavigationBar: _Dock(
+        tabs: tabs, tab: _tab, onTab: _open,
+        add: !entity.canPost ? null : invoicing ? (label: 'New ${words(document).lower}', page: DocumentEdit(type: document)) : (label: 'Add', page: const AddScreen()),
+      ),
     );
   }
 }
 
 class _Dock extends StatelessWidget {
-  const _Dock({required this.tab, required this.onTab, required this.canAdd});
+  const _Dock({required this.tabs, required this.tab, required this.onTab, required this.add});
+  final List<(IconData, String, Widget)> tabs;
   final int tab;
   final ValueChanged<int> onTab;
-  final bool canAdd;
+
+  /// What the button adds, if this person may add anything.
+  final ({String label, Widget page})? add;
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +125,7 @@ class _Dock extends StatelessWidget {
             height: 64, padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(color: dock, borderRadius: BorderRadius.circular(32), boxShadow: shadow),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              for (final (i, (icon, label)) in _tabs.indexed)
+              for (final (i, (icon, label, _)) in tabs.indexed)
                 Tooltip(
                   message: label, excludeFromSemantics: true,
                   child: Springy(
@@ -116,17 +144,17 @@ class _Dock extends StatelessWidget {
                 ),
             ]),
           ))),
-          if (canAdd)
+          if (add case final add?)
             Builder(builder: (context) {
               final color = Theme.of(context).colorScheme.primary;
               return Tooltip(
-                message: 'Add', excludeFromSemantics: true,
+                message: add.label, excludeFromSemantics: true,
                 child: Springy(
-                  label: 'Add', depth: 0.86,
+                  label: add.label, depth: 0.86,
                   onTap: () {
                     final box = context.findRenderObject()! as RenderBox;
                     unawaited(HapticFeedback.lightImpact());
-                    unawaited(Navigator.push(context, OpenFrom<void>(box.localToGlobal(Offset.zero) & box.size, (_) => const AddScreen(), color: color, still: still(context))));
+                    unawaited(Navigator.push(context, OpenFrom<void>(box.localToGlobal(Offset.zero) & box.size, (_) => add.page, color: color, still: still(context))));
                   },
                   child: Container(
                     width: 64, height: 64, decoration: BoxDecoration(color: color, shape: BoxShape.circle, boxShadow: shadow),

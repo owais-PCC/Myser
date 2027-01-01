@@ -61,3 +61,33 @@ String showTyped(String typed) {
   final [whole, ...rest] = typed.split('.');
   return _group(whole) + (rest.isEmpty ? '' : NumberFormat.decimalPattern().symbols.DECIMAL_SEP + rest.first);
 }
+
+/// An amount from a text field, where people also type spaces and commas. Null when it isn't one.
+int? parseMinor(String text, String currency, {bool negative = false}) {
+  final plain = text.replaceAll(RegExp(r'[\s,]'), '').replaceFirst('−', '-');
+  final minus = plain.startsWith('-');
+  final match = RegExp(r'^(\d*)(?:\.(\d*))?$').firstMatch(minus ? plain.substring(1) : plain);
+  final places = decimalsOf(currency);
+  if (match == null || (minus && !negative) || ((match[1] ?? '') + (match[2] ?? '')).isEmpty || (match[2] ?? '').length > places) return null;
+  final minor = int.tryParse(match[1]! + (match[2] ?? '').padRight(places, '0'));
+  return minor == null ? null : minus ? -minor : minor;
+}
+
+/// Minor units as they would be typed: 125050 → "1250.50", 125000 → "1250".
+String toText(int minor, String currency) {
+  final places = decimalsOf(currency);
+  final digits = minor.abs().toString().padLeft(places + 1, '0');
+  final fraction = digits.substring(digits.length - places);
+  return '${minor < 0 ? '-' : ''}${digits.substring(0, digits.length - places)}${(int.tryParse(fraction) ?? 0) == 0 ? '' : '.$fraction'}';
+}
+
+/// For the axis of a chart: 1.2M, 150K.
+String shortMoney(int minor, String currency) => NumberFormat.compact(locale: 'en_US').format(minor / BigInt.from(10).pow(decimalsOf(currency)).toInt());
+
+/// On an invoice: always with all decimals, Rs 1,500.00.
+String exactMoney(int minor, String currency) {
+  final places = decimalsOf(currency);
+  final digits = minor.abs().toString().padLeft(places + 1, '0');
+  final whole = _group(digits.substring(0, digits.length - places));
+  return '${minor < 0 ? '−' : ''}${symbolOf(currency)}$whole${places == 0 ? '' : '${NumberFormat.decimalPattern().symbols.DECIMAL_SEP}${digits.substring(digits.length - places)}'}';
+}

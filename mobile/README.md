@@ -7,7 +7,11 @@ One Flutter app for both ([ADR-029](../docs/ADR.md#adr-029)). It uses the API in
 | `lib/connection.dart` | The server's address, sign-in, and errors in plain words |
 | `lib/data.dart` | What the screens load and refresh |
 | `lib/motion.dart`, `shaders/` | Everything that moves ([ADR-030](../docs/ADR.md#adr-030)) |
+| `lib/forms.dart`, `lib/widgets.dart`, `lib/charts.dart` | The pieces screens are built from |
+| `lib/receipts.dart`, `lib/scan.dart` | Getting a receipt and reading it on the phone ([ADR-032](../docs/ADR.md#adr-032)) |
+| `lib/documents.dart`, `lib/amounts.dart`, `lib/paper.dart` | Invoices: words, line amounts ([ADR-027](../docs/ADR.md#adr-027)) and the PDF |
 | `lib/screens/` | One file per screen |
+| `test/recorded.json` | Answers of the real server for made-up books, used by the tests |
 | `lib/api/` | Generated from `../docs/openapi.yaml`. Never edit it. |
 
 Run these here, with Flutter 3.50 or newer:

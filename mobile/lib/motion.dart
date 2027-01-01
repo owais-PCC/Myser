@@ -17,16 +17,8 @@ class Mood {
   const Mood(this.deep, this.body, this.glow, this.light);
   final Color deep, body, glow, light;
 
-  static const start = Mood(Color(0xff17115c), Color(0xff4338ca), Color(0xffff6b57), Color(0xffffc38a));
-  static const calm = Mood(Color(0xff0a2552), Color(0xff1f55c9), Color(0xff1fb5c4), Color(0xffc9f4e4));
-  static const warm = Mood(Color(0xff43103c), Color(0xffb3245f), Color(0xffff6a3d), Color(0xffffcf70));
-
-  /// Cool while little of the income is spent, warm once all of it is.
-  factory Mood.of({required int income, required int spent}) {
-    if (income <= 0) return spent <= 0 ? start : lerp(start, warm, 0.5);
-    final share = spent / income;
-    return share < 0.6 ? lerp(calm, start, (share / 0.6).clamp(0, 1)) : lerp(start, warm, ((share - 0.6) / 0.4).clamp(0, 1));
-  }
+  /// Myserly's own: forest and mint (ADR-031).
+  static const forest = Mood(Color(0xff052a22), Color(0xff0c6b4d), Color(0xff35c088), Color(0xffe9f6a4));
 
   /// A quiet version in one hue, for a whole screen with normal text on it.
   factory Mood.soft(Color color, Brightness brightness) {

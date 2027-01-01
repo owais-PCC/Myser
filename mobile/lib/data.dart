@@ -2,7 +2,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 
-import 'api/myser_api.dart' hide Problem;
+import 'api/myser_api.dart' as api show Month;
+import 'api/myser_api.dart' hide Problem, Month;
 import 'connection.dart';
 import 'dates.dart';
 
@@ -39,11 +40,13 @@ final entityProvider = Provider<Entity>((ref) => ref.watch(booksProvider).requir
 
 extension Rights on Entity {
   bool get canPost => role != Role.viewer && role is RoleKnown;
+  bool get canManage => role == Role.owner || role == Role.admin;
   bool get isBusiness => kind == EntityKind.business;
   String get currency => baseCurrency.value;
 }
 
-final accountsProvider = FutureProvider<List<Account>>((ref) async => (await ref.watch(apiProvider).accounts.listAccounts(entityId: ref.watch(entityProvider).id)).data);
+/// With the archived ones, which past transactions still name.
+final accountsProvider = FutureProvider<List<Account>>((ref) async => (await ref.watch(apiProvider).accounts.listAccounts(entityId: ref.watch(entityProvider).id, includeArchived: true)).data);
 
 /// Accounts and categories by id.
 final accountByIdProvider = Provider<Map<String, Account>>((ref) => {for (final a in ref.watch(accountsProvider).value ?? <Account>[]) a.id.value: a});
@@ -72,25 +75,20 @@ final latestProvider = FutureProvider.family<List<Transaction>, String>((ref, mo
   return (await ref.watch(apiProvider).transactions.listTransactions(entityId: ref.watch(entityProvider).id, from: range.from, to: range.to, limit: 5)).data;
 });
 
-typedef Page = ({List<Transaction> items, String? next});
+typedef Page<T> = ({List<T> items, String? next});
 
-/// All transactions, newest first, loaded further while scrolling.
-final transactionsProvider = AsyncNotifierProvider<Transactions, Page>(Transactions.new);
-
-class Transactions extends AsyncNotifier<Page> {
+/// A list that is loaded further while scrolling.
+abstract class Paged<T> extends AsyncNotifier<Page<T>> {
   bool _loading = false;
 
+  Future<Page<T>> load(String? cursor);
+
   @override
-  Future<Page> build() {
+  Future<Page<T>> build() {
     _loading = false;
     ref.watch(apiProvider);
     ref.watch(entityProvider);
-    return _load(null);
-  }
-
-  Future<Page> _load(String? cursor) async {
-    final page = await ref.read(apiProvider).transactions.listTransactions(entityId: ref.read(entityProvider).id, cursor: cursor, limit: 50);
-    return (items: page.data, next: page.nextCursor?.value);
+    return load(null);
   }
 
   Future<void> more() async {
@@ -98,7 +96,7 @@ class Transactions extends AsyncNotifier<Page> {
     if (now == null || now.next == null || _loading) return;
     _loading = true;
     try {
-      final page = await _load(now.next);
+      final page = await load(now.next);
       // Something was saved or other books were opened meanwhile: that list is already loading.
       if (ref.mounted && identical(state.value, now)) state = AsyncData((items: [...now.items, ...page.items], next: page.next));
     } on Problem {
@@ -109,10 +107,98 @@ class Transactions extends AsyncNotifier<Page> {
   }
 }
 
-/// Loads again what a saved or deleted transaction changes.
-void refreshBooks(void Function(ProviderOrFamily) invalidate) {
-  invalidate(accountsProvider);
-  invalidate(summaryProvider);
-  invalidate(latestProvider);
-  invalidate(transactionsProvider);
+/// What a list of transactions is narrowed to. `account` is an account or a category.
+typedef Filter = ({String? q, TransactionKind? kind, String? account, String? from, String? to});
+const Filter everything = (q: null, kind: null, account: null, from: null, to: null);
+
+/// Transactions, newest first.
+final transactionsProvider = AsyncNotifierProvider.autoDispose.family<Transactions, Page<Transaction>, Filter>(Transactions.new);
+
+class Transactions extends Paged<Transaction> {
+  Transactions(this.filter);
+  final Filter filter;
+
+  @override
+  Future<Page<Transaction>> load(String? cursor) async {
+    final page = await ref.read(apiProvider).transactions.listTransactions(
+      entityId: ref.read(entityProvider).id, cursor: cursor, limit: 50, q: filter.q, kind: [?filter.kind].nonEmpty, accountId: filter.account.id, from: filter.from, to: filter.to,
+    );
+    return (items: page.data, next: page.nextCursor?.value);
+  }
+}
+
+extension on String? {
+  Id? get id => this == null ? null : Id(this!);
+}
+
+extension<T> on List<T> {
+  List<T>? get nonEmpty => isEmpty ? null : this;
+}
+
+final budgetsProvider = FutureProvider.family<Budgets, String>((ref, month) => ref.watch(apiProvider).budgets.getBudgets(entityId: ref.watch(entityProvider).id, month: api.Month(month)));
+
+final recurringProvider = FutureProvider<List<RecurringRule>>((ref) async => (await ref.watch(apiProvider).recurring.listRecurring(entityId: ref.watch(entityProvider).id)).data);
+
+typedef Range = ({String from, String to});
+final incomeReportProvider = FutureProvider.autoDispose.family<IncomeAndSpending, Range>((ref, r) => ref.watch(apiProvider).reports.getIncomeAndSpending(entityId: ref.watch(entityProvider).id, from: r.from, to: r.to));
+final netWorthProvider = FutureProvider.autoDispose.family<NetWorth, Range>((ref, r) => ref.watch(apiProvider).reports.getNetWorth(entityId: ref.watch(entityProvider).id, from: r.from, to: r.to));
+final taxReportProvider = FutureProvider.autoDispose.family<TaxReport, Range>((ref, r) => ref.watch(apiProvider).reports.getTaxReport(entityId: ref.watch(entityProvider).id, from: r.from, to: r.to));
+final balanceSheetProvider = FutureProvider.autoDispose.family<BalanceSheet, String>((ref, date) => ref.watch(apiProvider).reports.getBalanceSheet(entityId: ref.watch(entityProvider).id, date: date));
+final trialBalanceProvider = FutureProvider.autoDispose.family<TrialBalance, String>((ref, date) => ref.watch(apiProvider).reports.getTrialBalance(entityId: ref.watch(entityProvider).id, date: date));
+final agedProvider = FutureProvider.autoDispose.family<AgedReport, ({bool sales, String date})>((ref, r) => ref.watch(apiProvider).reports.getAgedReport(entityId: ref.watch(entityProvider).id, type: r.sales ? GetAgedReportType.invoice : GetAgedReportType.bill, date: r.date));
+
+final contactsProvider = FutureProvider<List<Contact>>((ref) async => (await ref.watch(apiProvider).contacts.listContacts(entityId: ref.watch(entityProvider).id)).data);
+final taxRatesProvider = FutureProvider<TaxRates>((ref) => ref.watch(apiProvider).tax.listTaxRates(entityId: ref.watch(entityProvider).id));
+final membersProvider = FutureProvider.autoDispose<List<Member>>((ref) async => (await ref.watch(apiProvider).members.listMembers(entityId: ref.watch(entityProvider).id)).data);
+final invitesProvider = FutureProvider.autoDispose<List<Invite>>((ref) async => (await ref.watch(apiProvider).members.listInvites(entityId: ref.watch(entityProvider).id)).data);
+
+typedef DocumentFilter = ({DocumentType type, ListDocumentsState? state, String? contact, String? q});
+final documentsProvider = AsyncNotifierProvider.autoDispose.family<Documents, Page<DocumentSummary>, DocumentFilter>(Documents.new);
+
+class Documents extends Paged<DocumentSummary> {
+  Documents(this.filter);
+  final DocumentFilter filter;
+
+  @override
+  Future<Page<DocumentSummary>> load(String? cursor) async {
+    final page = await ref.read(apiProvider).documents.listDocuments(entityId: ref.read(entityProvider).id, type: filter.type, state: filter.state, contactId: filter.contact.id, q: filter.q, cursor: cursor, limit: 50);
+    return (items: page.data, next: page.nextCursor?.value);
+  }
+}
+
+final documentProvider = FutureProvider.autoDispose.family<Document, String>((ref, id) => ref.watch(apiProvider).documents.getDocument(entityId: ref.watch(entityProvider).id, documentId: Id(id)));
+
+/// Loads again what saving or deleting something can change. What isn't on a screen waits until it is.
+void refreshBooks(void Function(ProviderOrFamily) invalidate) => <ProviderOrFamily>[
+  accountsProvider, summaryProvider, latestProvider, transactionsProvider, budgetsProvider, recurringProvider, contactsProvider, taxRatesProvider, documentsProvider, documentProvider, //
+  incomeReportProvider, netWorthProvider, taxReportProvider, balanceSheetProvider, trialBalanceProvider, agedProvider, membersProvider, invitesProvider,
+].forEach(invalidate);
+
+/// Changes that send exactly this. The generated classes leave out null, which here takes a value away.
+class DetailsPatch extends TransactionDetails {
+  const DetailsPatch(this.values);
+  final Map<String, Object?> values;
+  @override
+  Map<String, Object?> toJson() => values;
+}
+
+class AccountPatch extends AccountUpdate {
+  const AccountPatch(this.values);
+  final Map<String, Object?> values;
+  @override
+  Map<String, Object?> toJson() => values;
+}
+
+class ContactPatch extends ContactUpdate {
+  const ContactPatch(this.values);
+  final Map<String, Object?> values;
+  @override
+  Map<String, Object?> toJson() => values;
+}
+
+class EntityPatch extends EntityUpdate {
+  const EntityPatch(this.values);
+  final Map<String, Object?> values;
+  @override
+  Map<String, Object?> toJson() => values;
 }

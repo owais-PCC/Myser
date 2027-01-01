@@ -3,12 +3,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../connection.dart';
 import '../data.dart';
-import '../money.dart';
-import '../motion.dart';
+import '../forms.dart';
 import '../widgets.dart';
+import 'accounts.dart';
+import 'budgets.dart';
+import 'contacts.dart';
 import 'new_books.dart';
+import 'recurring.dart';
+import 'reports.dart';
+import 'settings.dart';
 
-/// Account balances, the other books, and signing out.
+/// Everything that has no tab of its own.
 class MoreTab extends ConsumerWidget {
   const MoreTab({super.key});
 
@@ -16,30 +21,29 @@ class MoreTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider).value;
     final open = ref.watch(entityProvider);
-    final text = Theme.of(context).textTheme;
-    var order = 0;
-    Widget section(String title, List<Widget> children) => Enter(order: order += 2, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(4, 20, 4, 8), child: Semantics(header: true, child: Text(title, style: text.titleSmall))),
-      Card(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(children: children))),
-    ]));
+    final scheme = Theme.of(context).colorScheme;
+    Widget to(IconData icon, String label, Widget page) => ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      leading: Container(width: 44, height: 44, decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(16)), child: Icon(icon, size: 22, color: scheme.onPrimaryContainer)),
+      title: Text(label), trailing: Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant), onTap: () => openPage<void>(context, page),
+    );
     return ListView(
       padding: EdgeInsets.fromLTRB(0, MediaQuery.paddingOf(context).top, 0, dockSpace(context)),
       children: [
         const TabTitle('More'),
         Narrow(
-          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            section('Accounts', [
-              Loaded(ref.watch(accountsProvider), retry: () => ref.invalidate(accountsProvider), builder: (accounts) => Column(children: [
-                for (final a in accounts.where((a) => a.isWallet && !a.archived))
-                  ListTile(
-                    leading: CategoryIcon(a.icon, a.color, fallback: Icons.account_balance_wallet_outlined),
-                    title: Text(a.name),
-                    subtitle: a.type.toJson() == 'liability' ? const Text('Owed') : null,
-                    trailing: Text(money(a.balanceMinor.value, a.currency.value), style: text.titleMedium),
-                  ),
-              ])),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const SizedBox(height: 8),
+            Section(children: [
+              to(Icons.account_balance_wallet_outlined, 'Accounts', const AccountsPage()),
+              if (open.isBusiness) to(Icons.savings_outlined, 'Budgets', const SubPage(title: 'Budgets', child: BudgetsView(tab: false))),
+              to(Icons.event_repeat_rounded, 'Recurring', const RecurringPage()),
+              to(Icons.bar_chart_rounded, 'Reports', const ReportsPage()),
+              if (open.isBusiness) to(Icons.people_outline_rounded, 'Customers and vendors', const ContactsPage()),
+              to(Icons.category_outlined, 'Categories', const CategoriesPage()),
+              to(Icons.settings_outlined, 'Settings and members', const SettingsPage()),
             ]),
-            section('Books', [
+            Section(title: 'Books', order: 2, children: [
               for (final e in me?.entities ?? [open])
                 ListTile(
                   title: Text(e.name),
@@ -48,19 +52,12 @@ class MoreTab extends ConsumerWidget {
                   trailing: e.id.value == open.id.value ? const Icon(Icons.check, semanticLabel: 'Open now') : null,
                   onTap: () => ref.read(booksProvider.notifier).open(e),
                 ),
-              ListTile(
-                leading: const Icon(Icons.add), title: const Text('New books'),
-                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const NewBooksScreen(first: false))),
-              ),
+              ListTile(leading: const Icon(Icons.add), title: const Text('New books'), onTap: () => openPage<void>(context, const NewBooksScreen(first: false))),
             ]),
-            section(me?.email ?? 'You', [
+            Section(title: me?.email ?? 'You', order: 4, children: [
               ListTile(leading: const Icon(Icons.logout), title: const Text('Sign out'), onTap: ref.read(sessionProvider.notifier).signOut),
             ]),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text('Budgets, reports, invoices and settings are on the website for now.', style: text.bodySmall, textAlign: TextAlign.center),
-            ),
-          ])),
+          ]),
         ),
       ],
     );

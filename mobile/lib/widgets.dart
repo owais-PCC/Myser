@@ -1,13 +1,17 @@
 // Pieces used on several screens.
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Page;
 
 import 'api/myser_api.dart' hide Problem;
 import 'connection.dart';
 import 'data.dart';
 import 'dates.dart';
 import 'money.dart';
+import 'forms.dart';
 import 'motion.dart';
+import 'screens/details.dart';
 import 'theme.dart';
 
 class LoadError extends StatelessWidget {
@@ -109,7 +113,7 @@ class CategoryIcon extends StatelessWidget {
       child: Container(
         width: 44, height: 44, alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: bare ? null : own == null ? Theme.of(context).colorScheme.surfaceContainerHighest : own.withValues(alpha: 0.18),
+          color: bare ? null : own == null ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08) : own.withValues(alpha: 0.18),
           borderRadius: BorderRadius.circular(16),
         ),
         // Always this size: the name next to it grows with the phone's text size.
@@ -152,96 +156,85 @@ class TransactionRow extends ConsumerWidget {
       leading: CategoryIcon(d.icon, d.color),
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text([if (showDate) showDay(t.date), if (title != d.what) d.what, d.where].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Text(signed(t), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()], color: t.direction == TransactionDirection.in2 ? MoneyColors.of(context).moneyIn : null)),
-      onTap: () => showModalBottomSheet<void>(context: context, isScrollControlled: true, showDragHandle: true, useSafeArea: true, builder: (_) => _Details(t)),
+      trailing: AtEnd(child: Text(signed(t), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()], color: t.direction == TransactionDirection.in2 ? MoneyColors.of(context).moneyIn : null))),
+      onTap: () => openSheet<void>(context, (_) => Details(t)),
     );
   }
 }
 
-class _Details extends ConsumerStatefulWidget {
-  const _Details(this.transaction);
-  final Transaction transaction;
+/// A list that loads further pages while scrolling.
+class PagedList<T> extends StatefulWidget {
+  const PagedList(this.value, {super.key, required this.about, this.header, required this.empty, this.below, required this.more, required this.retry, required this.refresh, required this.row, required this.keyOf});
+  final AsyncValue<Page<T>> value;
+
+  /// What the list is narrowed to. Another one is another list.
+  final Object about;
+  final Widget? header;
+  final Widget empty;
+
+  /// Room after the end. By default enough for the dock, and above it for the status bar.
+  final double? below;
+  final Future<void> Function() more, refresh;
+  final VoidCallback retry;
+  final Widget Function(List<T> items, int i) row;
+  final String Function(T item) keyOf;
 
   @override
-  ConsumerState<_Details> createState() => _DetailsState();
+  State<PagedList<T>> createState() => _PagedListState<T>();
 }
 
-class _DetailsState extends ConsumerState<_Details> {
-  bool _busy = false;
-  Object? _error;
+class _PagedListState<T> extends State<PagedList<T>> {
+  // Only what is on the screen at first rises into place, not what scrolls into view later.
+  DateTime? _shown;
 
-  Future<void> _delete() async {
-    final t = widget.transaction;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this?'),
-        content: const Text('Balances and reports will no longer count it.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
-        ],
-      ),
-    );
-    if (sure != true || !mounted) return;
-    setState(() {
-        _busy = true;
-        _error = null;
-      });
-    try {
-      await ref.read(apiProvider).transactions.voidTransaction(entityId: ref.read(entityProvider).id, transactionId: t.id);
-      if (!mounted) return;
-      refreshBooks(ref.invalidate);
-      final messenger = ScaffoldMessenger.of(context);
-      Navigator.pop(context);
-      messenger.showSnackBar(const SnackBar(content: Text('Deleted')));
-    } catch (error) {
-      if (mounted) setState(() {
-        _busy = false;
-        _error = error;
-      });
-    }
+  @override
+  void didUpdateWidget(PagedList<T> old) {
+    super.didUpdateWidget(old);
+    if (old.about != widget.about) _shown = null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = widget.transaction;
-    final accounts = ref.watch(accountByIdProvider);
-    final d = describe(t, accounts);
-    final text = Theme.of(context).textTheme;
-    Widget row(String label, String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(width: 96, child: Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))),
-        Expanded(child: Text(value)),
-      ]),
-    );
-    return Narrow(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          Row(spacing: 14, children: [
-            CategoryIcon(d.icon, d.color),
-            Expanded(child: Text(t.payee ?? t.description ?? d.what, style: text.titleLarge)),
-          ]),
-          const SizedBox(height: 16),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(signed(t), style: text.displaySmall)),
-          const SizedBox(height: 12),
-          row('Date', showDay(t.date)),
-          row(t.toAccountId == null ? 'Account' : 'Accounts', d.where),
-          if (t.splits.length > 1)
-            for (final s in t.splits) row(accounts[s.categoryId.value]?.name ?? '', money(s.amountMinor.value, t.currency.value))
-          else
-            row('Category', d.what),
-          if (t.documents.isNotEmpty) row('For', t.documents.map((x) => x.number ?? 'No number').join(', ')),
-          if (t.notes != null) row('Notes', t.notes!),
-          if (t.receipts.isNotEmpty) row('Receipts', '${t.receipts.length} attached. Open them on the website.'),
-          const SizedBox(height: 12),
-          Failure(_error),
-          if (ref.watch(entityProvider).canPost)
-            OutlinedButton(onPressed: _busy ? null : _delete, style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error), child: const Text('Delete')),
-        ]),
+    final page = widget.value.value;
+    final items = page?.items ?? <T>[];
+    if (page != null) _shown ??= DateTime.now();
+    Widget end() => page == null
+        ? widget.value.hasError ? LoadError(widget.value.error!, retry: widget.retry) : const Narrow(child: Loading())
+        : items.isEmpty ? Narrow(child: widget.empty)
+        : page.next == null ? const SizedBox.shrink()
+        : TextButton(onPressed: widget.more, child: const Text('Show more'));
+    return RefreshIndicator(
+      onRefresh: () => widget.refresh().then((_) {}, onError: (_) {}),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 600) unawaited(widget.more());
+          return false;
+        },
+        child: ListView.builder(
+          padding: EdgeInsets.only(top: widget.below == null ? MediaQuery.paddingOf(context).top : 0, bottom: widget.below ?? dockSpace(context)),
+          physics: const AlwaysScrollableScrollPhysics(), keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          itemCount: items.length + 2,
+          itemBuilder: (context, index) {
+            if (index == 0) return widget.header ?? const SizedBox.shrink();
+            final i = index - 1;
+            if (i == items.length) return end();
+            final row = Narrow(child: widget.row(items, i));
+            return i < 12 && DateTime.now().difference(_shown!).inMilliseconds < 500 ? Enter(key: ValueKey(widget.keyOf(items[i])), order: i, child: row) : row;
+          },
+        ),
       ),
     );
   }
+}
+
+/// What stands at the end of a row in a list. With very large text it gets smaller, so that the name keeps its place.
+class AtEnd extends StatelessWidget {
+  const AtEnd({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.36),
+    child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: child),
+  );
 }

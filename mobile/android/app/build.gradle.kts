@@ -29,6 +29,9 @@ android {
         versionName = flutter.versionName
     }
 
+    // No phone uses these. They come with the reader of receipts and would make the app larger.
+    packaging { jniLibs { excludes += listOf("lib/x86/**", "lib/x86_64/**") } }
+
     buildTypes {
         release {
             // For testing only. The store needs a key of its own.
@@ -45,4 +48,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Reads the text on receipts, on the phone itself (ADR-032).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("androidx.core:core-ktx:1.16.0")
 }

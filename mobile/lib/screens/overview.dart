@@ -6,11 +6,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/myser_api.dart' hide Problem;
+import '../charts.dart';
 import '../data.dart';
 import '../dates.dart';
+import '../forms.dart';
 import '../money.dart';
 import '../motion.dart';
 import '../widgets.dart';
+import 'accounts.dart';
+import 'recurring.dart';
+import 'reports.dart';
+import 'transactions.dart';
 
 /// The month: its light, what was spent, where it went and what was last recorded.
 class OverviewTab extends ConsumerStatefulWidget {
@@ -70,8 +76,10 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
             : AnimatedOpacity(
                 opacity: loaded.hasValue ? 1 : 0.45, duration: still(context) ? Duration.zero : const Duration(milliseconds: 200),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (now) const _ForYou(),
                   Enter(child: _Figures(summary, now: now)),
                   Enter(order: 2, child: _Categories(summary)),
+                  _Months(month),
                   const _Heading('Latest this month'),
                   Loaded(latest, retry: retry, builder: (items) => items.isEmpty
                       ? const _Nothing('Nothing recorded yet')
@@ -89,7 +97,7 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
           final by = _scroll.hasClients ? _scroll.offset : 0.0;
           return Positioned(top: min(0, -by * 0.4), left: 0, right: 0, height: 460 + top + max(0, -by), child: child!);
         },
-        child: LivingLight(summary == null ? Mood.start : Mood.of(income: summary.incomeMinor.value, spent: summary.spendingMinor.value)),
+        child: const LivingLight(Mood.forest),
       ),
       RefreshIndicator(
         edgeOffset: top,
@@ -127,6 +135,9 @@ class _Hero extends ConsumerWidget {
     final text = Theme.of(context).textTheme.apply(bodyColor: Colors.white, displayColor: Colors.white);
     final income = summary?.incomeMinor.value ?? 0;
     final spent = summary?.spendingMinor.value ?? 0;
+    // Against the limit when there is one, or else against what came in.
+    final limit = ref.watch(budgetsProvider(month)).value?.overall;
+    final left = limit?.remainingMinor.value ?? 0;
     final time = still(context) ? Duration.zero : const Duration(milliseconds: 420);
     Widget arrow(IconData icon, String label, VoidCallback? onTap) => IconButton(
       onPressed: onTap, icon: Icon(icon), tooltip: label, color: Colors.white, disabledColor: Colors.white38,
@@ -153,14 +164,18 @@ class _Hero extends ConsumerWidget {
             height: 8, clipBehavior: Clip.antiAlias, alignment: Alignment.centerLeft,
             decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.24), borderRadius: BorderRadius.circular(4)),
             child: AnimatedFractionallySizedBox(
-              duration: time * 2.5, curve: settle, heightFactor: 1, widthFactor: income <= 0 ? (spent > 0 ? 1 : 0) : (spent / income).clamp(0.0, 1.0),
+              duration: time * 2.5, curve: settle, heightFactor: 1,
+              widthFactor: limit != null ? (limit.budgetMinor <= 0 ? 1 : (limit.spentMinor.value / limit.budgetMinor).clamp(0.0, 1.0)) : income <= 0 ? (spent > 0 ? 1 : 0) : (spent / income).clamp(0.0, 1.0),
               child: DecoratedBox(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(4))),
             ),
           ),
         ),
         const SizedBox(height: 12),
         Row(spacing: 8, children: [
-          Expanded(child: Text(income > 0 ? 'of ${money(income, entity.currency)} that came in' : 'Nothing came in yet', style: text.bodyMedium)),
+          Expanded(child: Text(
+            limit != null ? '${money(left.abs(), entity.currency)} ${left < 0 ? 'over' : 'left of'} your limit' : income > 0 ? 'of ${money(income, entity.currency)} that came in' : 'Nothing came in yet',
+            style: text.bodyMedium,
+          )),
           arrow(Icons.chevron_left_rounded, 'Previous month', () => move(-1)),
           arrow(Icons.chevron_right_rounded, 'Next month', now ? null : () => move(1)),
         ]),
@@ -178,18 +193,78 @@ class _Figures extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final currency = ref.watch(entityProvider).currency;
     final text = Theme.of(context).textTheme;
-    Widget figure(String label, int minor) => Expanded(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
-        Text(label, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(money(minor, currency), style: text.headlineSmall)),
-      ]),
+    final entity = ref.watch(entityProvider);
+    int owed(String subtype) => ref.watch(accountsProvider).value?.where((a) => a.subtype == subtype).fold<int>(0, (sum, a) => sum + a.balanceMinor.value) ?? 0;
+    Widget figure(String label, int minor, Widget page) => Expanded(
+      child: Springy(
+        depth: 0.97, onTap: () => openPage<void>(context, page),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+          Text(label, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(money(minor, currency), style: text.headlineSmall)),
+        ]),
+      ),
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
-        figure('Income', summary.incomeMinor.value),
-        figure(now ? 'Net worth' : 'Net worth then', summary.netWorthMinor.value),
+      child: Column(spacing: 16, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
+          figure('Income', summary.incomeMinor.value, const ReportsPage()),
+          figure(now ? 'Net worth' : 'Net worth then', summary.netWorthMinor.value, entity.isBusiness ? const ReportsPage(view: 'sheet') : const AccountsPage()),
+        ]),
+        if (entity.isBusiness && now)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
+            figure('Customers owe you', owed('receivable'), const ReportsPage(view: 'invoice')), figure('You owe vendors', owed('payable'), const ReportsPage(view: 'bill')), //
+          ]),
       ]),
+    );
+  }
+}
+
+/// Recurring entries that wait for an answer.
+class _ForYou extends ConsumerWidget {
+  const _ForYou();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final waiting = ref.watch(recurringProvider).value?.fold<int>(0, (n, r) => n + r.waiting.length) ?? 0;
+    if (waiting == 0 || !ref.watch(entityProvider).canPost) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Enter(
+        child: Springy(
+          depth: 0.97, onTap: () => openPage<void>(context, const RecurringPage()),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 14), decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(22)),
+            child: Row(spacing: 12, children: [
+              Icon(Icons.event_repeat_rounded, color: scheme.onPrimaryContainer),
+              Expanded(child: Text(waiting == 1 ? '1 recurring entry is waiting for you' : '$waiting recurring entries are waiting for you', style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600))),
+              Icon(Icons.chevron_right_rounded, color: scheme.onPrimaryContainer),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The half year that ends with the month shown.
+class _Months extends ConsumerWidget {
+  const _Months(this.month);
+  final String month;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entity = ref.watch(entityProvider);
+    final report = ref.watch(incomeReportProvider((from: '${addMonths(month, -5)}-01', to: monthRange(month).to))).value;
+    if (report == null) return const SizedBox.shrink();
+    List<int> values(List<SignedMinor> list) => [for (final v in list) v.value];
+    final (income, spending) = (values(report.income.months), values(report.spending.months));
+    // One month alone has nothing to compare with.
+    if ([for (final (i, v) in income.indexed) if (v != 0 || spending[i] != 0) i].length < 2) return const SizedBox.shrink();
+    return Section(
+      title: 'Last 6 months', order: 3, padded: true, action: TextButton(onPressed: () => openPage<void>(context, const ReportsPage()), child: const Text('Reports')),
+      children: [IncomeChart(months: [for (final m in report.months) m.value], income: income, spending: spending, currency: entity.currency, business: entity.isBusiness)],
     );
   }
 }
@@ -215,9 +290,12 @@ class _Categories extends ConsumerWidget {
         Padding(
           key: ValueKey(c.accountId.value),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Stack(children: [
+          child: Springy(
+            depth: 0.97, onTap: () {
+              final range = monthRange(summary.from.substring(0, 7));
+              openPage<void>(context, TransactionsPage(accounts[c.accountId.value]?.name ?? '', (q: null, kind: null, account: c.accountId.value, from: range.from, to: range.to)));
+            },
+            child: ClipRRect(borderRadius: BorderRadius.circular(20), child: Stack(children: [
               Positioned.fill(child: ColoredBox(color: scheme.surfaceContainerHighest)),
               Positioned.fill(
                 child: TweenAnimationBuilder<double>(
@@ -237,10 +315,10 @@ class _Categories extends ConsumerWidget {
                 child: Row(spacing: 10, children: [
                   CategoryIcon(accounts[c.accountId.value]?.icon ?? '•', null, bare: true),
                   Expanded(child: Text(accounts[c.accountId.value]?.name ?? '', style: text.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  Rolling(money(c.amountMinor.value, entity.currency), style: text.titleMedium),
+                  AtEnd(child: Rolling(money(c.amountMinor.value, entity.currency), style: text.titleMedium)),
                 ]),
               ),
-            ]),
+            ])),
           ),
         ),
       if (spending.length > shown.length) _Nothing('and ${spending.length - shown.length} smaller'),

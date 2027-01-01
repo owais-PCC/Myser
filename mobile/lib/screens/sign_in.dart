@@ -51,7 +51,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           value: SystemUiOverlayStyle.light,
           child: Scaffold(
             body: LivingLight(
-              Mood.start,
+              Mood.forest,
               child: SafeArea(
                 child: LayoutBuilder(builder: (context, box) => SingleChildScrollView(
                   child: Container(
@@ -69,7 +69,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                             order: 10,
                             child: Theme(
                               data: Theme.of(context).copyWith(filledButtonTheme: FilledButtonThemeData(style: Theme.of(context).filledButtonTheme.style?.copyWith(
-                                backgroundColor: const WidgetStatePropertyAll(Colors.white), foregroundColor: const WidgetStatePropertyAll(Color(0xff17115c)),
+                                backgroundColor: const WidgetStatePropertyAll(Colors.white), foregroundColor: const WidgetStatePropertyAll(Color(0xff052a22)),
                               ))),
                               child: SizedBox(width: double.infinity, child: BusyButton(busy: _busy, onPressed: () => _run((s) => s.signInWith('google')), child: const Text('Continue with Google'))),
                             ),

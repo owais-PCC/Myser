@@ -1,29 +1,31 @@
-// Material 3 with the web app's indigo (ADR-009) and the look of the phone app (ADR-030).
+// Material 3 in forest and mint (ADR-031), with the look of the phone app (ADR-030).
 import 'package:material_ui/material_ui.dart';
 
 class MoneyColors extends ThemeExtension<MoneyColors> {
-  const MoneyColors({required this.moneyIn, required this.dock});
-  final Color moneyIn;
-  final Color dock;
+  const MoneyColors({required this.moneyIn, required this.dock, required this.income, required this.spending});
+  final Color moneyIn, dock;
+
+  /// The two colours of the charts. Checked to stay apart for colour-blind eyes.
+  final Color income, spending;
 
   static MoneyColors of(BuildContext context) => Theme.of(context).extension<MoneyColors>()!;
 
   @override
-  MoneyColors copyWith({Color? moneyIn, Color? dock}) => MoneyColors(moneyIn: moneyIn ?? this.moneyIn, dock: dock ?? this.dock);
+  MoneyColors copyWith() => this;
   @override
-  MoneyColors lerp(MoneyColors? other, double t) => other == null ? this : MoneyColors(moneyIn: Color.lerp(moneyIn, other.moneyIn, t)!, dock: Color.lerp(dock, other.dock, t)!);
+  MoneyColors lerp(MoneyColors? other, double t) => other == null || t < 0.5 ? this : other;
 }
 
 ThemeData theme(Brightness brightness) {
   final light = brightness == Brightness.light;
   Color pick(int l, int d) => Color(0xff000000 | (light ? l : d));
-  final (background, card, muted) = (pick(0xffffff, 0x0c0b14), pick(0xffffff, 0x181724), pick(0xf3f2f8, 0x1d1b2a));
-  final (text, quiet, border) = (pick(0x15132b, 0xf5f4fb), pick(0x5f5c74, 0xaaa7bd), pick(0xe6e4ef, 0x2c2a3c));
-  final (primary, accent, onAccent) = (pick(0x4338ca, 0x4f46e5), pick(0xeef2ff, 0x272554), pick(0x3730a3, 0xc7d2fe));
-  final scheme = ColorScheme.fromSeed(seedColor: const Color(0xff4338ca), brightness: brightness).copyWith(
+  final (background, card, muted) = (pick(0xffffff, 0x0a100e), pick(0xffffff, 0x141d1a), pick(0xf1f5f2, 0x1a2521));
+  final (text, quiet, border) = (pick(0x0f1f1a, 0xf2f7f4), pick(0x57665f, 0xa3b3ab), pick(0xe1e8e4, 0x2a3732));
+  final (primary, accent, onAccent) = (pick(0x0b6649, 0x12805c), pick(0xe3f5ec, 0x10382b), pick(0x0b5a41, 0xa9ecd0));
+  final scheme = ColorScheme.fromSeed(seedColor: const Color(0xff0b6649), brightness: brightness).copyWith(
     primary: primary, onPrimary: Colors.white, primaryContainer: accent, onPrimaryContainer: onAccent,
     secondary: onAccent, secondaryContainer: accent, onSecondaryContainer: onAccent,
-    surface: background, onSurface: text, onSurfaceVariant: quiet, outline: pick(0x8e8e97, 0x71717a), outlineVariant: border,
+    surface: background, onSurface: text, onSurfaceVariant: quiet, outline: pick(0x84918b, 0x6d7a74), outlineVariant: border,
     surfaceContainerLowest: card, surfaceContainerLow: card, surfaceContainer: card, surfaceContainerHigh: card, surfaceContainerHighest: muted,
     surfaceTint: Colors.transparent, error: pick(0xb91c1c, 0xf87171),
   );
@@ -39,7 +41,7 @@ ThemeData theme(Brightness brightness) {
     ),
     colorScheme: scheme,
     scaffoldBackgroundColor: background,
-    extensions: [MoneyColors(moneyIn: pick(0x047857, 0x34d399), dock: pick(0x15132b, 0x28263a))],
+    extensions: [MoneyColors(moneyIn: pick(0x047857, 0x34d399), dock: pick(0x0b211b, 0x22302b), income: pick(0x1f9d6f, 0x1fa877), spending: pick(0xc2622d, 0xd9793a))],
     appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, scrolledUnderElevation: 0, centerTitle: false),
     cardTheme: CardThemeData(
       margin: EdgeInsets.zero, elevation: 0, color: muted, clipBehavior: Clip.antiAlias,
@@ -49,10 +51,13 @@ ThemeData theme(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(64, 54), textStyle: const TextStyle(fontFamily: 'Geist', fontSize: 16, fontWeight: FontWeight.w600), shape: const StadiumBorder())),
     outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50), foregroundColor: text, side: BorderSide(color: border), shape: const StadiumBorder())),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: onAccent)),
-    inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: muted, border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none)),
+    inputDecorationTheme: InputDecorationTheme(filled: true, floatingLabelStyle: WidgetStateTextStyle.resolveWith((s) => TextStyle(fontFamily: 'Geist', color: s.contains(WidgetState.error) ? pick(0xb91c1c, 0xf87171) : s.contains(WidgetState.focused) ? onAccent : quiet)), fillColor: text.withValues(alpha: 0.06), border: UnderlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none)),
     listTileTheme: ListTileThemeData(selectedColor: onAccent),
     chipTheme: ChipThemeData(iconTheme: IconThemeData(color: text), shape: const StadiumBorder(), side: BorderSide.none, color: WidgetStatePropertyAll(text.withValues(alpha: 0.07))),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: card, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32)))),
-    snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, elevation: 0, backgroundColor: pick(0x15132b, 0x28263a), contentTextStyle: const TextStyle(fontFamily: 'Geist', color: Colors.white, fontWeight: FontWeight.w500), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
+    snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, elevation: 0, backgroundColor: pick(0x0b211b, 0x22302b), contentTextStyle: const TextStyle(fontFamily: 'Geist', color: Colors.white, fontWeight: FontWeight.w500), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
   );
 }
+
+/// For fields without a label, such as a search: the text stands in the middle.
+const noLabel = OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(18)), borderSide: BorderSide.none);

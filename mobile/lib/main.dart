@@ -37,6 +37,7 @@ class MyserlyApp extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: theme(Brightness.light),
     darkTheme: theme(Brightness.dark),
+    navigatorObservers: [_Quiet()],
     home: const _Gate(),
   );
 }
@@ -74,5 +75,14 @@ class _Opening extends StatelessWidget {
   const _Opening();
 
   @override
-  Widget build(BuildContext context) => const Scaffold(body: LivingLight(Mood.start, child: Center(child: Mark(size: 72))));
+  Widget build(BuildContext context) => const Scaffold(body: LivingLight(Mood.forest, child: Center(child: Mark(size: 72))));
+}
+
+/// "Saved" from the page before would stand on top of the buttons of the next one.
+class _Quiet extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final context = previousRoute == null ? null : navigator?.context;
+    if (context != null) ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+  }
 }

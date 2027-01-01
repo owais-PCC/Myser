@@ -8,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/myser_api.dart' hide Problem;
 import '../connection.dart';
+import '../currencies.dart';
 import '../data.dart';
+import '../forms.dart';
 import '../motion.dart';
 import '../widgets.dart';
 
@@ -18,11 +20,6 @@ const _countries = [
   ('DE', 'Germany', 'EUR', 1), ('IN', 'India', 'INR', 4), ('IE', 'Ireland', 'EUR', 1), ('NZ', 'New Zealand', 'NZD', 4),
   ('SA', 'Saudi Arabia', 'SAR', 1), ('AE', 'United Arab Emirates', 'AED', 1), ('GB', 'United Kingdom', 'GBP', 4), ('US', 'United States', 'USD', 1),
 ];
-const _currencies = {
-  'PKR': 'Pakistani rupee', 'AUD': 'Australian dollar', 'USD': 'US dollar', 'EUR': 'Euro', 'GBP': 'British pound', //
-  'AED': 'UAE dirham', 'SAR': 'Saudi riyal', 'INR': 'Indian rupee', 'CAD': 'Canadian dollar', 'NZD': 'New Zealand dollar',
-};
-
 /// Sets up books: the first ones after signing up, or more later.
 class NewBooksScreen extends ConsumerStatefulWidget {
   const NewBooksScreen({super.key, required this.first});
@@ -63,10 +60,11 @@ class _NewBooksScreenState extends ConsumerState<NewBooksScreen> {
     }
     final code = switch (_zone) { 'Asia/Karachi' => 'PK', _ when _zone.startsWith('Australia/') => 'AU', _ => Intl.getCurrentLocale().split('_').last };
     final match = _countries.where((c) => c.$1 == code).firstOrNull;
-    if (mounted && match != null) setState(() {
-        _country = match;
-        _currency = match.$3;
-      });
+    if (!mounted || match == null) return;
+    setState(() {
+      _country = match;
+      _currency = match.$3;
+    });
   }
 
   Future<void> _save() async {
@@ -83,7 +81,8 @@ class _NewBooksScreenState extends ConsumerState<NewBooksScreen> {
       ), _key);
       if (mounted && !widget.first) Navigator.pop(context);
     } catch (error) {
-      if (mounted) setState(() {
+      if (!mounted) return;
+      setState(() {
         _busy = false;
         _error = error;
       });
@@ -110,20 +109,11 @@ class _NewBooksScreenState extends ConsumerState<NewBooksScreen> {
                 controller: _name, maxLength: 100, textCapitalization: TextCapitalization.words,
                 decoration: InputDecoration(labelText: 'Name', hintText: personal ? 'Personal' : 'Your business name', counterText: '', errorText: _missing ? 'Enter a name' : null),
               ),
-              DropdownButtonFormField(
-                key: ValueKey('country ${_country.$1}'), initialValue: _country, decoration: const InputDecoration(labelText: 'Country'), isExpanded: true,
-                items: [for (final c in _countries) DropdownMenuItem(value: c, child: Text(c.$2))],
-                onChanged: (c) => setState(() {
-        _country = c!;
-        _currency = c.$3;
-      }),
-              ),
-              DropdownButtonFormField(
-                key: ValueKey('currency $_currency'), initialValue: _currency, isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Currency', helperText: 'Used for all totals. You can still add accounts in other currencies.', helperMaxLines: 2),
-                items: [for (final c in _currencies.entries) DropdownMenuItem(value: c.key, child: Text('${c.key} · ${c.value}', overflow: TextOverflow.ellipsis))],
-                onChanged: (c) => setState(() => _currency = c!),
-              ),
+              Chooser('Country', options: [for (final c in _countries) option(c, c.$2)], value: _country, onChanged: (c) => setState(() {
+                _country = c;
+                _currency = c.$3;
+              })),
+              Chooser('Currency', options: currencyOptions, value: _currency, onChanged: (c) => setState(() => _currency = c), help: 'Used for all totals. You can still add accounts in other currencies.'),
               Failure(_error),
               BusyButton(busy: _busy, onPressed: _save, child: Text(widget.first ? 'Start' : 'Create')),
             ]),

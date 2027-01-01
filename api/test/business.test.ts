@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { lineAmounts } from '../src/ledger/amounts.ts';
+import examples from './line-amounts.json';
 import { exercised, isBusiness, operations, start, type Person, type World } from './harness.ts';
 
 let w: World;
@@ -37,21 +38,9 @@ async function shop() {
 }
 
 describe('line amounts', () => {
-  const at = (quantity: string, unit_price: string, rate = 0, inclusive = false, currency = 'AUD') => Object.values(lineAmounts({ quantity, unit_price }, currency, rate, inclusive));
-  test('are exact and round half away from zero', () => {
-    expect(at('3', '0.1')).toEqual([30, 0]);
-    expect(at('1', '1.005')).toEqual([101, 0]); // a float would give 100
-    expect(at('1', '-1.005')).toEqual([-101, 0]);
-    expect(at('0.333333', '3')).toEqual([100, 0]);
-    expect(at('1', '1500', 0, false, 'JPY')).toEqual([1500, 0]);
-    expect(at('1', '1.2345', 0, false, 'KWD')).toEqual([1235, 0]);
-  });
-  test('add or take out tax', () => {
-    expect(at('1', '100', 100_000)).toEqual([10000, 1000]);
-    expect(at('1', '110', 100_000, true)).toEqual([10000, 1000]);
-    expect(at('1', '0.05', 100_000)).toEqual([5, 1]);
-    expect(at('1', '-0.05', 100_000)).toEqual([-5, -1]);
-    expect(at('1', '1', 180_000, true)).toEqual([85, 15]);
+  // The phone app reads the same examples, because it calculates them itself while someone types (ADR-027).
+  test.each(examples as [string, string, number, boolean, string, number, number][])('%s × %s, tax %i, inclusive %s, %s', (quantity, unit_price, rate, inclusive, currency, net, tax) => {
+    expect(lineAmounts({ quantity, unit_price }, currency, rate, inclusive)).toEqual({ net, tax });
   });
 });
 

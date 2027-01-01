@@ -1,0 +1,204 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart' hide Fake;
+import 'package:material_ui/material_ui.dart';
+import 'package:myserly/api/myser_api.dart' hide Problem;
+import 'package:myserly/main.dart';
+import 'package:myserly/paper.dart';
+import 'package:myserly/screens/add.dart';
+
+import 'server.dart';
+
+Map<String, Object?> sent(Fake fake, String method) => jsonDecode(fake.requests.lastWhere((r) => r.method == method).body) as Map<String, Object?>;
+
+Future<void> tap(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder.first);
+  await tester.pumpAndSettle();
+  await tester.tap(finder.first);
+  await tester.pumpAndSettle();
+}
+
+Future<void> edit(WidgetTester tester, Fake fake) async {
+  await open(tester, fake);
+  await tester.tap(dock('Transactions'));
+  await tester.pumpAndSettle();
+  await tap(tester, find.text('Bakery').last);
+  await tap(tester, find.text('Edit'));
+}
+
+const receipt = [
+  (text: 'IMTIAZ SUPER MARKET', left: 10.0, top: 0.0, bottom: 20.0), (text: 'Sub Total', left: 10.0, top: 40.0, bottom: 60.0), (text: '1,200.00', left: 200.0, top: 41.0, bottom: 61.0), //
+  (text: 'TOTAL', left: 10.0, top: 70.0, bottom: 90.0), (text: '1,404.00', left: 200.0, top: 72.0, bottom: 92.0),
+];
+
+void main() {
+  testWidgets('changing only words keeps the record, changing the money replaces it', (tester) async {
+    final fake = Fake();
+    await edit(tester, fake);
+    await tester.enterText(find.widgetWithText(TextField, 'Notes (optional)'), 'Bread');
+    await tap(tester, find.text('Save'));
+    expect(sent(fake, 'PATCH'), {'payee': 'Bakery', 'notes': 'Bread', 'receipt_ids': <Object?>[]});
+    expect(fake.requests.where((r) => r.method == 'POST'), isEmpty);
+
+    await tap(tester, find.text('Bakery').last);
+    await tap(tester, find.text('Edit'));
+    await tester.tap(find.byIcon(Icons.backspace_outlined));
+    await type(tester, '1');
+    await tap(tester, find.text('Save'));
+    expect((sent(fake, 'POST')['splits']! as List).single, {'category_id': 'Food', 'amount_minor': 45100});
+  });
+
+  testWidgets('an amount can be split between categories', (tester) async {
+    final fake = Fake();
+    await open(tester, fake);
+    await tap(tester, dock('Add'));
+    await type(tester, '100');
+    await tester.tap(find.text('Food'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.widgetWithText(ActionChip, 'Split'));
+    await type(tester, '20');
+    await tap(tester, find.text('Save'));
+    expect(find.text('Choose a category'), findsOneWidget);
+    expect(find.text('Rs 120 in all'), findsOneWidget);
+    await tap(tester, find.text('Food'));
+    await tap(tester, find.text('Save'));
+    expect(sent(fake, 'POST')['splits'], [{'category_id': 'Food', 'amount_minor': 10000}, {'category_id': 'Food', 'amount_minor': 2000}]);
+  });
+
+  testWidgets('a transfer to another currency asks what arrives', (tester) async {
+    final fake = Fake();
+    await open(tester, fake);
+    await tap(tester, dock('Add'));
+    await tap(tester, find.text('Transfer'));
+    await type(tester, '2800');
+    await tap(tester, find.text('Save'));
+    expect(find.text('Choose where it goes'), findsOneWidget);
+    await tap(tester, find.text('Choose an account'));
+    expect(find.widgetWithText(ListTile, 'Cash'), findsNothing);
+    await tap(tester, find.text('Dollars'));
+    await tap(tester, find.text('Save'));
+    expect(find.text('Enter how much arrives'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Arrives as (USD)'), '10');
+    await tap(tester, find.text('Save'));
+    final body = sent(fake, 'POST');
+    expect(body, containsPair('from_account_id', 'Cash'));
+    expect(body, containsPair('received_minor', 1000));
+    expect(body, containsPair('amount_minor', 280000));
+    expect(body.containsKey('base_total_minor'), isFalse);
+  });
+
+  testWidgets('a receipt fills in what is empty and is attached', (tester) async {
+    final fake = Fake();
+    await open(tester, fake, phone: const FakePhone(words: receipt));
+    await tap(tester, dock('Add'));
+    await tap(tester, find.widgetWithText(ActionChip, 'Receipt'));
+    await tap(tester, find.text('Take a photo'));
+    expect(find.textContaining('Filled in from the receipt'), findsOneWidget);
+    await tap(tester, find.text('Food'));
+    await tap(tester, find.text('Save'));
+    final body = sent(fake, 'POST');
+    expect((body['splits']! as List).single, containsPair('amount_minor', 140400));
+    expect(body, containsPair('payee', 'Imtiaz Super Market'));
+    expect(body['receipt_ids'], hasLength(1));
+  });
+
+  testWidgets('a receipt shared from another app opens a new expense', (tester) async {
+    final fake = Fake();
+    await open(tester, fake, phone: const FakePhone(share: true));
+    expect(find.byType(AddScreen), findsOneWidget);
+    expect(find.text('receipt.jpg'), findsOneWidget);
+    expect(fake.requests.where((r) => r.url.path.endsWith('/receipts')), hasLength(1));
+  });
+
+  testWidgets('a monthly limit shows what is left', (tester) async {
+    final fake = Fake();
+    await open(tester, fake);
+    await tap(tester, dock('Budgets'));
+    await tap(tester, find.text('Set a limit'));
+    await tester.enterText(find.byType(TextField).last, '1,000');
+    await tap(tester, find.text('Save'));
+    expect(sent(fake, 'PUT'), containsPair('amount_minor', 100000));
+    expect(find.text('Rs 550 left'), findsOneWidget);
+    await tap(tester, dock('Overview'));
+    expect(find.text('Rs 550 left of your limit'), findsOneWidget);
+  });
+
+  testWidgets('an invoice is written, with the total shown before saving', (tester) async {
+    final fake = Recorded();
+    await open(tester, fake);
+    await tap(tester, dock('More'));
+    await tap(tester, find.text('Harbour Coffee'));
+    await tap(tester, dock('Invoices'));
+    await tap(tester, dock('New invoice'));
+    await tap(tester, find.text('Save draft'));
+    expect(find.text('Choose a customer'), findsOneWidget);
+    expect(find.text('Check the fields marked in red.'), findsOneWidget);
+    await tap(tester, find.text('Customer'));
+    await tap(tester, find.text('Corner Cafe').last);
+    await tester.enterText(find.widgetWithText(TextField, 'Description'), 'Beans');
+    await tester.enterText(find.widgetWithText(TextField, 'Quantity'), '3');
+    await tester.enterText(find.widgetWithText(TextField, 'Unit price'), '1.005');
+    await tester.pumpAndSettle();
+    expect(find.text(r'A$3.32'), findsOneWidget);
+    await tap(tester, find.text('Save draft'));
+    final body = jsonDecode(fake.sent.single.body) as Map<String, Object?>;
+    expect((body['lines']! as List).single, allOf(containsPair('quantity', '3'), containsPair('unit_price', '1.005')));
+    expect(body, containsPair('type', 'invoice'));
+  });
+
+  for (final (size, scale) in [(const Size(320, 568), 1.0), (const Size(360, 740), 2.0)]) {
+    testWidgets('every page fits at ${size.width} wide with text at $scale', (tester) async {
+      await open(tester, Recorded(), size: size, text: scale);
+      Future<void> page(String name) async {
+        await tap(tester, dock('More'));
+        await tap(tester, find.text(name));
+        await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+
+      await tap(tester, dock('Budgets'));
+      for (final name in ['Accounts', 'Recurring', 'Reports', 'Categories', 'Settings and members']) {
+        await page(name);
+      }
+      await tap(tester, dock('More'));
+      await tap(tester, find.text('Harbour Coffee'));
+      for (final name in ['Budgets', 'Customers and vendors', 'Settings and members']) {
+        await page(name);
+      }
+      await tap(tester, dock('More'));
+      await tap(tester, find.text('Reports'));
+      for (final view in ['Balance sheet', 'Owed by customers', 'Tax', 'Trial balance']) {
+        await tester.scrollUntilVisible(find.text(view), 80, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.horizontal).first);
+        await tap(tester, find.text(view));
+      }
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap(tester, dock('Invoices'));
+      await tap(tester, dock('New invoice'));
+      await tap(tester, find.byTooltip('Close'));
+      await tester.scrollUntilVisible(find.textContaining('INV-0001'), 100, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical).last);
+      await tap(tester, find.textContaining('INV-0001'));
+      await tester.scrollUntilVisible(find.text('Record payment'), 200, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical).last);
+      expect(find.text('Record payment'), findsOneWidget);
+    });
+  }
+
+  test('an invoice becomes a PDF, also with Urdu on it', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await useLocale(const Locale('en', 'AU'));
+    final fake = Recorded();
+    final entity = Entity.fromJson(fake.shop);
+    Map<String, Object?> at(String path) => fake.answers['/entities/${entity.id.value}$path']! as Map<String, Object?>;
+    final rates = TaxRates.fromJson(at('/tax-rates')).data;
+    final contacts = ListContactsResponse200.fromJson(at('/contacts')).data;
+    for (final MapEntry(:key, :value) in fake.answers.entries.where((e) => RegExp(r'/documents/[0-9A-Z]{20,}').hasMatch(e.key))) {
+      final doc = Document.fromJson(value! as Map<String, Object?>);
+      final bytes = await paper(doc, entity: entity, contact: contacts.firstWhere((c) => c.id.value == doc.contactId.value), rates: rates);
+      expect(latin1.decode(bytes.sublist(0, 5)), '%PDF-', reason: key);
+      if (Platform.environment['PDFS'] case final folder?) File('$folder/${doc.number ?? key.split('/').last}.pdf').writeAsBytesSync(bytes);
+    }
+  });
+}
