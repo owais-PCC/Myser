@@ -103,6 +103,17 @@ node scripts/super-user.mjs test someone@example.com
 
 **Super admin** then appears in **Settings**, under **Your plan**. Add at least one way to pay there. Until then customers can only ask for a plan.
 
+## Once: card payments
+
+1. In [dashboard.stripe.com](https://dashboard.stripe.com), switch to **test mode** (also called a sandbox).
+2. Open **Developers**, then **API keys**, and copy the **secret key**. It starts with `sk_test_`.
+3. In the Cloudflare dashboard, open **Workers & Pages**, `myser-test`, **Settings**, **Variables and Secrets**. Add one of type **Secret** with the name `STRIPE_SECRET_KEY`, paste the key, and choose **Deploy**. Never put it in a chat, a file or a screenshot.
+4. In Myserly, open **Super admin**, **Ways to pay**, and choose **Connect**.
+
+To try it, use an account that is not a super user. Card `4242 4242 4242 4242` with any later date and any three digits pays, and `4000 0000 0000 0341` is accepted but fails when it is charged. To see a renewal without waiting a month, use a test clock in Stripe.
+
+For real money, do the same in the real version with the key that starts with `sk_live_`. In Stripe, first finish the business details, the bank account, and the name on card statements. Under **Billing** settings, choose what happens when all tries to charge a card fail: **cancel the subscription**.
+
 ## Try it
 
 - Sign in with Google, then sign out and in again.
@@ -136,10 +147,10 @@ Before the first real customer:
 6. **Pages a business needs:** privacy policy, terms, refunds, and an address people can write to.
 7. **Backups:** a daily copy of the database outside Cloudflare, restored once to prove that it works.
 8. **The phone app** built for the new address, signed with your own key, on Google Play.
-9. **Ways to pay** under **Super admin**, and card payments later.
+9. **Ways to pay** under **Super admin**, and the live key of Stripe, as under "card payments" above.
 
 Test books are not copied. Start with clean ones, or export first what you want to keep.
 
 ## Not included yet
 
-Apple sign-in needs a paid Apple developer account. Card payments and emails that remind people of the end of their plan aren't built.
+Apple sign-in needs a paid Apple developer account. Emails that remind people of the end of their plan aren't built. Stripe can send its own receipts and warnings about failed cards: switch them on in its settings.

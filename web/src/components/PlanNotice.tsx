@@ -7,7 +7,7 @@ import { Card } from './ui/misc';
 /** Above every page of the books: why nothing can be added, or that this will soon be so. */
 export function PlanNotice({ me: { plan }, entity }: { me: Me; entity: Entity }) {
   const owner = entity.role === 'owner';
-  const soon = owner && (plan.status === 'late' || ((plan.status === 'trial' || plan.status === 'paid') && daysLeft(plan.ends_at!) <= 7));
+  const soon = owner && (plan.status === 'late' || ((plan.status === 'trial' || (plan.status === 'paid' && !plan.card?.renews)) && daysLeft(plan.ends_at!) <= 7));
   const ended = plan.status === 'ended' || plan.status === 'none';
   const text = entity.view_only === 'people' ? 'The plan of these books has room for fewer people, so you can only view them.'
     : entity.view_only === 'plan' ? (!owner ? 'You can only view these books for now. An owner needs a plan that covers them.'

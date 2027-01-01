@@ -58,7 +58,7 @@ const plans = `<div class="toggles">${toggle('period', 'Pay', [['month', 'Monthl
 const QUESTIONS = [
   ['Do I need a card for the free month?', 'No. Sign in with Google, name your books and start. The month begins when you set up your first books.'],
   ['What happens after the free month?', 'You choose a plan to go on. If you don’t, your books stay as they are: you can still see and download everything, but you can’t add anything new until you have a plan. Nothing is deleted.'],
-  ['Does a plan renew by itself?', 'No. You pay when you want to go on, for a month or a year. If you are a few days late, everything keeps working for a week.'],
+  ['Does a plan renew by itself?', 'If you pay by card, yes, until you cancel. You can cancel at any time and keep what you paid for. If you send the money by bank or wallet, no: you pay when you want to go on. Either way, everything keeps working for a week if a payment is late.'],
   ['Can it connect to my bank?', 'Not directly yet. You download the statement from your bank as Excel, PDF or CSV, and Myserly reads it, suggests categories and finds what you already recorded.'],
   ['Is there a phone app?', 'The Android app is ready and will come to Google Play. Until then, the website works well on any phone.'],
   ['Who can see my books?', 'You, and the people you invite. Each of them can have their own rights: some only look, others can add.'],

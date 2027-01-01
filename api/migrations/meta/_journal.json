@@ -106,6 +106,13 @@
       "when": 1798806808201,
       "tag": "0014_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1798817899983,
+      "tag": "0015_cards",
+      "breakpoints": true
     }
   ]
 }

@@ -123,6 +123,77 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /plan/card:
+    post:
+      tags: [Plan]
+      operationId: payByCard
+      summary: Start a plan that is paid by card
+      description: >
+        Returns the page where the customer enters the card. The first charge comes when the time they already have is over. `card_plan` if a card already pays.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan, period, currency]
+              properties:
+                plan: { $ref: '#/components/schemas/PlanId' }
+                period: { type: string, enum: [month, year] }
+                currency: { $ref: '#/components/schemas/PlanCurrency' }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/CardPage' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /plan/card/change:
+    post:
+      tags: [Plan]
+      operationId: changeCardPlan
+      summary: Change a plan that is paid by card
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan, period]
+              properties:
+                plan: { $ref: '#/components/schemas/PlanId' }
+                period: { type: string, enum: [month, year] }
+                preview: { type: boolean, description: Only say what would be charged. }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, required: [due_minor, currency, next_at], properties: { due_minor: { type: integer, format: int64, description: Charged now. }, currency: { $ref: '#/components/schemas/PlanCurrency' }, next_at: { type: string, format: date-time } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /plan/card/refresh:
+    post:
+      tags: [Plan]
+      operationId: refreshCardPlan
+      summary: Look again at what was paid by card
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /plan/card/portal:
+    post:
+      tags: [Plan]
+      operationId: openCardPortal
+      summary: The page for another card, receipts and cancelling
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/CardPage' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /admin/overview:
     get:
       tags: [Admin]
@@ -240,6 +311,29 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Invalid' }
+  /admin/card:
+    get:
+      tags: [Admin]
+      operationId: adminGetCardSetup
+      summary: Whether plans can be paid by card
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/CardSetup' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      tags: [Admin]
+      operationId: adminConnectCards
+      summary: Ask the card company to tell us about payments
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/CardSetup' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /admin/pay-methods:
     post:
       tags: [Admin]
@@ -1853,13 +1947,36 @@ components:
         `none`: the free month starts with the first set of books.
     MyPlan:
       type: object
-      required: [status, plan, ends_at]
+      required: [status, plan, ends_at, card]
       properties:
         status: { $ref: '#/components/schemas/PlanStatus' }
         plan: { type: string, nullable: true, enum: [home, solo, business, null] }
         ends_at: { type: string, format: date-time, nullable: true, description: 'When adding stops, or stopped.' }
+        card:
+          type: object
+          nullable: true
+          description: While the plan is paid by card. `unpaid`, the last charge failed. `next_at`, the next charge, or the end if it doesn't renew.
+          required: [status, period, currency, renews, next_at]
+          properties:
+            status: { type: string, enum: [active, unpaid] }
+            period: { type: string, enum: [month, year] }
+            currency: { $ref: '#/components/schemas/PlanCurrency' }
+            renews: { type: boolean }
+            next_at: { type: string, format: date-time }
     PlanPaymentStatus: { type: string, enum: [waiting, received, declined, refunded, withdrawn] }
     PlanCurrency: { type: string, enum: [USD, PKR] }
+    CardMode: { type: string, enum: ['off', test, live], description: '`test` takes no real money.' }
+    CardSetup:
+      type: object
+      required: [mode, connected]
+      properties:
+        mode: { $ref: '#/components/schemas/CardMode' }
+        connected: { type: boolean, description: Whether the card company tells us about payments. }
+    CardPage:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri }
     PlanPaymentInput:
       type: object
       required: [plan, period, currency]
@@ -1901,11 +2018,23 @@ components:
         currency: { $ref: '#/components/schemas/PlanCurrency' }
     PlanPage:
       type: object
-      required: [status, plan, ends_at, methods, payments]
+      required: [status, plan, ends_at, card, card_payments, methods, payments]
       properties:
         status: { $ref: '#/components/schemas/PlanStatus' }
         plan: { type: string, nullable: true, enum: [home, solo, business, null] }
         ends_at: { type: string, format: date-time, nullable: true }
+        card:
+          type: object
+          nullable: true
+          description: While the plan is paid by card. `unpaid`, the last charge failed. `next_at`, the next charge, or the end if it doesn't renew.
+          required: [status, period, currency, renews, next_at]
+          properties:
+            status: { type: string, enum: [active, unpaid] }
+            period: { type: string, enum: [month, year] }
+            currency: { $ref: '#/components/schemas/PlanCurrency' }
+            renews: { type: boolean }
+            next_at: { type: string, format: date-time }
+        card_payments: { $ref: '#/components/schemas/CardMode' }
         methods: { type: array, items: { $ref: '#/components/schemas/PayMethod' } }
         payments: { type: array, items: { $ref: '#/components/schemas/PlanPayment' } }
     AdminPayment:
@@ -1954,7 +2083,7 @@ components:
         methods: { type: array, items: { $ref: '#/components/schemas/PayMethod' } }
     AdminUser:
       type: object
-      required: [id, name, email, status, plan, ends_at, paid_until, trial_ends_at, personal_books, business_books, joined_at, seen_at]
+      required: [id, name, email, status, plan, ends_at, card, paid_until, trial_ends_at, personal_books, business_books, joined_at, seen_at]
       properties:
         id: { type: string }
         name: { type: string }
@@ -1962,6 +2091,17 @@ components:
         status: { $ref: '#/components/schemas/PlanStatus' }
         plan: { type: string, nullable: true, enum: [home, solo, business, null] }
         ends_at: { type: string, format: date-time, nullable: true }
+        card:
+          type: object
+          nullable: true
+          description: While the plan is paid by card. `unpaid`, the last charge failed. `next_at`, the next charge, or the end if it doesn't renew.
+          required: [status, period, currency, renews, next_at]
+          properties:
+            status: { type: string, enum: [active, unpaid] }
+            period: { type: string, enum: [month, year] }
+            currency: { $ref: '#/components/schemas/PlanCurrency' }
+            renews: { type: boolean }
+            next_at: { type: string, format: date-time }
         paid_until: { type: string, format: date-time, nullable: true }
         trial_ends_at: { type: string, format: date-time, nullable: true }
         personal_books: { type: integer }
@@ -1970,7 +2110,7 @@ components:
         seen_at: { type: string, format: date-time, nullable: true }
     AdminUserDetails:
       type: object
-      required: [id, name, email, status, plan, ends_at, paid_until, trial_ends_at, personal_books, business_books, joined_at, seen_at, payments, changes]
+      required: [id, name, email, status, plan, ends_at, card, paid_until, trial_ends_at, personal_books, business_books, joined_at, seen_at, payments, changes]
       properties:
         id: { type: string }
         name: { type: string }
@@ -1978,6 +2118,17 @@ components:
         status: { $ref: '#/components/schemas/PlanStatus' }
         plan: { type: string, nullable: true, enum: [home, solo, business, null] }
         ends_at: { type: string, format: date-time, nullable: true }
+        card:
+          type: object
+          nullable: true
+          description: While the plan is paid by card. `unpaid`, the last charge failed. `next_at`, the next charge, or the end if it doesn't renew.
+          required: [status, period, currency, renews, next_at]
+          properties:
+            status: { type: string, enum: [active, unpaid] }
+            period: { type: string, enum: [month, year] }
+            currency: { $ref: '#/components/schemas/PlanCurrency' }
+            renews: { type: boolean }
+            next_at: { type: string, format: date-time }
         paid_until: { type: string, format: date-time, nullable: true }
         trial_ends_at: { type: string, format: date-time, nullable: true }
         personal_books: { type: integer }
@@ -2982,7 +3133,7 @@ components:
           description: >
             Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid,
             unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, balance_differs,
-            currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, plan_needed, plan_limit, payment_waiting, already_member, email_mismatch, invite_expired,
+            currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, plan_needed, plan_limit, payment_waiting, card_plan, card_failed, already_member, email_mismatch, invite_expired,
             idempotency_mismatch, too_large, internal.
         detail: { type: string }
         errors:

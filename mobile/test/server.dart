@@ -29,7 +29,7 @@ Map<String, Object?> transaction(String name, {String kind = 'expense', String d
 
 /// A server that keeps what is saved, enough for the screens.
 class Fake {
-  Fake({this.role = 'owner', this.books = true, this.members = const ['Ali Khan'], this.viewOnly, this.plan = const {'status': 'trial', 'plan': null, 'ends_at': '2099-01-01T00:00:00.000Z'}});
+  Fake({this.role = 'owner', this.books = true, this.members = const ['Ali Khan'], this.viewOnly, this.plan = const {'status': 'trial', 'plan': null, 'ends_at': '2099-01-01T00:00:00.000Z', 'card': null}});
   final String? viewOnly;
   final Map<String, Object?> plan;
   final List<String> members;

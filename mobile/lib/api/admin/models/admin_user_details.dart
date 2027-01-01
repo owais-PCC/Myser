@@ -2,6 +2,7 @@
 
 import '../../me/models/plan_status.dart';
 import '../../plan/models/plan_payment.dart';
+import 'admin_user_details_card.dart';
 import 'admin_user_details_changes_item.dart';
 import 'admin_user_details_plan.dart';
 
@@ -15,6 +16,9 @@ class AdminUserDetails {
     required this.status,
     required this.plan,
     required this.endsAt,
+
+    /// While the plan is paid by card. `unpaid`, the last charge failed. `next_at`, the next charge, or the end if it doesn't renew.
+    required this.card,
     required this.paidUntil,
     required this.trialEndsAt,
     required this.personalBooks,
@@ -33,6 +37,9 @@ class AdminUserDetails {
     if (!json.containsKey("ends_at")) {
       throw ArgumentError("Missing required property: ends_at");
     }
+    if (!json.containsKey("card")) {
+      throw ArgumentError("Missing required property: card");
+    }
     if (!json.containsKey("paid_until")) {
       throw ArgumentError("Missing required property: paid_until");
     }
@@ -49,6 +56,7 @@ class AdminUserDetails {
       status: PlanStatus.fromJson(json["status"]),
       plan: json["plan"] == null ? null : AdminUserDetailsPlan.fromJson(json["plan"]),
       endsAt: json["ends_at"] == null ? null : DateTime.parse(json["ends_at"] as String).toUtc(),
+      card: json["card"] == null ? null : AdminUserDetailsCard.fromJson(json["card"] as Map<String, Object?>),
       paidUntil: json["paid_until"] == null ? null : DateTime.parse(json["paid_until"] as String).toUtc(),
       trialEndsAt: json["trial_ends_at"] == null ? null : DateTime.parse(json["trial_ends_at"] as String).toUtc(),
       personalBooks: json["personal_books"] as int,
@@ -81,6 +89,9 @@ class AdminUserDetails {
 
   final DateTime? endsAt;
 
+  /// While the plan is paid by card. `unpaid`, the last charge failed. `next_at`, the next charge, or the end if it doesn't renew.
+  final AdminUserDetailsCard? card;
+
   final DateTime? paidUntil;
 
   final DateTime? trialEndsAt;
@@ -104,6 +115,7 @@ class AdminUserDetails {
     "status",
     "plan",
     "ends_at",
+    "card",
     "paid_until",
     "trial_ends_at",
     "personal_books",
@@ -125,6 +137,7 @@ class AdminUserDetails {
     "status": this.status.toJson(),
     "plan": this.plan?.toJson(),
     "ends_at": this.endsAt?.toUtc().toIso8601String(),
+    "card": this.card?.toJson(),
     "paid_until": this.paidUntil?.toUtc().toIso8601String(),
     "trial_ends_at": this.trialEndsAt?.toUtc().toIso8601String(),
     "personal_books": this.personalBooks,

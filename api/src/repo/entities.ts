@@ -5,6 +5,7 @@ import type { Env } from '../env.ts';
 import { BUSINESS_CATEGORIES, STARTER_CATEGORIES } from '../ledger/starter.ts';
 import { ApiError, notFound } from '../lib/errors.ts';
 import { newId, nowIso, sha256 } from '../lib/util.ts';
+import { forgetCard } from './cards.ts';
 import { checkRoom, forgetPlan, placeSql, seatsSql, startTrial } from './plans.ts';
 
 const INVITE_DAYS = 7;
@@ -298,7 +299,7 @@ const markForPurge = (db: Db, entityId: string): Statement =>
 export const deleteEntity = (scope: Scope) => commit(scope.db, [markForPurge(scope.db, scope.entity.id)]);
 
 /** Deletes the login and returns the entities that now need purging. */
-export async function deleteUser(db: Db, userId: string): Promise<string[]> {
+export async function deleteUser(env: Env, db: Db, userId: string): Promise<string[]> {
   const others = sql<number>`(SELECT COUNT(*) FROM entity_members m WHERE m.entity_id = ${t.entities.id} AND m.user_id <> ${userId})`;
   const otherOwners = sql<number>`(SELECT COUNT(*) FROM entity_members m WHERE m.entity_id = ${t.entities.id} AND m.user_id <> ${userId} AND m.role = 'owner')`;
   const mine = await db.select({ id: t.entities.id, name: t.entities.name, role: t.entityMembers.role, others, otherOwners })
@@ -308,6 +309,7 @@ export async function deleteUser(db: Db, userId: string): Promise<string[]> {
   if (stuck) throw new ApiError('sole_owner', `Make someone else an owner of ${stuck.name}, or delete it, first`);
   const alone = mine.filter((e) => e.others === 0).map((e) => e.id);
   const forget = await forgetPlan(db, userId);
+  await forgetCard(env, db, userId);
   await commit(db, [
     ...forget,
     ...alone.map((id) => markForPurge(db, id)),

@@ -16,6 +16,7 @@ import 'models/admin_list_users_response200.dart' as models show AdminListUsersR
 import 'models/admin_overview.dart' as models show AdminOverview;
 import 'models/admin_payment.dart' as models show AdminPayment;
 import 'models/admin_user_details.dart' as models show AdminUserDetails;
+import 'models/card_setup.dart' as models show CardSetup;
 import 'models/pay_method_input.dart' as models show PayMethodInput;
 
 class AdminClient {
@@ -400,6 +401,108 @@ class AdminClient {
     return await convert.utf8.decoder.bind(response.stream).join().then((text) {
       final Object? value = convert.jsonDecode(text);
       return models.AdminPayment.fromJson(value as Map<String, Object?>);
+    });
+  }
+
+  /// Whether plans can be paid by card
+  Future<models.CardSetup> adminGetCardSetup({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/v1"},
+      ],
+      "openapi.security": [
+        {"session": []},
+        {"bearer": []},
+      ],
+      "openapi.securitySchemes": {
+        "session": {
+          "type": "apiKey",
+          "name": "__Secure-myser.session_token",
+          "in": "cookie",
+          "description": "Web. HTTP-only cookie set by Better Auth; without the `__Secure-` prefix on local http. Changes sent with a cookie must come from the web app's own origin.\n",
+        },
+        "bearer": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "Mobile. The token Better Auth returns in the `set-auth-token` header at sign-in.",
+        },
+      },
+    },
+    Future<void>? abortTrigger,
+    HttpRequestOptions? options,
+  }) async {
+    final _base = baseUrl.toString().replaceFirst(RegExp(r'/+$'), '');
+    var _url = Uri.parse(_base + ("/admin/card"));
+    final request = http.AbortableRequest("GET", _url, abortTrigger: abortTrigger);
+    request.headers.addAll(
+      <String, Object?>{
+        ...?options?.headers,
+        'Accept': "application/json",
+      }.map((key, value) => MapEntry(key, value.toString())),
+    );
+    if (options?.followRedirects case final value?) request.followRedirects = value;
+    if (options?.maxRedirects case final value?) request.maxRedirects = value;
+    prepareRequest?.call(request, extra);
+    final response = await _transport.send(request);
+    final _status = response.statusCode;
+    if (!(_status == 200)) {
+      await response.stream.listen(null).cancel();
+      throw http.ClientException('HTTP $_status', _url);
+    }
+    return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      final Object? value = convert.jsonDecode(text);
+      return models.CardSetup.fromJson(value as Map<String, Object?>);
+    });
+  }
+
+  /// Ask the card company to tell us about payments
+  Future<models.CardSetup> adminConnectCards({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/v1"},
+      ],
+      "openapi.security": [
+        {"session": []},
+        {"bearer": []},
+      ],
+      "openapi.securitySchemes": {
+        "session": {
+          "type": "apiKey",
+          "name": "__Secure-myser.session_token",
+          "in": "cookie",
+          "description": "Web. HTTP-only cookie set by Better Auth; without the `__Secure-` prefix on local http. Changes sent with a cookie must come from the web app's own origin.\n",
+        },
+        "bearer": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "Mobile. The token Better Auth returns in the `set-auth-token` header at sign-in.",
+        },
+      },
+    },
+    Future<void>? abortTrigger,
+    HttpRequestOptions? options,
+  }) async {
+    final _base = baseUrl.toString().replaceFirst(RegExp(r'/+$'), '');
+    var _url = Uri.parse(_base + ("/admin/card"));
+    final request = http.AbortableRequest("POST", _url, abortTrigger: abortTrigger);
+    request.headers.addAll(
+      <String, Object?>{
+        ...?options?.headers,
+        'Accept': "application/json",
+      }.map((key, value) => MapEntry(key, value.toString())),
+    );
+    if (options?.followRedirects case final value?) request.followRedirects = value;
+    if (options?.maxRedirects case final value?) request.maxRedirects = value;
+    prepareRequest?.call(request, extra);
+    final response = await _transport.send(request);
+    final _status = response.statusCode;
+    if (!(_status == 200)) {
+      await response.stream.listen(null).cancel();
+      throw http.ClientException('HTTP $_status', _url);
+    }
+    return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      final Object? value = convert.jsonDecode(text);
+      return models.CardSetup.fromJson(value as Map<String, Object?>);
     });
   }
 

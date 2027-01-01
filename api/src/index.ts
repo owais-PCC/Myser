@@ -5,6 +5,7 @@ import { authFor } from './auth.ts';
 import { connect } from './db/client.ts';
 import type { Env } from './env.ts';
 import { ApiError, notFound } from './lib/errors.ts';
+import { receive } from './repo/cards.ts';
 import { openEntity } from './repo/entities.ts';
 import { runJobs } from './repo/jobs.ts';
 import { books } from './routes/books.ts';
@@ -40,6 +41,12 @@ app.use('*', async (c, next) => {
 app.get('/health', (c) => c.json({ ok: true }));
 app.route('/auth/app', appSignIn);
 app.on(['GET', 'POST'], '/auth/*', (c) => authFor(c.env).handler(c.req.raw));
+
+// Stripe, telling us that something about a card plan changed.
+app.post('/v1/stripe/:token', async (c) => {
+  await receive(c.env, connect(c.env.DB), c.req.param('token'), await c.req.json().catch(() => null));
+  return c.body(null, 204);
+});
 
 app.use('/v1/*', async (c, next) => {
   // The web app signs in with a cookie, which a browser would also attach to a request

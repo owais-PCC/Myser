@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { CreditCard, Plus, Search } from 'lucide-react';
 import { useDeferredValue, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -49,6 +49,7 @@ export function Admin({ me }: { me: Me }) {
         options={[{ value: 'payments', label: o?.waiting_payments ? `Payments (${o.waiting_payments})` : 'Payments' }, { value: 'people', label: 'People' }, { value: 'methods', label: 'Ways to pay' }]} />
       {view === 'payments' && <Payments open={setUserId} />}
       {view === 'people' && <People open={setUserId} />}
+      {view === 'methods' && <CardSetup />}
       {view === 'methods' && <Methods methods={o?.methods} />}
       {userId && <UserDialog key={userId} id={userId} me={me} onClose={() => setUserId(undefined)} />}
     </Plain>
@@ -197,6 +198,7 @@ function UserForm({ user: u, self }: { user: AdminUserDetails; self: boolean }) 
         <p className="wrap-anywhere">{u.email}</p>
         <p className="text-muted-foreground">{STATUS[u.status]}{u.ends_at && `, ${u.status === 'ended' ? 'since' : 'until'} ${dayOf(u.ends_at)}`}. Joined {dayOf(u.joined_at)}{u.seen_at && `, last seen ${dayOf(u.seen_at)}`}. Owns {u.personal_books} personal and {u.business_books} business books.</p>
       </div>
+      {u.card && <p className="rounded-lg bg-accent p-4 text-accent-foreground">{u.card.status === 'unpaid' ? 'The last card payment failed. Stripe tries again.' : u.card.renews ? `Pays by card. Next charge on ${dayOf(u.card.next_at)}.` : `Paid by card and cancelled. Ends on ${dayOf(u.card.next_at)}.`} To change the plan or pay money back, open this customer in Stripe.</p>}
       <form noValidate className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (Object.keys(body).length) change.mutate(body); }}>
         <div className="grid gap-3 sm:grid-cols-2">
           <Select label="Plan" value={plan} onChange={setPlan}><option value="">None</option>{PLAN_IDS.map((p) => <option key={p} value={p}>{PLANS[p].name}</option>)}</Select>
@@ -225,6 +227,25 @@ function UserForm({ user: u, self }: { user: AdminUserDetails; self: boolean }) 
       )}
       {refund && <Decide payment={refund} decision="refunded" onClose={() => setRefund(undefined)} />}
     </div>
+  );
+}
+
+/** Whether customers can pay by card, and the one step that is done here. */
+function CardSetup() {
+  const client = useQueryClient();
+  const setup = useQuery({ queryKey: ['admin', 'card'], queryFn: ({ signal }) => api.cardSetup(signal), retry: false });
+  const connect = useMutation({ mutationFn: () => api.connectCards(), onSuccess: (done) => { client.setQueryData(['admin', 'card'], done); toast.success('Connected'); } });
+  const s = setup.data;
+  const text = !s ? '' : s.mode === 'off' ? 'Off. To turn it on, save your secret key from Stripe in Cloudflare, with the name STRIPE_SECRET_KEY. Never write it here or send it to anyone.'
+    : !s.connected ? 'The key works. Connect once, so that Stripe tells Myserly when someone pays.'
+      : s.mode === 'test' ? 'On, in test mode. Customers can try it with a test card, and no real money moves.' : 'On. Plans start and renew by themselves, and the money goes to your Stripe account.';
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3 p-6 text-sm">
+      <div className="flex min-w-0 flex-1 basis-60 gap-3"><CreditCard className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden /><div className="min-w-0 flex-1"><p className="font-medium">Cards, with Stripe</p>
+        {s ? <p className="text-muted-foreground wrap-anywhere">{text}</p> : setup.error ? <LoadError error={setup.error} retry={() => void setup.refetch()} /> : <Skeleton className="h-10" />}</div></div>
+      {s && s.mode !== 'off' && !s.connected && <Button busy={connect.isPending} onClick={() => connect.mutate()}>Connect</Button>}
+      <FormError error={connect.error} />
+    </Card>
   );
 }
 

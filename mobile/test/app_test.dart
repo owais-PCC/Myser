@@ -118,7 +118,7 @@ void main() {
   });
 
   testWidgets('without a plan the books can be seen, but nothing added', (tester) async {
-    await open(tester, Fake(viewOnly: 'plan', plan: const {'status': 'ended', 'plan': null, 'ends_at': '2026-10-01T00:00:00.000Z'}));
+    await open(tester, Fake(viewOnly: 'plan', plan: const {'status': 'ended', 'plan': null, 'ends_at': '2026-10-01T00:00:00.000Z', 'card': null}));
     expect(find.textContaining('Your free month is over.'), findsOneWidget);
     expect(dock('Add'), findsNothing);
   });

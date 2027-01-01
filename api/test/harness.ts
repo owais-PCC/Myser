@@ -38,10 +38,12 @@ export const operations: { method: string; path: string; id: string }[] = Object
   Object.keys(item).filter((k) => k !== 'parameters').map((method) => ({ method, path, id: item[method].operationId })));
 /** Covered by bank.test.ts. */
 export const isBank = (o: { path: string }) => /\/bank-/.test(o.path);
+/** Covered by cards.test.ts. */
+export const isCard = (o: { path: string }) => /^\/(plan|admin)\/card(\/|$)/.test(o.path);
 /** Covered by plans.test.ts. */
-export const isPlan = (o: { path: string }) => /^\/(plan|admin)(\/|$)/.test(o.path);
+export const isPlan = (o: { path: string }) => !isCard(o) && /^\/(plan|admin)(\/|$)/.test(o.path);
 /** Covered by business.test.ts; api.test.ts covers the rest. */
-export const isBusiness = (o: { path: string }) => !isPlan(o) && /\/(contacts|tax|tax-rates|documents|payments|balance-sheet|trial-balance|aged)(\/|$)/.test(o.path);
+export const isBusiness = (o: { path: string }) => !isPlan(o) && !isCard(o) && /\/(contacts|tax|tax-rates|documents|payments|balance-sheet|trial-balance|aged)(\/|$)/.test(o.path);
 export const exercised = new Set<string>();
 
 export type Reply = { status: number; body: Json; headers: Headers; raw: ArrayBuffer };

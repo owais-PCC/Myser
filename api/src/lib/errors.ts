@@ -20,6 +20,8 @@ const STATUS = {
   sole_owner: 409,
   plan_limit: 409,
   payment_waiting: 409,
+  card_plan: 409,
+  card_failed: 409,
   already_member: 409,
   email_mismatch: 409,
   invite_expired: 409,

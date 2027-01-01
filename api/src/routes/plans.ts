@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import * as z from 'zod';
 import { PLAN_IDS } from '../ledger/plans.ts';
+import { cardMode } from '../lib/stripe.ts';
+import * as cards from '../repo/cards.ts';
 import * as repo from '../repo/plans.ts';
 import { field, readBody, readQuery, readWrite, type AppEnv } from './http.ts';
 
@@ -15,6 +17,7 @@ const payment = z.strictObject({
   method_id: field.id.nullable().optional(),
   reference: field.text(200).nullable().optional(),
 });
+const cardOrder = z.strictObject({ plan: planId, period: z.enum(['month', 'year']) });
 const userChange = z.strictObject({
   super_user: z.boolean().optional(),
   plan: planId.optional(),
@@ -26,7 +29,7 @@ const cursor = z.coerce.number().int().min(0).max(1_000_000).default(0);
 
 /** The user's own plan. */
 export const plan = new Hono<AppEnv>()
-  .get('/', async (c) => c.json(await repo.planPage(c.get('db'), c.get('user').id)))
+  .get('/', async (c) => c.json(await repo.planPage(c.get('db'), c.get('user').id, cardMode(c.env))))
   .post('/payments', async (c) => {
     const [input, op] = await readWrite(c, payment);
     return c.json(await repo.askForPlan(c.get('db'), c.get('user').id, input, op), 201);
@@ -34,7 +37,17 @@ export const plan = new Hono<AppEnv>()
   .post('/payments/:id/withdraw', async (c) => {
     await repo.withdrawPayment(c.get('db'), c.get('user').id, c.req.param('id'));
     return c.body(null, 204);
-  });
+  })
+  .post('/card', async (c) => c.json(await cards.checkout(c.env, c.get('db'), c.get('user'), await readBody(c, cardOrder.extend({ currency })))))
+  .post('/card/change', async (c) => {
+    const { preview = false, ...order } = await readBody(c, cardOrder.extend({ preview: z.boolean().optional() }));
+    return c.json(await cards.changeCardPlan(c.env, c.get('db'), c.get('user').id, order, preview));
+  })
+  .post('/card/refresh', async (c) => {
+    await cards.refreshCard(c.env, c.get('db'), c.get('user').id);
+    return c.body(null, 204);
+  })
+  .post('/card/portal', async (c) => c.json(await cards.portal(c.env, c.get('db'), c.get('user').id)));
 
 /** Only for super users. Shows who uses Myserly and what they paid, never what is in their books. */
 export const admin = new Hono<AppEnv>()
@@ -51,6 +64,8 @@ export const admin = new Hono<AppEnv>()
     const { decision } = await readBody(c, z.strictObject({ decision: z.enum(['received', 'declined', 'refunded']) }));
     return c.json(await repo.decide(c.get('db'), c.get('user').id, c.req.param('id'), decision));
   })
+  .get('/card', async (c) => c.json(await cards.cardSetup(c.env)))
+  .post('/card', async (c) => c.json(await cards.connectCards(c.env)))
   .post('/pay-methods', async (c) => c.json(await repo.saveMethod(c.get('db'), c.get('user').id, await readBody(c, method)), 201))
   .put('/pay-methods/:id', async (c) => c.json(await repo.saveMethod(c.get('db'), c.get('user').id, await readBody(c, method), c.req.param('id'))))
   .delete('/pay-methods/:id', async (c) => {

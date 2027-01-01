@@ -120,6 +120,12 @@ export const api = {
 
   plan: (signal?: AbortSignal): Promise<PlanPage> => get('/plan', signal),
   askForPlan: (body: S['PlanPaymentInput'], key: string): Promise<PlanPayment> => write('POST', '/plan/payments', body, key),
+  payByCard: (body: { plan: S['PlanId']; period: 'month' | 'year'; currency: S['PlanCurrency'] }): Promise<{ url: string }> => write('POST', '/plan/card', body),
+  changeCardPlan: (body: { plan: S['PlanId']; period: 'month' | 'year'; preview?: boolean }): Promise<{ due_minor: number; currency: string; next_at: string }> => write('POST', '/plan/card/change', body),
+  refreshCard: (): Promise<void> => write('POST', '/plan/card/refresh'),
+  cardPortal: (): Promise<{ url: string }> => write('POST', '/plan/card/portal'),
+  cardSetup: (signal?: AbortSignal): Promise<S['CardSetup']> => get('/admin/card', signal),
+  connectCards: (): Promise<S['CardSetup']> => write('POST', '/admin/card'),
   withdrawPayment: (id: string): Promise<void> => write('POST', `/plan/payments/${id}/withdraw`),
 
   adminOverview: (signal?: AbortSignal): Promise<AdminOverview> => get('/admin/overview', signal),

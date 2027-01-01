@@ -7,14 +7,14 @@ export const dayOf = (at: string) => showDate(new Intl.DateTimeFormat('en-CA').f
 export const daysLeft = (at: string, now = Date.now()) => Math.ceil((Date.parse(at) - now) / 86_400_000);
 
 /** A plan in one line, for its owner. */
-export function planLine({ status, plan, ends_at }: MyPlan): string {
+export function planLine({ status, plan, ends_at, card }: MyPlan): string {
   const day = ends_at ? dayOf(ends_at) : '';
   const name = plan ? PLANS[plan as PlanId].name : '';
   return {
     super: 'You’re a super user, so you need no plan.',
-    paid: `${name} plan, paid until ${day}.`,
+    paid: card?.renews ? `${name} plan, renews on ${day}.` : `${name} plan, paid until ${day}.`,
     trial: `Your free month, until ${day}. Everything is included.`,
-    late: `Your ${name} plan is over. Pay by ${day} to keep adding.`,
+    late: card ? `Your last card payment failed. Update the card by ${day} to keep adding.` : `Your ${name} plan is over. Pay by ${day} to keep adding.`,
     ended: plan ? `Your ${name} plan has ended.` : 'Your free month is over.',
     none: 'No plan yet. Your free month starts when you set up your own books.',
   }[status];

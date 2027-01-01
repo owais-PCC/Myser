@@ -50,15 +50,21 @@ function addMonths(time: number, months: number): number {
   return d.getTime();
 }
 
+type Current = { plan: PlanId | null; paidUntil: string | null; trialEndsAt: string | null };
+
 /**
- * Until when a payment carries someone. It adds to time already paid for. What is left of another plan is
- * turned into time of the new one by price, and a free month that is still running isn't lost.
+ * When the time someone already has ends, if they now choose this plan. What is left of another plan is turned into
+ * time of the new one by price, and a free month that is still running isn't lost. Days of grace make it earlier than now.
  */
-export function paidUntil(now: number, current: { plan: PlanId | null; paidUntil: string | null; trialEndsAt: string | null }, plan: PlanId, period: Period): string {
+export function freeUntil(now: number, current: Current, plan: PlanId): number {
   const start = Math.max(now, current.trialEndsAt ? Date.parse(current.trialEndsAt) : 0);
   let left = current.plan && current.paidUntil ? Date.parse(current.paidUntil) - start : 0;
   if (left > 0) left *= PLANS[current.plan!].price.USD.month / PLANS[plan].price.USD.month;
   // The days of grace were used, so they count.
   else if (left < -GRACE_DAYS * DAY) left = 0;
-  return new Date(addMonths(Math.round(start + left), period === 'year' ? 12 : 1)).toISOString();
+  return Math.round(start + left);
 }
+
+/** Until when a payment carries someone. It adds to the time they already have. */
+export const paidUntil = (now: number, current: Current, plan: PlanId, period: Period): string =>
+  new Date(addMonths(freeUntil(now, current, plan), period === 'year' ? 12 : 1)).toISOString();

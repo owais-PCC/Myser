@@ -30,6 +30,9 @@ No. Lines that were in an earlier file of that account are left out.
 ### What does Myserly cost?
 The first month is free and has everything, without a card. After that you choose Home, Solo or Business. See [lesson 20](20-plans.html) and the page with the prices.
 
+### How do I cancel my plan?
+Open **Settings**, then your plan, and choose **Card, receipts, cancel**. The plan stays until the day you paid for. If you paid by bank or wallet, there is nothing to cancel. See [lesson 20](20-plans.html).
+
 ### What happens if I don't pay after the free month?
 Your books stay. You can still open, search and download everything, but you can't add or change anything until you have a plan. Nothing is deleted. See [lesson 20](20-plans.html).
 

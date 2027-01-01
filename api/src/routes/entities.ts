@@ -52,7 +52,7 @@ export const account = new Hono<AppEnv>()
     return c.json({ id, email, name, plan, entities });
   })
   .delete('/me', async (c) => {
-    purgeLater(c, await repo.deleteUser(c.get('db'), c.get('user').id));
+    purgeLater(c, await repo.deleteUser(c.env, c.get('db'), c.get('user').id));
     return c.body(null, 204);
   })
   .post('/entities', async (c) => {

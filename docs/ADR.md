@@ -53,6 +53,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [041](#adr-041) | The course is a static folder made from this repository | 2027-01-01 | Accepted, its address replaced by [043](#adr-043) |
 | [042](#adr-042) | Free month, three plans, payments confirmed by hand, super users | 2027-01-01 | Accepted |
 | [043](#adr-043) | Website, course and web app at one address, from one Worker | 2027-01-01 | Accepted |
+| [044](#adr-044) | Card payments with Stripe, renewing by themselves | 2027-01-01 | Accepted |
 
 ---
 
@@ -556,3 +557,21 @@ What we decided, when, and why. Newest decisions are at the bottom.
 **Why.** A visitor becomes a customer without changing the address or signing in twice, and there is one thing to host, deploy and move to a new domain. Plain pages open fast on slow phones and can be read by search engines and AI assistants.
 
 **Consequences.** A mistake on the website is fixed with a deploy of everything. After a move to another domain the course must be built again, because its files contain the address; the deploy does that.
+
+<a id="adr-044"></a>
+## ADR-044: Card payments with Stripe, renewing by themselves
+
+2027-01-01 · Accepted. Adds to ADR-042, which had only payments confirmed by hand and nothing that renews.
+
+**Decision.**
+- Cards are paid through the owner's Australian Stripe account. The customer enters the card on Stripe's page, and plans renew until cancelled. Payments by bank or wallet stay, confirmed by hand.
+- The first charge comes when the free month, or time already paid for, is over. Another plan shows its price before it is charged.
+- Stripe is the truth about card plans. `sync` in `api/src/repo/cards.ts` reads the customer's subscriptions and payments there and copies them into `card_plans`, `user_plans` and `plan_payments`. It can run at any time, in any order, and more than once.
+- A message from Stripe only makes us look. Its address contains a secret derived from `BETTER_AUTH_SECRET`. We don't check Stripe's signature, because nothing in the message is believed. The hourly job looks too, if a renewal is overdue.
+- The only thing to set up is the secret `STRIPE_SECRET_KEY`. Plans, the customer's page for cancelling, and the messages are set up by our code, the last one with **Connect** under **Super admin**.
+- Deleting a login first removes the customer from Stripe, and fails if that fails.
+- No library: about six kinds of calls, with the version of Stripe's API fixed.
+
+**Why.** The owner doesn't want to confirm each payment. Stripe was chosen over Paddle because the owner already has an account, and it costs less for small amounts. Copying Stripe's state instead of adding up its messages removes the usual faults: messages that are lost, doubled, late or forged. One secret is the least that can be asked of an owner who isn't a developer.
+
+**Consequences.** Unlike Paddle, Stripe doesn't take care of sales tax; the owner does, with an accountant. Refunds are made in Stripe and then marked as paid back by hand. While a card pays, super users can't change that person's plan or dates, because the next charge would undo it. The phone app still sells nothing.

@@ -81,6 +81,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plan/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a plan that is paid by card
+         * @description Returns the page where the customer enters the card. The first charge comes when the time they already have is over. `card_plan` if a card already pays.
+         */
+        post: operations["payByCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plan/card/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change a plan that is paid by card */
+        post: operations["changeCardPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plan/card/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Look again at what was paid by card */
+        post: operations["refreshCardPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plan/card/portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The page for another card, receipts and cancelling */
+        post: operations["openCardPortal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/overview": {
         parameters: {
             query?: never;
@@ -171,6 +242,24 @@ export interface paths {
          * @description Confirming starts the plan or adds to it. Declining and refunding don't change the plan.
          */
         post: operations["adminDecidePayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether plans can be paid by card */
+        get: operations["adminGetCardSetup"];
+        put?: never;
+        /** Ask the card company to tell us about payments */
+        post: operations["adminConnectCards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1504,11 +1593,36 @@ export interface components {
              * @description When adding stops, or stopped.
              */
             ends_at: string | null;
+            /** @description While the plan is paid by card. `unpaid`, the last charge failed. `next_at`, the next charge, or the end if it doesn't renew. */
+            card: {
+                /** @enum {string} */
+                status: "active" | "unpaid";
+                /** @enum {string} */
+                period: "month" | "year";
+                currency: components["schemas"]["PlanCurrency"];
+                renews: boolean;
+                /** Format: date-time */
+                next_at: string;
+            } | null;
         };
         /** @enum {string} */
         PlanPaymentStatus: "waiting" | "received" | "declined" | "refunded" | "withdrawn";
         /** @enum {string} */
         PlanCurrency: "USD" | "PKR";
+        /**
+         * @description `test` takes no real money.
+         * @enum {string}
+         */
+        CardMode: "off" | "test" | "live";
+        CardSetup: {
+            mode: components["schemas"]["CardMode"];
+            /** @description Whether the card company tells us about payments. */
+            connected: boolean;
+        };
+        CardPage: {
+            /** Format: uri */
+            url: string;
+        };
         PlanPaymentInput: {
             plan: components["schemas"]["PlanId"];
             /** @enum {string} */
@@ -1554,6 +1668,18 @@ export interface components {
             plan: "home" | "solo" | "business" | null;
             /** Format: date-time */
             ends_at: string | null;
+            /** @description While the plan is paid by card. `unpaid`, the last charge failed. `next_at`, the next charge, or the end if it doesn't renew. */
+            card: {
+                /** @enum {string} */
+                status: "active" | "unpaid";
+                /** @enum {string} */
+                period: "month" | "year";
+                currency: components["schemas"]["PlanCurrency"];
+                renews: boolean;
+                /** Format: date-time */
+                next_at: string;
+            } | null;
+            card_payments: components["schemas"]["CardMode"];
             methods: components["schemas"]["PayMethod"][];
             payments: components["schemas"]["PlanPayment"][];
         };
@@ -1606,6 +1732,17 @@ export interface components {
             plan: "home" | "solo" | "business" | null;
             /** Format: date-time */
             ends_at: string | null;
+            /** @description While the plan is paid by card. `unpaid`, the last charge failed. `next_at`, the next charge, or the end if it doesn't renew. */
+            card: {
+                /** @enum {string} */
+                status: "active" | "unpaid";
+                /** @enum {string} */
+                period: "month" | "year";
+                currency: components["schemas"]["PlanCurrency"];
+                renews: boolean;
+                /** Format: date-time */
+                next_at: string;
+            } | null;
             /** Format: date-time */
             paid_until: string | null;
             /** Format: date-time */
@@ -1626,6 +1763,17 @@ export interface components {
             plan: "home" | "solo" | "business" | null;
             /** Format: date-time */
             ends_at: string | null;
+            /** @description While the plan is paid by card. `unpaid`, the last charge failed. `next_at`, the next charge, or the end if it doesn't renew. */
+            card: {
+                /** @enum {string} */
+                status: "active" | "unpaid";
+                /** @enum {string} */
+                period: "month" | "year";
+                currency: components["schemas"]["PlanCurrency"];
+                renews: boolean;
+                /** Format: date-time */
+                next_at: string;
+            } | null;
             /** Format: date-time */
             paid_until: string | null;
             /** Format: date-time */
@@ -2728,7 +2876,7 @@ export interface components {
         Problem: {
             title: string;
             status: number;
-            /** @description Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, balance_differs, currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, plan_needed, plan_limit, payment_waiting, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal. */
+            /** @description Stable, for programs. Includes: unauthenticated, forbidden, not_found, invalid, unbalanced, period_locked, already_replaced, already_handled, wrong_kind, account_archived, system_account, balance_differs, currency_fixed, code_taken, number_taken, changed_meanwhile, has_payments, already_paid, sole_owner, plan_needed, plan_limit, payment_waiting, card_plan, card_failed, already_member, email_mismatch, invite_expired, idempotency_mismatch, too_large, internal. */
             code: string;
             detail?: string;
             errors?: {
@@ -2936,6 +3084,124 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    payByCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    plan: components["schemas"]["PlanId"];
+                    /** @enum {string} */
+                    period: "month" | "year";
+                    currency: components["schemas"]["PlanCurrency"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    changeCardPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    plan: components["schemas"]["PlanId"];
+                    /** @enum {string} */
+                    period: "month" | "year";
+                    /** @description Only say what would be charged. */
+                    preview?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: int64
+                         * @description Charged now.
+                         */
+                        due_minor: number;
+                        currency: components["schemas"]["PlanCurrency"];
+                        /** Format: date-time */
+                        next_at: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    refreshCardPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    openCardPortal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     adminOverview: {
         parameters: {
             query?: never;
@@ -3113,6 +3379,52 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Invalid"];
+        };
+    };
+    adminGetCardSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardSetup"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    adminConnectCards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardSetup"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
         };
     };
     adminAddPayMethod: {

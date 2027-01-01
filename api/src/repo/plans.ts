@@ -3,8 +3,10 @@ import { and, count, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { commit, type Db, type Operation, type Statement } from '../db/client.ts';
 import * as t from '../db/schema.ts';
 import { GRACE_DAYS, PLANS, PLAN_IDS, TRIAL, TRIAL_DAYS, paidUntil, type Limits, type Period, type PlanCurrency, type PlanId } from '../ledger/plans.ts';
+import type { CardMode } from '../lib/stripe.ts';
 import { ApiError, fromDatabase, invalid, notFound } from '../lib/errors.ts';
 import { newId, nowIso } from '../lib/util.ts';
+import { withoutCard } from './cards.ts';
 
 const DAY = 86_400_000;
 const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString();
@@ -44,18 +46,23 @@ const statusSql = () => sql<'super' | 'paid' | 'trial' | 'late' | 'ended' | 'non
   WHEN p.paid_until IS NOT NULL OR p.trial_ends_at IS NOT NULL THEN 'ended'
   ELSE 'none' END`;
 
-type Row = { status: 'super' | 'paid' | 'trial' | 'late' | 'ended' | 'none'; plan: PlanId | null; paid_until: string | null; trial_ends_at: string | null };
+type Row = { status: 'super' | 'paid' | 'trial' | 'late' | 'ended' | 'none'; plan: PlanId | null; paid_until: string | null; trial_ends_at: string | null } & CardRow;
+type CardRow = { card_status: 'active' | 'unpaid' | null; card_period: Period; card_currency: PlanCurrency; card_renews: number; card_next: string };
+const cardSql = sql`c.status AS card_status, c.period AS card_period, c.currency AS card_currency, c.renews AS card_renews, c.next_at AS card_next`;
 
 /** The plan as its owner sees it. `ends_at` is when adding stops, or stopped. */
 function toPlan(r: Row) {
   const late = r.paid_until && new Date(Date.parse(r.paid_until) + GRACE_DAYS * DAY).toISOString();
   const ends = { super: null, none: null, paid: r.paid_until, trial: r.trial_ends_at, late, ended: late ?? r.trial_ends_at }[r.status];
-  return { status: r.status, plan: r.status === 'super' || r.status === 'none' || r.status === 'trial' ? null : r.plan, ends_at: ends };
+  return {
+    status: r.status, plan: r.status === 'super' || r.status === 'none' || r.status === 'trial' ? null : r.plan, ends_at: ends,
+    card: r.card_status && { status: r.card_status, period: r.card_period, currency: r.card_currency, renews: Boolean(r.card_renews), next_at: r.card_next },
+  };
 }
 
 export async function planOf(db: Db, userId: string) {
-  const row = await db.get<Row>(sql`SELECT ${statusSql()} AS status, p.plan, p.paid_until, p.trial_ends_at
-    FROM (SELECT 1) LEFT JOIN user_plans p ON p.user_id = ${userId}`);
+  const row = await db.get<Row>(sql`SELECT ${statusSql()} AS status, p.plan, p.paid_until, p.trial_ends_at, ${cardSql}
+    FROM (SELECT 1) LEFT JOIN user_plans p ON p.user_id = ${userId} LEFT JOIN card_plans c ON c.user_id = ${userId}`);
   return toPlan(row);
 }
 
@@ -81,6 +88,7 @@ export async function forgetPlan(db: Db, userId: string): Promise<Statement[]> {
   return [
     db.update(t.planPayments).set({ status: 'withdrawn', handledAt: nowIso() }).where(and(eq(t.planPayments.userId, userId), eq(t.planPayments.status, 'waiting'))),
     db.delete(t.userPlans).where(eq(t.userPlans.userId, userId)),
+    db.delete(t.cardPlans).where(eq(t.cardPlans.userId, userId)),
   ];
 }
 
@@ -107,9 +115,9 @@ const paymentsOf = (db: Db, userId: string) =>
   db.select(paymentColumns).from(t.planPayments).where(eq(t.planPayments.userId, userId)).orderBy(desc(t.planPayments.createdAt), desc(t.planPayments.id)).limit(50);
 export const listMethods = (db: Db) => db.select(methodColumns).from(t.payMethods).orderBy(t.payMethods.createdAt);
 
-export async function planPage(db: Db, userId: string) {
+export async function planPage(db: Db, userId: string, cards: CardMode) {
   const [plan, methods, payments] = await Promise.all([planOf(db, userId), listMethods(db), paymentsOf(db, userId)]);
-  return { ...plan, methods, payments };
+  return { ...plan, methods, payments, card_payments: cards };
 }
 
 export type PaymentInput = { plan: PlanId; period: Period; currency: PlanCurrency; method_id?: string | null; reference?: string | null };
@@ -120,6 +128,7 @@ export async function askForPlan(db: Db, userId: string, input: PaymentInput, op
   const same = async () => (await db.select(paymentColumns).from(t.planPayments).where(and(eq(t.planPayments.userId, userId), eq(t.planPayments.requestKey, key))))[0];
   const before = await same();
   if (before) return before;
+  await withoutCard(db, userId);
   const method = input.method_id ? (await listMethods(db)).find((m) => m.id === input.method_id) : undefined;
   if (input.method_id && (!method || method.currency !== input.currency)) throw invalid('method_id', 'Choose one of the ways to pay');
   if (method && !input.reference) throw invalid('reference', 'Enter the transaction number, so that we can find your payment');
@@ -155,11 +164,11 @@ export const STATUSES = ['super', 'paid', 'trial', 'late', 'ended', 'none'] as c
 const PAGE = 50;
 
 /** Numbers about a login, never what is in its books. */
-const userSql = (where: SQL, page: SQL) => sql`SELECT u.id, u.name, u.email, u.created_at AS joined, ${statusSql()} AS status, p.plan, p.paid_until, p.trial_ends_at,
+const userSql = (where: SQL, page: SQL) => sql`SELECT u.id, u.name, u.email, u.created_at AS joined, ${statusSql()} AS status, p.plan, p.paid_until, p.trial_ends_at, ${cardSql},
     (SELECT MAX(s.updated_at) FROM auth_session s WHERE s.user_id = u.id) AS seen,
     (SELECT COUNT(*) FROM entity_members m JOIN entities e ON e.id = m.entity_id WHERE m.user_id = u.id AND m.role = 'owner' AND e.status = 'active' AND e.kind = 'personal') AS personal,
     (SELECT COUNT(*) FROM entity_members m JOIN entities e ON e.id = m.entity_id WHERE m.user_id = u.id AND m.role = 'owner' AND e.status = 'active' AND e.kind = 'business') AS business
-  FROM auth_user u LEFT JOIN user_plans p ON p.user_id = u.id WHERE ${where} ORDER BY u.created_at DESC, u.id ${page}`;
+  FROM auth_user u LEFT JOIN user_plans p ON p.user_id = u.id LEFT JOIN card_plans c ON c.user_id = u.id WHERE ${where} ORDER BY u.created_at DESC, u.id ${page}`;
 type UserRow = Row & { id: string; name: string; email: string; joined: number; seen: number | null; personal: number; business: number };
 const toUser = (r: UserRow) => ({
   id: r.id, name: r.name, email: r.email, ...toPlan(r), plan: r.plan, paid_until: r.paid_until, trial_ends_at: r.trial_ends_at,
@@ -187,6 +196,7 @@ export type UserChange = { super_user?: boolean; plan?: PlanId; paid_until?: str
 
 export async function changeUser(db: Db, adminId: string, id: string, change: UserChange) {
   const user = await getUser(db, id);
+  if (change.plan || change.paid_until !== undefined) await withoutCard(db, id);
   if (change.paid_until && !(change.plan ?? user.plan)) throw invalid('plan', 'Choose a plan');
   const iso = (x: string | null | undefined) => (x ? new Date(x).toISOString() : x);
   const set = { superUser: change.super_user, plan: change.plan, paidUntil: iso(change.paid_until), trialEndsAt: iso(change.trial_ends_at), updatedAt: nowIso() };

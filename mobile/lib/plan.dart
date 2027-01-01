@@ -9,7 +9,9 @@ String planLine(MyPlan plan) {
   return switch (plan.status) {
     PlanStatus.super2 => 'Super user. You don’t need a plan.',
     PlanStatus.trial => 'Free month, until $until. Everything is included.',
+    PlanStatus.paid when plan.card?.renews ?? false => '$name plan, renews on $until.',
     PlanStatus.paid => '$name plan, paid until $until.',
+    PlanStatus.late2 when plan.card != null => 'The last card payment failed. You can add and change things until $until.',
     PlanStatus.late2 => '$name plan, no longer paid. You can add and change things until $until.',
     PlanStatus.ended when plan.plan == null => 'Your free month is over.',
     PlanStatus.ended => '$name plan, ended.',
@@ -26,7 +28,7 @@ String? planNotice(MyPlan plan, Entity books, {DateTime? now}) {
     final ended = plan.status == PlanStatus.ended || plan.status == PlanStatus.none;
     return '${ended ? planLine(plan) : 'Your plan doesn’t cover these books.'} You can still see everything, but not add or change it.';
   }
-  final runsOut = plan.status == PlanStatus.trial || plan.status == PlanStatus.paid;
+  final runsOut = plan.status == PlanStatus.trial || (plan.status == PlanStatus.paid && !(plan.card?.renews ?? false));
   final soon = plan.endsAt != null && plan.endsAt!.difference(now ?? DateTime.now()).inDays < 7;
   return owner && (plan.status == PlanStatus.late2 || (runsOut && soon)) ? planLine(plan) : null;
 }

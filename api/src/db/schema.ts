@@ -562,6 +562,19 @@ export const userPlans = sqliteTable('user_plans', {
   check('user_plans_paid', sql`${t.paidUntil} IS NULL OR ${t.plan} IS NOT NULL`),
 ]);
 
+/** Who pays by card. A copy of what Stripe says, without anything about the card itself. */
+export const cardPlans = sqliteTable('card_plans', {
+  userId: text('user_id').primaryKey(),
+  customerId: text('customer_id').notNull().unique(),
+  subscriptionId: text('subscription_id'), // only while it runs
+  status: text('status', { enum: ['active', 'unpaid'] }),
+  period: text('period', { enum: ['month', 'year'] }),
+  currency: text('currency', { enum: ['USD', 'PKR'] }),
+  renews: bool('renews').notNull().default(false),
+  nextAt: text('next_at'), // the next charge, or the end if it doesn't renew
+  updatedAt: text('updated_at').notNull(),
+});
+
 /** Kept after the login is deleted, because it is a record of money received. */
 export const planPayments = sqliteTable('plan_payments', {
   id: text('id').primaryKey(),

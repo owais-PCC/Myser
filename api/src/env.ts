@@ -8,6 +8,8 @@ export type Env = {
   BETTER_AUTH_SECRET: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Turns on paying by card (ADR-044). `sk_test_…` uses no real money. */
+  STRIPE_SECRET_KEY?: string;
   APPLE_CLIENT_ID?: string;
   APPLE_CLIENT_SECRET?: string;
 };
