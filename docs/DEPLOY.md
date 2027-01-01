@@ -105,6 +105,8 @@ node scripts/super-user.mjs test someone@example.com
 
 ## Once: card payments
 
+For the partner who owns the Stripe account there is a guide of its own: [STRIPE_SETUP.md](./STRIPE_SETUP.md).
+
 1. In [dashboard.stripe.com](https://dashboard.stripe.com), switch to **test mode** (also called a sandbox).
 2. Open **Developers**, then **API keys**, and copy the **secret key**. It starts with `sk_test_`.
 3. In the Cloudflare dashboard, open **Workers & Pages**, `myser-test`, **Settings**, **Variables and Secrets**. Add one of type **Secret** with the name `STRIPE_SECRET_KEY`, paste the key, and choose **Deploy**. Never put it in a chat, a file or a screenshot.

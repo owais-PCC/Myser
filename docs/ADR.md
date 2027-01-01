@@ -563,6 +563,8 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 2027-01-01 · Accepted. Adds to ADR-042, which had only payments confirmed by hand and nothing that renews.
 
+Correction, 2027-01-01: the Stripe account is that of the owner's partner in Australia, who sets it up with [STRIPE_SETUP.md](./STRIPE_SETUP.md).
+
 **Decision.**
 - Cards are paid through the owner's Australian Stripe account. The customer enters the card on Stripe's page, and plans renew until cancelled. Payments by bank or wallet stay, confirmed by hand.
 - The first charge comes when the free month, or time already paid for, is over. Another plan shows its price before it is charged.
