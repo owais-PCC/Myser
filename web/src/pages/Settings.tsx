@@ -70,16 +70,17 @@ export function Settings() {
         <div><p className="font-medium">{me.name}</p><p className="text-muted-foreground wrap-anywhere">{me.email}</p></div>
         <Button variant="outline" onClick={() => void signOut(client)}>Sign out</Button>
       </Card>
-      <Card className="grid gap-3 p-5 text-sm">
-        <h2 className="font-semibold">Delete</h2>
-        <p className="text-muted-foreground">Deleting is permanent and can’t be undone.</p>
-        <div className="flex flex-wrap gap-2">
+      {/* Closed, so that nobody ends up here by accident. */}
+      <details className="mt-6 text-sm">
+        <summary className="w-fit cursor-pointer rounded-md px-5 py-2 text-muted-foreground">Delete books or login</summary>
+        <p className="px-5 pt-3 text-muted-foreground">Deleting is permanent and can’t be undone.</p>
+        <div className="flex flex-wrap gap-2 px-5 pt-3">
           {entity.role === 'owner' && <Button variant="destructive" onClick={() => { remove.reset(); setDeleting('entity'); }}>Delete {entity.name}</Button>}
           <Button variant="destructive" onClick={() => { remove.reset(); setDeleting('me'); }}>Delete my login</Button>
         </div>
-      </Card>
+      </details>
       {deleting && (
-        <Confirm title={deleting === 'me' ? 'Delete your login?' : `Delete ${entity.name}?`} action="Delete permanently" busy={remove.isPending} error={remove.error}
+        <Confirm title={deleting === 'me' ? 'Delete your login?' : `Delete ${entity.name}?`} action="Delete permanently" busy={remove.isPending} error={remove.error} word={deleting === 'me' ? 'delete' : entity.name}
           onConfirm={() => remove.mutate()} onClose={() => setDeleting(undefined)}>
           {deleting === 'me' ? 'This also deletes every set of books that only you can open, with all transactions and receipts.' : 'This deletes all its accounts, transactions and receipts for everyone who can open it.'}
         </Confirm>

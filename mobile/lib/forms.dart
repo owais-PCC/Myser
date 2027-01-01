@@ -99,28 +99,46 @@ class SubPage extends StatelessWidget {
 }
 
 /// Asks first, then does it. Returns whether it was done.
-Future<bool> confirm(BuildContext context, {required String title, required String text, required String action, required Future<void> Function() run, bool danger = true}) async =>
-    await showDialog<bool>(context: context, builder: (_) => _Confirm(title, text, action, run, danger)) ?? false;
+/// With `word`, the button only works once that is typed. For what can never be brought back.
+Future<bool> confirm(BuildContext context, {required String title, required String text, required String action, required Future<void> Function() run, bool danger = true, String? word}) async =>
+    await showDialog<bool>(context: context, builder: (_) => _Confirm(title, text, action, run, danger, word)) ?? false;
 
 class _Confirm extends ConsumerStatefulWidget {
-  const _Confirm(this.title, this.text, this.action, this.run, this.danger);
+  const _Confirm(this.title, this.text, this.action, this.run, this.danger, this.word);
   final String title, text, action;
   final Future<void> Function() run;
   final bool danger;
+  final String? word;
 
   @override
   ConsumerState<_Confirm> createState() => _ConfirmState();
 }
 
 class _ConfirmState extends ConsumerState<_Confirm> with Working {
+  final _typed = TextEditingController();
+  bool get _sure => widget.word == null || _typed.text.trim().toLowerCase() == widget.word!.trim().toLowerCase();
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [Text(widget.text), Failure(error)]),
+    scrollable: true, title: Text(widget.title),
+    content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+      Text(widget.text),
+      if (widget.word case final word?) ...[
+        Text('Type “$word” to confirm.'),
+        TextField(controller: _typed, enabled: !busy, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(border: noLabel, hintText: word), onChanged: (_) => setState(() {})),
+      ],
+      Failure(error),
+    ]),
     actions: [
       TextButton(onPressed: busy ? null : () => Navigator.pop(context, false), child: const Text('Cancel')),
       TextButton(
-        onPressed: busy ? null : () async {
+        onPressed: busy || !_sure ? null : () async {
           if (await work(widget.run) && context.mounted) Navigator.pop(context, true);
         },
         style: TextButton.styleFrom(foregroundColor: widget.danger ? Theme.of(context).colorScheme.error : null),

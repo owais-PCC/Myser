@@ -41,7 +41,6 @@ class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final entity = ref.watch(entityProvider);
     final me = ref.watch(meProvider).value;
-    final danger = OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error);
     return SubPage(
       title: 'Settings',
       child: ListView(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 32), children: [
@@ -51,22 +50,53 @@ class SettingsPage extends ConsumerWidget {
             if (entity.isBusiness) _Business(entity),
             if (entity.isBusiness && entity.taxRegistered) _Rates(entity),
             _Members(entity, me?.id, onLeft: () => _left(context, ref, 'You left ${entity.name}')),
-            Section(title: 'Delete', padded: true, children: [
-              const Text('Deleting is permanent and can’t be undone.'),
-              const SizedBox(height: 14),
-              if (entity.role == Role.owner)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: OutlinedButton(style: danger, child: Text('Delete ${entity.name}'), onPressed: () async {
-                    final gone = await confirm(context, title: 'Delete ${entity.name}?', text: 'This deletes all its accounts, transactions and receipts for everyone who can open it.', action: 'Delete permanently', run: () => ref.read(apiProvider).entities.deleteEntity(entityId: entity.id));
-                    if (gone && context.mounted) _left(context, ref, '${entity.name} was deleted');
-                  }),
+            // Out of the way: nobody should end up here by accident.
+            Padding(
+              padding: const EdgeInsets.only(top: 48),
+              child: Center(
+                child: TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant),
+                  onPressed: () => openPage<void>(context, _DeletePage(onLeft: (message) => _left(context, ref, message))), child: const Text('Delete books or login'),
                 ),
-              OutlinedButton(style: danger, child: const Text('Delete my login'), onPressed: () async {
-                final gone = await confirm(context, title: 'Delete your login?', text: 'This also deletes every set of books that only you can open, with all transactions and receipts.', action: 'Delete permanently', run: ref.read(apiProvider).me.deleteMe);
-                if (gone) await ref.read(sessionProvider.notifier).signOut();
-              }),
-            ]),
+              ),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Both need something typed, because neither can be undone.
+class _DeletePage extends ConsumerWidget {
+  const _DeletePage({required this.onLeft});
+  final ValueChanged<String> onLeft;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entity = ref.watch(entityProvider);
+    Widget item(String title, String text, String button, VoidCallback onPressed, int order) => Section(title: title, order: order, padded: true, children: [
+      Text(text),
+      const SizedBox(height: 14),
+      OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error), onPressed: onPressed, child: Text(button)),
+    ]);
+    final books = 'This deletes all accounts, transactions and receipts in ${entity.name}, for everyone who can open it.';
+    const login = 'This also deletes every set of books that only you can open, with all transactions and receipts.';
+    return SubPage(
+      title: 'Delete',
+      child: ListView(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 32), children: [
+        Narrow(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 8), child: Text('Deleting is permanent and can’t be undone.')),
+            if (entity.role == Role.owner)
+              item(entity.name, books, 'Delete these books', () async {
+                final gone = await confirm(context, title: 'Delete ${entity.name}?', text: books, action: 'Delete permanently', word: entity.name, run: () => ref.read(apiProvider).entities.deleteEntity(entityId: entity.id));
+                if (gone) onLeft('${entity.name} was deleted');
+              }, 0),
+            item('Your login', login, 'Delete my login', () async {
+              final session = ref.read(sessionProvider.notifier);
+              if (await confirm(context, title: 'Delete your login?', text: login, action: 'Delete permanently', word: 'delete', run: ref.read(apiProvider).me.deleteMe)) await session.signOut();
+            }, 1),
           ]),
         ),
       ]),

@@ -147,6 +147,28 @@ void main() {
     expect(body, containsPair('type', 'invoice'));
   });
 
+  testWidgets('books are only deleted after typing their name', (tester) async {
+    final fake = Recorded();
+    await open(tester, fake);
+    await tap(tester, dock('More'));
+    await tap(tester, find.text('Settings and members'));
+    expect(find.textContaining('Delete my login'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Delete books or login'), 200, scrollable: find.byType(Scrollable).last);
+    await tap(tester, find.text('Delete books or login'));
+    await tap(tester, find.text('Delete these books'));
+    await tap(tester, find.text('Delete permanently'));
+    expect(fake.sent, isEmpty);
+    await tester.enterText(find.byType(TextField).last, 'hom');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Delete permanently'));
+    expect(fake.sent, isEmpty);
+    await tester.enterText(find.byType(TextField).last, 'home ');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Delete permanently'));
+    expect(fake.sent.single.method, 'DELETE');
+    expect(find.text('Settings'), findsNothing);
+  });
+
   for (final (size, scale) in [(const Size(320, 568), 1.0), (const Size(360, 740), 2.0)]) {
     testWidgets('every page fits at ${size.width} wide with text at $scale', (tester) async {
       await open(tester, Recorded(), size: size, text: scale);
