@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart' hide Fake;
 import 'package:material_ui/material_ui.dart';
+import 'package:myserly/screens/document.dart';
 import 'package:myserly/api/myser_api.dart' hide Problem;
 import 'package:myserly/main.dart';
 import 'package:myserly/paper.dart';
@@ -132,11 +133,38 @@ void main() {
     expect(find.text('Added by'), findsOneWidget);
   });
 
+  testWidgets('an estimate is accepted and becomes an invoice', (tester) async {
+    final fake = Recorded();
+    await open(tester, fake);
+    await tap(tester, dock('More'));
+    await tap(tester, find.text('Harbour Coffee'));
+    await tap(tester, dock('Invoices'));
+    await tap(tester, find.text('Estimates'));
+    expect(dock('New estimate'), findsOneWidget);
+    expect(find.text('Waiting'), findsOneWidget);
+    await tap(tester, find.textContaining('EST-0001'));
+    expect(find.text('Valid until'), findsOneWidget);
+    expect(find.text('Amount due'), findsNothing);
+    expect(find.text('Record payment'), findsNothing);
+    Future<void> press(String label) async {
+      await tester.scrollUntilVisible(find.text(label), 120, scrollable: find.descendant(of: find.byType(DocumentPage), matching: find.byType(Scrollable)).first);
+      await tap(tester, find.text(label));
+    }
+    await press('Accepted');
+    expect([fake.sent.single.method, jsonDecode(fake.sent.single.body)], ['PUT', {'answer': 'accepted'}]);
+    await press('Make invoice');
+    expect(find.text('New invoice'), findsOneWidget);
+    expect(find.textContaining('Filled in from estimate EST-0001'), findsOneWidget);
+    await tap(tester, find.text('Save draft'));
+    final body = jsonDecode(fake.sent.last.body) as Map<String, Object?>;
+    expect(body, allOf(containsPair('type', 'invoice'), containsPair('estimate_id', '01MB7K9K98G0X4JWYM8S8MNMZZ'), containsPair('lines', isNotEmpty)));
+  });
+
   testWidgets('a business adds everything from one menu', (tester) async {
     await open(tester, Recorded());
     await tap(tester, dock('More'));
     await tap(tester, find.text('Harbour Coffee'));
-    for (final (item, shown) in [('Bill', 'New bill'), ('Pay a bill', 'Unpaid bills'), ('Receive payment', 'Unpaid invoices'), ('Credit note', 'New credit note'), ('Contact', 'Add contact')]) {
+    for (final (item, shown) in [('Estimate', 'New estimate'), ('Bill', 'New bill'), ('Pay a bill', 'Unpaid bills'), ('Receive payment', 'Unpaid invoices'), ('Credit note', 'New credit note'), ('Contact', 'Add contact')]) {
       await tap(tester, dock('Add something new'));
       await tester.ensureVisible(find.text(item));
       await tap(tester, find.text(item));

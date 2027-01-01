@@ -44,7 +44,8 @@ Future<Uint8List> paper(Document doc, {required Entity entity, Contact? contact,
   final taxed = doc.lines.any((l) => l.taxRateId != null);
   final taxNumber = entity.country == 'AU' ? 'ABN' : 'Tax number';
   // In Australia the official name of a credit note with GST is an adjustment note.
-  final title = !entity.taxRegistered ? w.one : credits == null ? 'Tax invoice' : entity.country == 'AU' ? 'Adjustment note (credit)' : w.one;
+  final estimate = doc.type == DocumentType.estimate;
+  final title = estimate || !entity.taxRegistered ? w.one : credits == null ? 'Tax invoice' : entity.country == 'AU' ? 'Adjustment note (credit)' : w.one;
   final state = doc.state == DocumentState.draft ? ' (draft)' : doc.state == DocumentState.void2 ? ' (void)' : '';
 
   /// Names and addresses may be in Urdu or Arabic.
@@ -78,7 +79,7 @@ Future<Uint8List> paper(Document doc, {required Entity entity, Contact? contact,
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(credits == null ? 'Bill to' : 'To', style: grey), say(doc.contactName, style: strong), //
+            Text(credits == null && !estimate ? 'Bill to' : 'To', style: grey), say(doc.contactName, style: strong), //
             if (contact?.address case final address?) say(address, style: grey),
             if (contact?.taxNumber case final number?) Text('$taxNumber: $number', style: grey),
           ]),
@@ -88,7 +89,8 @@ Future<Uint8List> paper(Document doc, {required Entity entity, Contact? contact,
           width: 190,
           child: Column(children: [
             pair('Number', doc.number ?? 'On issuing'), pair('Date', showDate(doc.issueDate)), //
-            if (credits == null) pair('Due', showDate(doc.dueDate)) else if (doc.correctsNumber case final number?) pair('For ${words(credits).lower}', number),
+            if (doc.estimateNumber case final number?) pair('Estimate', number),
+            if (credits == null) pair(estimate ? 'Valid until' : 'Due', showDate(doc.dueDate)) else if (doc.correctsNumber case final number?) pair('For ${words(credits).lower}', number),
           ]),
         ),
       ]),
@@ -117,7 +119,7 @@ Future<Uint8List> paper(Document doc, {required Entity entity, Contact? contact,
             for (final t in taxesOf(doc, rates)) pair(t.name, exactMoney(t.minor, currency)),
             pair('Total ($currency)', exactMoney(doc.totalMinor.value, currency), style: strong),
             for (final (label, minor) in settledOf(doc)) pair(label, exactMoney(-minor, currency)),
-            if (state.isEmpty) pair(credits == null ? 'Amount due' : 'Credit left', exactMoney(doc.dueMinor.value, currency), style: strong.copyWith(fontSize: 13), line: true),
+            if (state.isEmpty && !estimate) pair(credits == null ? 'Amount due' : 'Credit left', exactMoney(doc.dueMinor.value, currency), style: strong.copyWith(fontSize: 13), line: true),
           ]),
         ),
       ]),

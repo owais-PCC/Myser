@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CreditCard, FileText, HandCoins, ReceiptText, Repeat, Undo2, UserPlus, WalletCards } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ClipboardList, CreditCard, FileText, HandCoins, ReceiptText, Repeat, Undo2, UserPlus, WalletCards } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useBooks } from '@/api/queries';
@@ -27,6 +27,7 @@ export function NewMenu({ onClose }: { onClose: () => void }) {
       { label: 'Vendor credit', text: 'Also called a debit note', icon: Undo2, to: 'bills/credits/new' },
     ] },
     { title: 'Money in', items: [
+      { label: 'Estimate', text: 'Also called a quote', icon: ClipboardList, to: 'invoices/estimates/new' },
       { label: 'Invoice', text: 'Ask a customer to pay you', icon: FileText, to: 'invoices/new' },
       { label: 'Receive payment', text: 'A customer paid an invoice', icon: HandCoins, to: 'invoices?state=unpaid' },
       { label: 'Income', text: 'Paid on the spot, no invoice', icon: ArrowDownLeft, form: 'income' },

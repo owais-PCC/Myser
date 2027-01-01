@@ -4,7 +4,8 @@ enum DocumentTypeValue {
   invoice("invoice"),
   bill("bill"),
   creditNote("credit_note"),
-  vendorCredit("vendor_credit");
+  vendorCredit("vendor_credit"),
+  estimate("estimate");
 
   const DocumentTypeValue(this.value);
   final String value;
@@ -16,6 +17,7 @@ sealed class DocumentType {
   static const bill = DocumentTypeKnown(DocumentTypeValue.bill);
   static const creditNote = DocumentTypeKnown(DocumentTypeValue.creditNote);
   static const vendorCredit = DocumentTypeKnown(DocumentTypeValue.vendorCredit);
+  static const estimate = DocumentTypeKnown(DocumentTypeValue.estimate);
   factory DocumentType.fromJson(Object? json) {
     if (!(json is String)) {
       throw ArgumentError.value(json, "DocumentType");

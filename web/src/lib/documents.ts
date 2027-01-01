@@ -13,11 +13,13 @@ export const WORDS: Record<DocumentType, Words> = {
   bill: { one: 'Bill', lower: 'bill', many: 'Bills', contact: 'Vendor', issue: 'Record bill', path: 'bills', sale: false, credit: 'vendor_credit' },
   credit_note: { one: 'Credit note', lower: 'credit note', many: 'Credit notes', contact: 'Customer', issue: 'Issue credit note', path: 'invoices/credits', sale: true, credits: 'invoice' },
   vendor_credit: { one: 'Vendor credit', lower: 'vendor credit', many: 'Vendor credits', contact: 'Vendor', issue: 'Record credit', path: 'bills/credits', sale: false, credits: 'bill' },
+  estimate: { one: 'Estimate', lower: 'estimate', many: 'Estimates', contact: 'Customer', issue: '', path: 'invoices/estimates', sale: true },
 };
 
-const STATES: Record<DocumentSummary['state'], string> = { draft: 'Draft', open: 'Unpaid', overdue: 'Overdue', paid: 'Paid', void: 'Void' };
+const STATES: Record<DocumentSummary['state'], string> = { draft: 'Draft', open: 'Unpaid', overdue: 'Overdue', paid: 'Paid', void: 'Void', accepted: 'Accepted', declined: 'Declined', expired: 'Expired', invoiced: 'Invoiced' };
 const CREDIT_STATES = { ...STATES, open: 'Available', paid: 'Used up' };
-export const stateLabel = ({ type, state }: Pick<DocumentSummary, 'type' | 'state'>) => (WORDS[type].credits ? CREDIT_STATES : STATES)[state];
+const ESTIMATE_STATES = { ...STATES, open: 'Waiting' };
+export const stateLabel = ({ type, state }: Pick<DocumentSummary, 'type' | 'state'>) => (type === 'estimate' ? ESTIMATE_STATES : WORDS[type].credits ? CREDIT_STATES : STATES)[state];
 
 /** Whether paying it brings money in. Paying back a credit goes the other way. */
 export const paysIn = (type: DocumentType) => type === 'invoice' || type === 'vendor_credit';

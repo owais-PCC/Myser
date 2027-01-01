@@ -12,10 +12,10 @@ class DocumentSummary {
     /// ULID
     required this.id,
 
-    /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+    /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
     required this.type,
 
-    /// Calculated from the payments and the due date.
+    /// Calculated from the payments and the due date. An estimate is open, accepted, declined, expired or invoiced.
     required this.state,
     required this.number,
 
@@ -82,10 +82,10 @@ class DocumentSummary {
   /// ULID
   final Id id;
 
-  /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+  /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
   final DocumentType type;
 
-  /// Calculated from the payments and the due date.
+  /// Calculated from the payments and the due date. An estimate is open, accepted, declined, expired or invoiced.
   final DocumentSummaryState state;
 
   final String? number;

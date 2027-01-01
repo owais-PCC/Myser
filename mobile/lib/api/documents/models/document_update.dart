@@ -6,17 +6,17 @@ import 'document_line_input.dart';
 
 class DocumentUpdate {
   const DocumentUpdate({
-    /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+    /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
     required this.type,
 
     /// ULID
     required this.contactId,
 
-    /// Left out of an invoice, it is chosen on issuing. For a bill, the vendor's own number.
+    /// Left out of an invoice, it is chosen on issuing. Left out of an estimate, it is chosen on saving. For a bill, the vendor's own number.
     this.number,
     required this.issueDate,
 
-    /// Required for an invoice or bill. Credits don't have one.
+    /// Required for an invoice or bill, and for an estimate, where it is the last day it is valid. Credits don't have one.
     this.dueDate,
 
     /// The invoice or bill a credit is about.
@@ -56,18 +56,18 @@ class DocumentUpdate {
     );
   }
 
-  /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+  /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
   final DocumentType type;
 
   /// ULID
   final Id contactId;
 
-  /// Left out of an invoice, it is chosen on issuing. For a bill, the vendor's own number.
+  /// Left out of an invoice, it is chosen on issuing. Left out of an estimate, it is chosen on saving. For a bill, the vendor's own number.
   final String? number;
 
   final String issueDate;
 
-  /// Required for an invoice or bill. Credits don't have one.
+  /// Required for an invoice or bill, and for an estimate, where it is the last day it is valid. Credits don't have one.
   final String? dueDate;
 
   /// The invoice or bill a credit is about.

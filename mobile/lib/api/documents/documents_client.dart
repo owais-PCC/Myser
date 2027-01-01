@@ -8,6 +8,7 @@ import '../http_request_options.dart';
 import '../me/models/id.dart' as models show Id;
 import '../recurring/models/transaction.dart' as models show Transaction;
 import '../reports/models/document_type.dart' as models show DocumentType;
+import 'models/answer_estimate_request.dart' as models show AnswerEstimateRequest;
 import 'models/apply_credit_request.dart' as models show ApplyCreditRequest;
 import 'models/document.dart' as models show Document;
 import 'models/document_input.dart' as models show DocumentInput;
@@ -46,9 +47,9 @@ class DocumentsClient {
     return entries.join('&');
   }
 
-  /// List invoices or bills
+  /// List invoices, bills, credits or estimates
   ///
-  /// Newest issue date first. Void ones stay in the list.
+  /// Newest issue date first. Void ones stay in the list. Estimates have states of their own, from `open` on. The others are for everything else.
   Future<models.ListDocumentsResponse200> listDocuments({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -128,7 +129,7 @@ class DocumentsClient {
     });
   }
 
-  /// Save a draft invoice or bill (bookkeeper)
+  /// Save a draft invoice, bill or credit, or an estimate (bookkeeper)
   Future<models.Document> createDocument({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -190,7 +191,7 @@ class DocumentsClient {
     });
   }
 
-  /// Get an invoice or bill
+  /// Get an invoice, bill, credit or estimate
   Future<models.Document> getDocument({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -255,9 +256,9 @@ class DocumentsClient {
     });
   }
 
-  /// Replace a draft (bookkeeper)
+  /// Replace a draft or an estimate (bookkeeper)
   ///
-  /// Fails with `changed_meanwhile` if `revision` is not the latest, and with `wrong_kind` once it is issued.
+  /// Fails with `changed_meanwhile` if `revision` is not the latest, and with `wrong_kind` once it is issued, or once an invoice was made from the estimate. A changed estimate waits for an answer again.
   Future<models.Document> updateDocument({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -325,7 +326,7 @@ class DocumentsClient {
     });
   }
 
-  /// Delete a draft (bookkeeper)
+  /// Delete a draft, or an estimate without an invoice (bookkeeper)
   Future<void> deleteDraft({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -385,6 +386,77 @@ class DocumentsClient {
       throw http.ClientException('HTTP $_status', _url);
     }
     await response.stream.drain<void>();
+  }
+
+  /// Record what the customer said about an estimate (bookkeeper)
+  ///
+  /// Null takes the answer back. Fails with `wrong_kind` once an invoice was made from it.
+  Future<models.Document> answerEstimate({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/v1"},
+      ],
+      "openapi.security": [
+        {"session": []},
+        {"bearer": []},
+      ],
+      "openapi.securitySchemes": {
+        "session": {
+          "type": "apiKey",
+          "name": "__Secure-myser.session_token",
+          "in": "cookie",
+          "description": "Web. HTTP-only cookie set by Better Auth; without the `__Secure-` prefix on local http. Changes sent with a cookie must come from the web app's own origin.\n",
+        },
+        "bearer": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "Mobile. The token Better Auth returns in the `set-auth-token` header at sign-in.",
+        },
+      },
+    },
+    Future<void>? abortTrigger,
+    HttpRequestOptions? options,
+    required models.Id entityId,
+    required models.Id documentId,
+    required models.AnswerEstimateRequest body,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent((entityId.toJson()).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent((documentId.toJson()).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _base = baseUrl.toString().replaceFirst(RegExp(r'/+$'), '');
+    var _url = Uri.parse(
+      _base +
+          ("/entities/" +
+              Uri.encodeComponent((entityId.toJson()).toString()) +
+              "/documents/" +
+              Uri.encodeComponent((documentId.toJson()).toString()) +
+              "/answer"),
+    );
+    final request = http.AbortableRequest("PUT", _url, abortTrigger: abortTrigger);
+    request.bodyBytes = convert.utf8.encode(convert.jsonEncode(body));
+    request.headers.addAll(
+      <String, Object?>{
+        ...?options?.headers,
+        'Accept': "application/json",
+        'Content-Type': "application/json",
+      }.map((key, value) => MapEntry(key, value.toString())),
+    );
+    if (options?.followRedirects case final value?) request.followRedirects = value;
+    if (options?.maxRedirects case final value?) request.maxRedirects = value;
+    prepareRequest?.call(request, extra);
+    final response = await _transport.send(request);
+    final _status = response.statusCode;
+    if (!(_status == 200)) {
+      await response.stream.listen(null).cancel();
+      throw http.ClientException('HTTP $_status', _url);
+    }
+    return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      final Object? value = convert.jsonDecode(text);
+      return models.Document.fromJson(value as Map<String, Object?>);
+    });
   }
 
   /// Issue a draft (bookkeeper)
@@ -464,7 +536,7 @@ class DocumentsClient {
 
   /// Cancel an issued invoice or bill (bookkeeper)
   ///
-  /// Reverses its posting on the same date. The number stays used. Fails with `has_payments` until its payments and credits are removed. Repeating it changes nothing.
+  /// Reverses its posting on the same date. It stays in the list as `void` and its number stays used. Fails with `has_payments` once anything was paid or credited on it: correct it with a credit instead. Repeating it changes nothing.
   Future<models.Document> voidDocument({
     Map<String, Object?> extra = const {
       "openapi.servers": [

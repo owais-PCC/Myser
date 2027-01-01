@@ -310,7 +310,7 @@ export async function purge(env: Pick<Env, 'FILES'>, db: Db, entityId: string): 
     await env.FILES.delete(objects.map((o) => o.key));
   }
   const tables = [
-    t.allocations, t.documentLines, t.documents, t.recurringOccurrences, t.recurringRules, t.attachments, t.entryItems, t.journalLines, t.journalEntries, t.files, t.budgets, t.accounts, t.contacts,
+    t.allocations, t.documentLines, t.documents, t.estimateLines, t.estimates, t.recurringOccurrences, t.recurringRules, t.attachments, t.entryItems, t.journalLines, t.journalEntries, t.files, t.budgets, t.accounts, t.contacts,
     t.taxRates, t.entityInvites, t.entityMembers, t.operations, t.auditLog,
   ];
   await commit(db, [

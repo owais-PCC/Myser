@@ -29,7 +29,7 @@ export function Segments<T extends string>({ label, value, options, onChange, cl
     <fieldset className={cn('flex rounded-full bg-foreground/6 p-1', className)}>
       <legend className="sr-only">{label}</legend>
       {options.map((o) => (
-        <label key={o.value} className="flex-1 cursor-pointer rounded-full px-4 py-1.5 text-center transition-colors duration-200 text-sm font-medium whitespace-nowrap text-muted-foreground has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-accent-foreground">
+        <label key={o.value} className="flex-1 cursor-pointer rounded-full px-2.5 py-1.5 sm:px-4 text-center transition-colors duration-200 text-sm font-medium whitespace-nowrap text-muted-foreground has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-accent-foreground">
           <input type="radio" className="sr-only" name={label} checked={o.value === value} onChange={() => onChange(o.value)} />
           {o.label}
         </label>

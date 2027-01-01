@@ -52,6 +52,7 @@ class NewMenu extends ConsumerWidget {
         item(Icons.undo_rounded, 'Vendor credit', 'Also called a debit note', () => open(const DocumentEdit(type: DocumentType.vendorCredit))),
       ]),
       group('Money in', [
+        item(Icons.request_quote_outlined, 'Estimate', 'Also called a quote', () => open(const DocumentEdit(type: DocumentType.estimate))),
         item(Icons.description_outlined, 'Invoice', 'Ask a customer to pay you', () => open(const DocumentEdit(type: DocumentType.invoice))),
         item(Icons.payments_outlined, 'Receive payment', 'A customer paid an invoice', () => open(const UnpaidPage(DocumentType.invoice))),
         item(Icons.south_west_rounded, 'Income', 'Paid on the spot, no invoice', () => open(const AddScreen(kind: EntryKind.income), full: true)),

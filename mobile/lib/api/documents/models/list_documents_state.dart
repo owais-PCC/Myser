@@ -5,7 +5,12 @@ enum ListDocumentsStateValue {
   unpaid("unpaid"),
   overdue("overdue"),
   paid("paid"),
-  void2("void");
+  void2("void"),
+  open("open"),
+  accepted("accepted"),
+  declined("declined"),
+  expired("expired"),
+  invoiced("invoiced");
 
   const ListDocumentsStateValue(this.value);
   final String value;
@@ -18,6 +23,11 @@ sealed class ListDocumentsState {
   static const overdue = ListDocumentsStateKnown(ListDocumentsStateValue.overdue);
   static const paid = ListDocumentsStateKnown(ListDocumentsStateValue.paid);
   static const void2 = ListDocumentsStateKnown(ListDocumentsStateValue.void2);
+  static const open = ListDocumentsStateKnown(ListDocumentsStateValue.open);
+  static const accepted = ListDocumentsStateKnown(ListDocumentsStateValue.accepted);
+  static const declined = ListDocumentsStateKnown(ListDocumentsStateValue.declined);
+  static const expired = ListDocumentsStateKnown(ListDocumentsStateValue.expired);
+  static const invoiced = ListDocumentsStateKnown(ListDocumentsStateValue.invoiced);
   factory ListDocumentsState.fromJson(Object? json) {
     if (!(json is String)) {
       throw ArgumentError.value(json, "ListDocumentsState");

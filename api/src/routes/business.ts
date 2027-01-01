@@ -4,6 +4,8 @@ import * as z from 'zod';
 import { agedReport, balanceSheet, taxReport, trialBalance } from '../repo/business-reports.ts';
 import * as contacts from '../repo/contacts.ts';
 import * as documents from '../repo/documents.ts';
+import * as estimates from '../repo/estimates.ts';
+import { invalid } from '../lib/errors.ts';
 import * as tax from '../repo/tax.ts';
 import { field, pageFields, readBody, readQuery, readWrite, scopeFor, type AppEnv } from './http.ts';
 
@@ -29,7 +31,7 @@ const taxRateInput = z.strictObject({
 });
 const taxRateUpdate = z.strictObject({ name: field.text(50).min(1).optional(), archived: z.boolean().optional() }).refine(notEmpty, 'Nothing to change');
 
-const documentType = z.enum(['invoice', 'bill', 'credit_note', 'vendor_credit']);
+const documentType = z.enum(['invoice', 'bill', 'credit_note', 'vendor_credit', 'estimate']);
 const documentFields = {
   type: documentType,
   contact_id: field.id,
@@ -48,11 +50,11 @@ const documentFields = {
   })).min(1).max(50),
 };
 const revision = z.int().min(1);
-const documentInput = z.strictObject(documentFields);
+const documentInput = z.strictObject({ ...documentFields, estimate_id: field.id.nullable().optional() });
 const documentUpdate = z.strictObject({ ...documentFields, revision });
 const documentQuery = z.object({
   type: documentType,
-  state: z.enum(documents.DOCUMENT_FILTERS).optional(),
+  state: z.enum([...documents.DOCUMENT_FILTERS, ...estimates.ESTIMATE_FILTERS]).optional(),
   contact_id: field.id.optional(),
   q: field.text(100).optional(),
   cursor: pageFields.cursor,
@@ -68,6 +70,11 @@ const paymentInput = z.strictObject({
 });
 
 const onDate = z.object({ date: field.date });
+
+const among = <S extends string>(states: readonly S[], state: string | undefined): S | undefined => {
+  if (state !== undefined && !states.includes(state as S)) throw invalid('state', `Must be one of ${states.join(', ')}`);
+  return state as S | undefined;
+};
 
 export const business = new Hono<AppEnv>()
   .get('/contacts', async (c) => c.json({ data: await contacts.listContacts(scopeFor(c, 'viewer')) }))
@@ -90,19 +97,36 @@ export const business = new Hono<AppEnv>()
     return c.json(await tax.updateTaxRate(s, c.req.param('id'), await readBody(c, taxRateUpdate)));
   })
 
-  .get('/documents', async (c) => c.json(await documents.listDocuments(scopeFor(c, 'viewer'), readQuery(c, documentQuery))))
+  // Estimates are kept apart from what is in the ledger, but the apps see them as one more kind of document.
+  .get('/documents', async (c) => {
+    const s = scopeFor(c, 'viewer');
+    const { type, state, ...q } = readQuery(c, documentQuery);
+    return c.json(type === 'estimate' ? await estimates.listEstimates(s, { ...q, state: among(estimates.ESTIMATE_FILTERS, state) })
+      : await documents.listDocuments(s, { ...q, type, state: among(documents.DOCUMENT_FILTERS, state) }));
+  })
   .post('/documents', async (c) => {
     const s = scopeFor(c, 'bookkeeper');
-    return c.json(await documents.createDocument(s, ...(await readWrite(c, documentInput))), 201);
+    const [{ type, ...body }, op] = await readWrite(c, documentInput);
+    return c.json(type === 'estimate' ? await estimates.createEstimate(s, { ...body, type }, op) : await documents.createDocument(s, { ...body, type }, op), 201);
   })
-  .get('/documents/:id', async (c) => c.json(await documents.getDocument(scopeFor(c, 'viewer'), c.req.param('id'))))
+  .get('/documents/:id', async (c) => {
+    const s = scopeFor(c, 'viewer');
+    return c.json((await estimates.getEstimate(s, c.req.param('id'))) ?? (await documents.getDocument(s, c.req.param('id'))));
+  })
   .put('/documents/:id', async (c) => {
     const s = scopeFor(c, 'bookkeeper');
-    return c.json(await documents.updateDocument(s, c.req.param('id'), await readBody(c, documentUpdate)));
+    const { type, ...body } = await readBody(c, documentUpdate);
+    return c.json(type === 'estimate' ? await estimates.updateEstimate(s, c.req.param('id'), { ...body, type }) : await documents.updateDocument(s, c.req.param('id'), { ...body, type }));
   })
   .delete('/documents/:id', async (c) => {
-    await documents.deleteDraft(scopeFor(c, 'bookkeeper'), c.req.param('id'));
+    const s = scopeFor(c, 'bookkeeper');
+    if (!(await estimates.deleteEstimate(s, c.req.param('id')))) await documents.deleteDraft(s, c.req.param('id'));
     return c.body(null, 204);
+  })
+  .put('/documents/:id/answer', async (c) => {
+    const s = scopeFor(c, 'bookkeeper');
+    const { answer } = await readBody(c, z.strictObject({ answer: z.enum(['accepted', 'declined']).nullable() }));
+    return c.json(await estimates.answerEstimate(s, c.req.param('id'), answer));
   })
   .post('/documents/:id/issue', async (c) => {
     const s = scopeFor(c, 'bookkeeper');

@@ -747,12 +747,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List invoices or bills
-         * @description Newest issue date first. Void ones stay in the list.
+         * List invoices, bills, credits or estimates
+         * @description Newest issue date first. Void ones stay in the list. Estimates have states of their own, from `open` on. The others are for everything else.
          */
         get: operations["listDocuments"];
         put?: never;
-        /** Save a draft invoice or bill (bookkeeper) */
+        /** Save a draft invoice, bill or credit, or an estimate (bookkeeper) */
         post: operations["createDocument"];
         delete?: never;
         options?: never;
@@ -770,16 +770,39 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Get an invoice or bill */
+        /** Get an invoice, bill, credit or estimate */
         get: operations["getDocument"];
         /**
-         * Replace a draft (bookkeeper)
-         * @description Fails with `changed_meanwhile` if `revision` is not the latest, and with `wrong_kind` once it is issued.
+         * Replace a draft or an estimate (bookkeeper)
+         * @description Fails with `changed_meanwhile` if `revision` is not the latest, and with `wrong_kind` once it is issued, or once an invoice was made from the estimate. A changed estimate waits for an answer again.
          */
         put: operations["updateDocument"];
         post?: never;
-        /** Delete a draft (bookkeeper) */
+        /** Delete a draft, or an estimate without an invoice (bookkeeper) */
         delete: operations["deleteDraft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/documents/{documentId}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record what the customer said about an estimate (bookkeeper)
+         * @description Null takes the answer back. Fails with `wrong_kind` once an invoice was made from it.
+         */
+        put: operations["answerEstimate"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -822,7 +845,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel an issued invoice or bill (bookkeeper)
-         * @description Reverses its posting on the same date. The number stays used. Fails with `has_payments` until its payments and credits are removed. Repeating it changes nothing.
+         * @description Reverses its posting on the same date. It stays in the list as `void` and its number stays used. Fails with `has_payments` once anything was paid or credited on it: correct it with a credit instead. Repeating it changes nothing.
          */
         post: operations["voidDocument"];
         delete?: never;
@@ -1589,10 +1612,10 @@ export interface components {
             created_at: string;
         };
         /**
-         * @description A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+         * @description An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
          * @enum {string}
          */
-        DocumentType: "invoice" | "bill" | "credit_note" | "vendor_credit";
+        DocumentType: "invoice" | "bill" | "credit_note" | "vendor_credit" | "estimate";
         ContactInput: {
             name: string;
             is_customer?: boolean;
@@ -1680,17 +1703,19 @@ export interface components {
         DocumentInput: {
             type: components["schemas"]["DocumentType"];
             contact_id: components["schemas"]["Id"];
-            /** @description Left out of an invoice, it is chosen on issuing. For a bill, the vendor's own number. */
+            /** @description Left out of an invoice, it is chosen on issuing. Left out of an estimate, it is chosen on saving. For a bill, the vendor's own number. */
             number?: string | null;
             /** Format: date */
             issue_date: string;
             /**
              * Format: date
-             * @description Required for an invoice or bill. Credits don't have one.
+             * @description Required for an invoice or bill, and for an estimate, where it is the last day it is valid. Credits don't have one.
              */
             due_date?: string;
             /** @description The invoice or bill a credit is about. */
             corrects_id?: string | null;
+            /** @description The estimate an invoice is made from. One invoice each, unless that one was voided. */
+            estimate_id?: string | null;
             /**
              * @description Whether the unit prices include tax.
              * @default false
@@ -1702,13 +1727,13 @@ export interface components {
         DocumentUpdate: {
             type: components["schemas"]["DocumentType"];
             contact_id: components["schemas"]["Id"];
-            /** @description Left out of an invoice, it is chosen on issuing. For a bill, the vendor's own number. */
+            /** @description Left out of an invoice, it is chosen on issuing. Left out of an estimate, it is chosen on saving. For a bill, the vendor's own number. */
             number?: string | null;
             /** Format: date */
             issue_date: string;
             /**
              * Format: date
-             * @description Required for an invoice or bill. Credits don't have one.
+             * @description Required for an invoice or bill, and for an estimate, where it is the last day it is valid. Credits don't have one.
              */
             due_date?: string;
             /** @description The invoice or bill a credit is about. */
@@ -1727,10 +1752,10 @@ export interface components {
             id: components["schemas"]["Id"];
             type: components["schemas"]["DocumentType"];
             /**
-             * @description Calculated from the payments and the due date.
+             * @description Calculated from the payments and the due date. An estimate is open, accepted, declined, expired or invoiced.
              * @enum {string}
              */
-            state: "draft" | "open" | "overdue" | "paid" | "void";
+            state: "draft" | "open" | "overdue" | "paid" | "void" | "accepted" | "declined" | "expired" | "invoiced";
             number: string | null;
             contact_id: components["schemas"]["Id"];
             contact_name: string;
@@ -1749,10 +1774,10 @@ export interface components {
             id: components["schemas"]["Id"];
             type: components["schemas"]["DocumentType"];
             /**
-             * @description Calculated from the payments and the due date.
+             * @description Calculated from the payments and the due date. An estimate is open, accepted, declined, expired or invoiced.
              * @enum {string}
              */
-            state: "draft" | "open" | "overdue" | "paid" | "void";
+            state: "draft" | "open" | "overdue" | "paid" | "void" | "accepted" | "declined" | "expired" | "invoiced";
             number: string | null;
             contact_id: components["schemas"]["Id"];
             contact_name: string;
@@ -1800,6 +1825,13 @@ export interface components {
             /** @description The invoice or bill a credit is about. */
             corrects_id: string | null;
             corrects_number: string | null;
+            /** @description The estimate an invoice was made from. */
+            estimate_id: string | null;
+            estimate_number: string | null;
+            /** @description The invoice made from an estimate. */
+            invoice_id: string | null;
+            /** @description Null while that invoice is a draft. */
+            invoice_number: string | null;
             /** @description The journal entry */
             entry_id: string | null;
             created_by: string;
@@ -3479,7 +3511,7 @@ export interface operations {
                 /** @description Which kind. */
                 type: components["schemas"]["DocumentType"];
                 /** @description `unpaid` includes overdue ones. */
-                state?: "draft" | "unpaid" | "overdue" | "paid" | "void";
+                state?: "draft" | "unpaid" | "overdue" | "paid" | "void" | "open" | "accepted" | "declined" | "expired" | "invoiced";
                 contact_id?: components["schemas"]["Id"];
                 /** @description Text in the number or the contact. */
                 q?: string;
@@ -3626,6 +3658,41 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    answerEstimate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string|null} */
+                    answer: "accepted" | "declined" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
         };
     };
     issueDocument: {

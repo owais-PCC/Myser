@@ -9,7 +9,7 @@ import { PaymentDetails } from './Payment';
 import { TransactionDialog } from './TransactionDialog';
 import { CategoryIcon } from './ui/misc';
 
-const PAYMENTS = { invoice: 'Invoice payment', bill: 'Bill payment', credit_note: 'Refund paid', vendor_credit: 'Refund received' };
+const PAYMENTS: Record<Transaction['documents'][number]['type'], string> = { invoice: 'Invoice payment', bill: 'Bill payment', credit_note: 'Refund paid', vendor_credit: 'Refund received', estimate: '' };
 
 export function TransactionTable({ transactions, short }: { transactions: Transaction[]; /** Only what a narrow place has room for. */ short?: boolean }) {
   const { entity, accounts } = useBooks();

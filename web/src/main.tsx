@@ -53,7 +53,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Overview /> },
       { path: 'transactions', element: <Transactions /> },
-      ...(['invoice', 'bill', 'credit_note', 'vendor_credit'] as const).flatMap((type) => [
+      ...(['invoice', 'bill', 'credit_note', 'vendor_credit', 'estimate'] as const).flatMap((type) => [
         { path: WORDS[type].path, element: <Documents key={type} type={type} /> },
         { path: `${WORDS[type].path}/new`, element: <DocumentEdit key={type} type={type} /> },
         { path: `${WORDS[type].path}/:documentId`, element: <DocumentView type={type} /> },

@@ -14,13 +14,14 @@ Words words(DocumentType type) => switch (type) {
   DocumentType.bill => (one: 'Bill', lower: 'bill', many: 'Bills', contact: 'Vendor', issue: 'Record bill', sale: false, credits: null, credit: DocumentType.vendorCredit),
   DocumentType.creditNote => (one: 'Credit note', lower: 'credit note', many: 'Credit notes', contact: 'Customer', issue: 'Issue credit note', sale: true, credits: DocumentType.invoice, credit: null),
   DocumentType.vendorCredit => (one: 'Vendor credit', lower: 'vendor credit', many: 'Vendor credits', contact: 'Vendor', issue: 'Record credit', sale: false, credits: DocumentType.bill, credit: null),
+  DocumentType.estimate => (one: 'Estimate', lower: 'estimate', many: 'Estimates', contact: 'Customer', issue: '', sale: true, credits: null, credit: null),
   _ => (one: 'Invoice', lower: 'invoice', many: 'Invoices', contact: 'Customer', issue: 'Issue invoice', sale: true, credits: null, credit: DocumentType.creditNote),
 };
 
 /// `state` as the API writes it.
 String stateLabel(DocumentType type, String state) {
   final credit = words(type).credits != null;
-  return switch (state) { 'draft' => 'Draft', 'open' => credit ? 'Available' : 'Unpaid', 'overdue' => 'Overdue', 'paid' => credit ? 'Used up' : 'Paid', 'void' => 'Void', _ => state };
+  return switch (state) { 'draft' => 'Draft', 'open' => type == DocumentType.estimate ? 'Waiting' : credit ? 'Available' : 'Unpaid', 'overdue' => 'Overdue', 'paid' => credit ? 'Used up' : 'Paid', 'void' => 'Void', 'accepted' => 'Accepted', 'declined' => 'Declined', 'expired' => 'Expired', 'invoiced' => 'Invoiced', _ => state };
 }
 
 /// Whether paying it brings money in. Paying back a credit goes the other way.

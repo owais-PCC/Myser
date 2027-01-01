@@ -9,7 +9,7 @@ class DocumentCreditsItem {
     /// ULID
     required this.documentId,
 
-    /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+    /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
     required this.type,
     required this.number,
     required this.date,
@@ -43,7 +43,7 @@ class DocumentCreditsItem {
   /// ULID
   final Id documentId;
 
-  /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+  /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
   final DocumentType type;
 
   final String? number;

@@ -8,7 +8,7 @@ class AgedReport {
   const AgedReport({
     required this.date,
 
-    /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+    /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
     required this.type,
     required this.contacts,
 
@@ -48,7 +48,7 @@ class AgedReport {
 
   final String date;
 
-  /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+  /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
   final DocumentType type;
 
   final List<AgedReportContactsItem> contacts;

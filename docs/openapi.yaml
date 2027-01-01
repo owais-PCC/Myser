@@ -989,12 +989,13 @@ paths:
     get:
       tags: [Documents]
       operationId: listDocuments
-      summary: List invoices or bills
+      summary: List invoices, bills, credits or estimates
       description: >
-        Newest issue date first. Void ones stay in the list.
+        Newest issue date first. Void ones stay in the list. Estimates have states of their own, from
+        `open` on. The others are for everything else.
       parameters:
         - { name: type, in: query, required: true, description: 'Which kind.', schema: { $ref: '#/components/schemas/DocumentType' } }
-        - { name: state, in: query, description: '`unpaid` includes overdue ones.', schema: { type: string, enum: [draft, unpaid, overdue, paid, void] } }
+        - { name: state, in: query, description: '`unpaid` includes overdue ones.', schema: { type: string, enum: [draft, unpaid, overdue, paid, void, open, accepted, declined, expired, invoiced] } }
         - { name: contact_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
         - { name: q, in: query, description: 'Text in the number or the contact.', schema: { type: string, maxLength: 100 } }
         - $ref: '#/components/parameters/Cursor'
@@ -1009,7 +1010,7 @@ paths:
     post:
       tags: [Documents]
       operationId: createDocument
-      summary: Save a draft invoice or bill (bookkeeper)
+      summary: Save a draft invoice, bill or credit, or an estimate (bookkeeper)
       parameters:
         - { $ref: '#/components/parameters/IdempotencyKey' }
       requestBody:
@@ -1032,7 +1033,7 @@ paths:
     get:
       tags: [Documents]
       operationId: getDocument
-      summary: Get an invoice or bill
+      summary: Get an invoice, bill, credit or estimate
       responses:
         '200':
           description: OK
@@ -1042,10 +1043,11 @@ paths:
     put:
       tags: [Documents]
       operationId: updateDocument
-      summary: Replace a draft (bookkeeper)
+      summary: Replace a draft or an estimate (bookkeeper)
       description: >
         Fails with `changed_meanwhile` if `revision` is not the latest, and with `wrong_kind`
-        once it is issued.
+        once it is issued, or once an invoice was made from the estimate. A changed estimate waits for an
+        answer again.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/DocumentUpdate' } } }
@@ -1061,7 +1063,7 @@ paths:
     delete:
       tags: [Documents]
       operationId: deleteDraft
-      summary: Delete a draft (bookkeeper)
+      summary: Delete a draft, or an estimate without an invoice (bookkeeper)
       responses:
         '204':
           description: OK
@@ -1069,6 +1071,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /entities/{entityId}/documents/{documentId}/answer:
+    parameters:
+      - $ref: '#/components/parameters/EntityId'
+      - $ref: '#/components/parameters/DocumentId'
+    put:
+      tags: [Documents]
+      operationId: answerEstimate
+      summary: Record what the customer said about an estimate (bookkeeper)
+      description: Null takes the answer back. Fails with `wrong_kind` once an invoice was made from it.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [answer], properties: { answer: { type: string, nullable: true, enum: [accepted, declined, null] } } } } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
 
   /entities/{entityId}/documents/{documentId}/issue:
     parameters:
@@ -1966,7 +1990,7 @@ components:
         created_by: { type: string }
         created_at: { type: string, format: date-time }
 
-    DocumentType: { type: string, enum: [invoice, bill, credit_note, vendor_credit], description: 'A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.' }
+    DocumentType: { type: string, enum: [invoice, bill, credit_note, vendor_credit, estimate], description: 'An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.' }
     ContactInput:
       type: object
       required: [name]
@@ -2055,10 +2079,11 @@ components:
       properties:
         type: { $ref: '#/components/schemas/DocumentType' }
         contact_id: { $ref: '#/components/schemas/Id' }
-        number: { type: string, nullable: true, maxLength: 50, description: 'Left out of an invoice, it is chosen on issuing. For a bill, the vendor''s own number.' }
+        number: { type: string, nullable: true, maxLength: 50, description: 'Left out of an invoice, it is chosen on issuing. Left out of an estimate, it is chosen on saving. For a bill, the vendor''s own number.' }
         issue_date: { type: string, format: date }
-        due_date: { type: string, format: date, description: Required for an invoice or bill. Credits don't have one. }
+        due_date: { type: string, format: date, description: 'Required for an invoice or bill, and for an estimate, where it is the last day it is valid. Credits don''t have one.' }
         corrects_id: { type: string, nullable: true, description: The invoice or bill a credit is about. }
+        estimate_id: { type: string, nullable: true, description: 'The estimate an invoice is made from. One invoice each, unless that one was voided.' }
         tax_inclusive: { type: boolean, default: false, description: Whether the unit prices include tax. }
         notes: { type: string, nullable: true, maxLength: 2000 }
         lines: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/DocumentLineInput' } }
@@ -2068,9 +2093,9 @@ components:
       properties:
         type: { $ref: '#/components/schemas/DocumentType' }
         contact_id: { $ref: '#/components/schemas/Id' }
-        number: { type: string, nullable: true, maxLength: 50, description: 'Left out of an invoice, it is chosen on issuing. For a bill, the vendor''s own number.' }
+        number: { type: string, nullable: true, maxLength: 50, description: 'Left out of an invoice, it is chosen on issuing. Left out of an estimate, it is chosen on saving. For a bill, the vendor''s own number.' }
         issue_date: { type: string, format: date }
-        due_date: { type: string, format: date, description: Required for an invoice or bill. Credits don't have one. }
+        due_date: { type: string, format: date, description: 'Required for an invoice or bill, and for an estimate, where it is the last day it is valid. Credits don''t have one.' }
         corrects_id: { type: string, nullable: true, description: The invoice or bill a credit is about. }
         tax_inclusive: { type: boolean, default: false, description: Whether the unit prices include tax. }
         notes: { type: string, nullable: true, maxLength: 2000 }
@@ -2082,7 +2107,7 @@ components:
       properties:
         id: { $ref: '#/components/schemas/Id' }
         type: { $ref: '#/components/schemas/DocumentType' }
-        state: { type: string, enum: [draft, open, overdue, paid, void], description: Calculated from the payments and the due date. }
+        state: { type: string, enum: [draft, open, overdue, paid, void, accepted, declined, expired, invoiced], description: 'Calculated from the payments and the due date. An estimate is open, accepted, declined, expired or invoiced.' }
         number: { type: string, nullable: true }
         contact_id: { $ref: '#/components/schemas/Id' }
         contact_name: { type: string }
@@ -2094,11 +2119,11 @@ components:
         due_minor: { allOf: [{ $ref: '#/components/schemas/SignedMinor' }], description: 'Still to be paid, or left of a credit. Zero for a draft or void one.' }
     Document:
       type: object
-      required: [id, type, state, number, contact_id, contact_name, issue_date, due_date, currency, total_minor, paid_minor, due_minor, revision, tax_inclusive, subtotal_minor, tax_minor, notes, lines, payments, credits, corrects_id, corrects_number, entry_id, created_by, created_at]
+      required: [id, type, state, number, contact_id, contact_name, issue_date, due_date, currency, total_minor, paid_minor, due_minor, revision, tax_inclusive, subtotal_minor, tax_minor, notes, lines, payments, credits, corrects_id, corrects_number, estimate_id, estimate_number, invoice_id, invoice_number, entry_id, created_by, created_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         type: { $ref: '#/components/schemas/DocumentType' }
-        state: { type: string, enum: [draft, open, overdue, paid, void], description: Calculated from the payments and the due date. }
+        state: { type: string, enum: [draft, open, overdue, paid, void, accepted, declined, expired, invoiced], description: 'Calculated from the payments and the due date. An estimate is open, accepted, declined, expired or invoiced.' }
         number: { type: string, nullable: true }
         contact_id: { $ref: '#/components/schemas/Id' }
         contact_name: { type: string }
@@ -2118,6 +2143,10 @@ components:
         credits: { type: array, description: 'On an invoice or bill, the credits used on it. On a credit, what it was used on.', items: { type: object, required: [document_id, type, number, date, amount_minor], properties: { document_id: { $ref: '#/components/schemas/Id' }, type: { $ref: '#/components/schemas/DocumentType' }, number: { type: string, nullable: true }, date: { type: string, format: date }, amount_minor: { $ref: '#/components/schemas/PositiveMinor' } } } }
         corrects_id: { type: string, nullable: true, description: The invoice or bill a credit is about. }
         corrects_number: { type: string, nullable: true }
+        estimate_id: { type: string, nullable: true, description: The estimate an invoice was made from. }
+        estimate_number: { type: string, nullable: true }
+        invoice_id: { type: string, nullable: true, description: The invoice made from an estimate. }
+        invoice_number: { type: string, nullable: true, description: Null while that invoice is a draft. }
         entry_id: { type: string, nullable: true, description: The journal entry, once issued. }
         created_by: { type: string }
         created_at: { type: string, format: date-time }

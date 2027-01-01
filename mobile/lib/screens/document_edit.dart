@@ -30,11 +30,11 @@ class _Line {
   }
 }
 
-/// A new invoice, bill or credit, a copy of one ([from]), a credit for one ([about]), or a [draft] to change.
+/// A new invoice, bill or credit, a copy of one ([from]), a credit for one ([about]), an invoice made from an [estimate], or a [draft] to change.
 class DocumentEdit extends ConsumerStatefulWidget {
-  const DocumentEdit({super.key, required this.type, this.draft, this.from, this.about});
+  const DocumentEdit({super.key, required this.type, this.draft, this.from, this.about, this.estimate});
   final DocumentType type;
-  final Document? draft, from, about;
+  final Document? draft, from, about, estimate;
 
   @override
   ConsumerState<DocumentEdit> createState() => _DocumentEditState();
@@ -71,13 +71,17 @@ class _Form extends ConsumerStatefulWidget {
 
 class _FormState extends ConsumerState<_Form> with Working {
   static const _terms = 14;
+
+  /// How many days an estimate is valid.
+  static const _valid = 30;
   final _key = newKey();
   final _top = ScrollController();
   // Someone else may save this draft meanwhile. The server then refuses this version instead of losing theirs.
   late final _draft = widget.page.draft;
-  late final _source = _draft ?? widget.page.from;
+  late final _source = _draft ?? widget.page.from ?? widget.page.estimate;
   late final _type = widget.page.type;
   late final _w = words(_type);
+  late final _offer = _type == DocumentType.estimate;
   late final bool _taxed = ref.read(entityProvider).taxRegistered;
   late final _number = TextEditingController(text: _draft?.number);
   late final _notes = TextEditingController(text: widget.page.about == null ? _source?.notes : null);
@@ -104,7 +108,7 @@ class _FormState extends ConsumerState<_Form> with Working {
     super.dispose();
   }
 
-  int _termsOf(String? id) => widget.contacts.where((c) => c.id.value == id).firstOrNull?.paymentTermsDays ?? _terms;
+  int _termsOf(String? id) => _offer ? _valid : widget.contacts.where((c) => c.id.value == id).firstOrNull?.paymentTermsDays ?? _terms;
 
   _Line _blank([_Line? like]) => _Line(
     account: like?.account ?? (_w.sale ? widget.accounts.where((a) => a.type == AccountType.income && !a.archived).firstOrNull?.id.value : null),
@@ -125,7 +129,7 @@ class _FormState extends ConsumerState<_Form> with Working {
     if (id.isEmpty) {
       final added = await openSheet<Contact>(context, (_) => const ContactForm());
       if (added == null || !mounted) return;
-      (id, terms) = (added.id.value, added.paymentTermsDays ?? _terms);
+      (id, terms) = (added.id.value, _offer ? _valid : added.paymentTermsDays ?? _terms);
     }
     setState(() {
       if (id != _contact) _corrects = null;
@@ -157,13 +161,13 @@ class _FormState extends ConsumerState<_Form> with Working {
     final inclusive = _taxed && _inclusive;
     Document? saved;
     final ok = await work(() async => saved = _draft == null
-        ? await api.createDocument(entityId: books, idempotencyKey: _key, body: DocumentInput(type: _type, contactId: Id(_contact!), number: text(_number), issueDate: _issued, dueDate: due, correctsId: corrects, taxInclusive: inclusive, notes: text(_notes), lines: lines))
+        ? await api.createDocument(entityId: books, idempotencyKey: _key, body: DocumentInput(type: _type, contactId: Id(_contact!), number: text(_number), issueDate: _issued, dueDate: due, correctsId: corrects, estimateId: widget.page.estimate?.id.value, taxInclusive: inclusive, notes: text(_notes), lines: lines))
         : await api.updateDocument(entityId: books, documentId: _draft.id, body: DocumentUpdate(revision: _draft.revision, type: _type, contactId: Id(_contact!), number: text(_number), issueDate: _issued, dueDate: due, correctsId: corrects, taxInclusive: inclusive, notes: text(_notes), lines: lines)));
     if (!ok || !mounted) return;
-    if (_draft != null) return done('Draft saved');
+    if (_draft != null) return done(_offer ? 'Estimate saved' : 'Draft saved');
     final messenger = ScaffoldMessenger.of(context);
     unawaited(Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => DocumentPage(saved!.id.value))));
-    say(messenger, 'Draft saved');
+    say(messenger, _offer ? 'Estimate saved' : 'Draft saved');
   }
 
   @override
@@ -183,7 +187,9 @@ class _FormState extends ConsumerState<_Form> with Working {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: Column(spacing: 12, children: [
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+                  if (widget.page.estimate case final e?) Text('Filled in from estimate ${e.number}. Change what turned out differently, then save.', style: TextStyle(color: scheme.onSurfaceVariant)),
+                  if (_offer && (_draft?.state == DocumentState.accepted || _draft?.state == DocumentState.declined)) Text('${_draft!.contactName} already ${_draft.state.toJson()} this. If you change it, it waits for a new answer.', style: TextStyle(color: scheme.onSurfaceVariant)),
                   Opens(_w.contact, widget.contacts.where((c) => c.id.value == _contact).firstOrNull?.name, onTap: _chooseContact, error: _checked && _contact == null ? 'Choose a ${_w.contact.toLowerCase()}' : null),
                   Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
                     Expanded(child: DateBox('Date', _issued, onChanged: (d) => setState(() {
@@ -191,7 +197,7 @@ class _FormState extends ConsumerState<_Form> with Working {
                       _suggestDue();
                     }))),
                     if (_w.credits == null)
-                      Expanded(child: DateBox('Due', _due, error: _checked && early ? 'Before the date' : null, onChanged: (d) => setState(() {
+                      Expanded(child: DateBox(_offer ? 'Valid until' : 'Due', _due, error: _checked && early ? 'Before the date' : null, onChanged: (d) => setState(() {
                         _due = d;
                         _ownDue = true;
                       }))),
@@ -252,7 +258,7 @@ class _FormState extends ConsumerState<_Form> with Working {
                       FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(money(net + tax, currency), style: Theme.of(context).textTheme.titleLarge)),
                     ]),
                   ),
-                  SizedBox(width: 150, child: BusyButton(busy: busy, onPressed: () => _save(currency), child: const Text('Save draft'))),
+                  SizedBox(width: 150, child: BusyButton(busy: busy, onPressed: () => _save(currency), child: Text(_offer ? 'Save' : 'Save draft'))),
                 ]),
               ]),
             ),

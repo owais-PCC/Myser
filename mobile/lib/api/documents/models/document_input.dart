@@ -6,21 +6,24 @@ import 'document_line_input.dart';
 
 class DocumentInput {
   const DocumentInput({
-    /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+    /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
     required this.type,
 
     /// ULID
     required this.contactId,
 
-    /// Left out of an invoice, it is chosen on issuing. For a bill, the vendor's own number.
+    /// Left out of an invoice, it is chosen on issuing. Left out of an estimate, it is chosen on saving. For a bill, the vendor's own number.
     this.number,
     required this.issueDate,
 
-    /// Required for an invoice or bill. Credits don't have one.
+    /// Required for an invoice or bill, and for an estimate, where it is the last day it is valid. Credits don't have one.
     this.dueDate,
 
     /// The invoice or bill a credit is about.
     this.correctsId,
+
+    /// The estimate an invoice is made from. One invoice each, unless that one was voided.
+    this.estimateId,
 
     /// Whether the unit prices include tax.
     this.taxInclusive = false,
@@ -40,6 +43,7 @@ class DocumentInput {
       issueDate: json["issue_date"] as String,
       dueDate: json.containsKey("due_date") ? json["due_date"] as String : null,
       correctsId: json.containsKey("corrects_id") ? json["corrects_id"] as String? : null,
+      estimateId: json.containsKey("estimate_id") ? json["estimate_id"] as String? : null,
       taxInclusive: json.containsKey("tax_inclusive") ? json["tax_inclusive"] as bool : false,
       notes: json.containsKey("notes") ? json["notes"] as String? : null,
       lines: (json["lines"] as List<Object?>)
@@ -52,22 +56,25 @@ class DocumentInput {
     );
   }
 
-  /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+  /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
   final DocumentType type;
 
   /// ULID
   final Id contactId;
 
-  /// Left out of an invoice, it is chosen on issuing. For a bill, the vendor's own number.
+  /// Left out of an invoice, it is chosen on issuing. Left out of an estimate, it is chosen on saving. For a bill, the vendor's own number.
   final String? number;
 
   final String issueDate;
 
-  /// Required for an invoice or bill. Credits don't have one.
+  /// Required for an invoice or bill, and for an estimate, where it is the last day it is valid. Credits don't have one.
   final String? dueDate;
 
   /// The invoice or bill a credit is about.
   final String? correctsId;
+
+  /// The estimate an invoice is made from. One invoice each, unless that one was voided.
+  final String? estimateId;
 
   /// Whether the unit prices include tax.
   final bool taxInclusive;
@@ -83,6 +90,7 @@ class DocumentInput {
     "issue_date",
     "due_date",
     "corrects_id",
+    "estimate_id",
     "tax_inclusive",
     "notes",
     "lines",
@@ -99,6 +107,7 @@ class DocumentInput {
     "issue_date": this.issueDate,
     if (this.dueDate != null) "due_date": this.dueDate,
     if (this.correctsId != null) "corrects_id": this.correctsId,
+    if (this.estimateId != null) "estimate_id": this.estimateId,
     "tax_inclusive": this.taxInclusive,
     if (this.notes != null) "notes": this.notes,
     "lines": this.lines.map((item) => item.toJson()).toList(),

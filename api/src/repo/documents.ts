@@ -1,12 +1,12 @@
-// Invoices, bills, credits and their payments. Rules: ADR-027 and ADR-028.
+// Invoices, bills, credits and their payments. Rules: ADR-027 and ADR-028. Estimates are in estimates.ts.
 import { and, asc, desc, eq, inArray, like, lt, ne, or, sql, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { audit, commit, insertMany, once, type Operation, type Scope, type Statement } from '../db/client.ts';
 import * as t from '../db/schema.ts';
 import { lineAmounts } from '../ledger/amounts.ts';
 import { sum } from '../ledger/money.ts';
 import { post, reverse, type NewLine } from '../ledger/posting.ts';
-import { ApiError, changedMeanwhile, hasPayments, invalid, notFound, numberTaken } from '../lib/errors.ts';
+import { ApiError, alreadyInvoiced, changedMeanwhile, hasPayments, invalid, notFound, numberTaken } from '../lib/errors.ts';
 import { newId, nowIso, todayIn } from '../lib/util.ts';
 import { usable } from './accounts.ts';
 import { findContact } from './contacts.ts';
@@ -18,7 +18,7 @@ type DocumentRow = typeof t.documents.$inferSelect;
 export type DocumentType = DocumentRow['type'];
 
 export type DocumentInput = {
-  type: DocumentType; contact_id: string; number?: string | null; issue_date: string; due_date?: string; corrects_id?: string | null; tax_inclusive: boolean; notes?: string | null;
+  type: DocumentType | 'estimate'; contact_id: string; number?: string | null; issue_date: string; due_date?: string; corrects_id?: string | null; estimate_id?: string | null; tax_inclusive: boolean; notes?: string | null;
   lines: { description: string; quantity: string; unit_price: string; account_id: string; tax_rate_id?: string | null }[];
 };
 
@@ -30,7 +30,7 @@ const KIND = {
   credit_note: { sign: -1, key: 'receivable', label: 'Credit note', sale: true, numbers: 'CN-0000', settles: 'invoice' },
   vendor_credit: { sign: 1, key: 'payable', label: 'Vendor credit', sale: false, settles: 'bill' },
 } as const satisfies Record<DocumentType, { sign: 1 | -1; key: string; label: string; sale: boolean; numbers?: string; settles?: DocumentType }>;
-const settles = (type: DocumentType): DocumentType | undefined => (KIND[type] as { settles?: DocumentType }).settles;
+const settles = (type: DocumentType | 'estimate'): DocumentType | undefined => type === 'estimate' ? undefined : (KIND[type] as { settles?: DocumentType }).settles;
 
 // ---------------------------------------------------------------- reading
 
@@ -59,6 +59,18 @@ const toSummary = (d: DocumentRow, contact: string, paidMinor: number, today: st
   due_minor: d.status === 'issued' ? d.totalMinor - paidMinor : 0,
 });
 
+/** The part of a list that comes after `cursor`, and matches the text someone is looking for. */
+export function pageOf(d: { id: SQLiteColumn; issueDate: SQLiteColumn; number: SQLiteColumn }, q: { cursor?: string; q?: string }): SQL | undefined {
+  let after: SQL | undefined;
+  if (q.cursor !== undefined) {
+    const match = /^(\d{4}-\d{2}-\d{2})\.([0-9A-Z]{26})$/.exec(q.cursor);
+    if (!match) throw invalid('cursor', 'Not a cursor from this list');
+    after = or(lt(d.issueDate, match[1]!), and(eq(d.issueDate, match[1]!), lt(d.id, match[2]!)));
+  }
+  const pattern = q.q && `%${q.q.replace(/[\\%_]/g, '\\$&')}%`;
+  return and(after, pattern ? or(sql`${like(d.number, pattern)} ESCAPE '\\'`, sql`${like(t.contacts.name, pattern)} ESCAPE '\\'`) : undefined);
+}
+
 export const DOCUMENT_FILTERS = ['draft', 'unpaid', 'overdue', 'paid', 'void'] as const;
 export type DocumentQuery = {
   type: DocumentType; state?: (typeof DOCUMENT_FILTERS)[number]; contact_id?: string; q?: string; cursor?: string; limit: number;
@@ -76,21 +88,13 @@ export async function listDocuments({ db, entity }: Scope, q: DocumentQuery) {
     overdue: settles(q.type) ? sql`0` : and(unpaid, lt(d.dueDate, today)),
     paid: and(issued, sql`${paid} >= ${d.totalMinor}`),
   };
-  let after: SQL | undefined;
-  if (q.cursor !== undefined) {
-    const match = /^(\d{4}-\d{2}-\d{2})\.([0-9A-Z]{26})$/.exec(q.cursor);
-    if (!match) throw invalid('cursor', 'Not a cursor from this list');
-    after = or(lt(d.issueDate, match[1]!), and(eq(d.issueDate, match[1]!), lt(d.id, match[2]!)));
-  }
-  const pattern = q.q && `%${q.q.replace(/[\\%_]/g, '\\$&')}%`;
   const rows = await db.select({ d, contact: t.contacts.name, paid }).from(d)
     .innerJoin(t.contacts, eq(t.contacts.id, d.contactId))
     .where(and(
       eq(d.entityId, entity.id), eq(d.type, q.type),
       q.state && states[q.state],
       q.contact_id ? eq(d.contactId, q.contact_id) : undefined,
-      pattern ? or(sql`${like(d.number, pattern)} ESCAPE '\\'`, sql`${like(t.contacts.name, pattern)} ESCAPE '\\'`) : undefined,
-      after,
+      pageOf(d, q),
     ))
     .orderBy(desc(d.issueDate), desc(d.id))
     .limit(q.limit + 1);
@@ -113,6 +117,11 @@ async function find({ db, entity }: Scope, id: string) {
 const linesOf = ({ db }: Scope, id: string) =>
   db.select().from(t.documentLines).where(eq(t.documentLines.documentId, id)).orderBy(asc(t.documentLines.position));
 
+export const toLines = (lines: (typeof t.documentLines.$inferSelect | typeof t.estimateLines.$inferSelect)[]) => lines.map((l) => ({
+  description: l.description, quantity: l.quantity, unit_price: l.unitPrice, account_id: l.accountId, tax_rate_id: l.taxRateId,
+  net_minor: l.netMinor, tax_minor: l.taxMinor,
+}));
+
 const original = alias(t.documents, 'original');
 
 /** The other side of every use of a credit: the credits on an invoice or bill, or what a credit was used on. */
@@ -131,7 +140,7 @@ async function creditsOf({ db }: Scope, id: string) {
 
 export async function getDocument(scope: Scope, id: string) {
   const { db, entity } = scope;
-  const [{ d, contact, paid: paidMinor }, lines, payments, credits, corrects] = await Promise.all([
+  const [{ d, contact, paid: paidMinor }, lines, payments, credits, corrects, estimate] = await Promise.all([
     find(scope, id),
     linesOf(scope, id),
     db.select({ id: t.journalEntries.id, date: t.journalEntries.entryDate, account_id: t.journalLines.accountId, amount_minor: t.allocations.amountMinor })
@@ -142,6 +151,7 @@ export async function getDocument(scope: Scope, id: string) {
       .where(and(eq(t.allocations.documentId, id), eq(t.journalEntries.kind, 'payment'))).orderBy(asc(t.journalEntries.entryDate), asc(t.journalEntries.id)),
     creditsOf(scope, id),
     db.select({ number: original.number }).from(t.documents).innerJoin(original, eq(original.id, t.documents.correctsId)).where(eq(t.documents.id, id)),
+    db.select({ number: t.estimates.number }).from(t.documents).innerJoin(t.estimates, eq(t.estimates.id, t.documents.estimateId)).where(eq(t.documents.id, id)),
   ]);
   return {
     ...toSummary(d, contact.name, paidMinor, todayIn(entity.timezone)),
@@ -150,14 +160,15 @@ export async function getDocument(scope: Scope, id: string) {
     subtotal_minor: d.subtotalMinor,
     tax_minor: d.taxMinor,
     notes: d.notes,
-    lines: lines.map((l) => ({
-      description: l.description, quantity: l.quantity, unit_price: l.unitPrice, account_id: l.accountId, tax_rate_id: l.taxRateId,
-      net_minor: l.netMinor, tax_minor: l.taxMinor,
-    })),
+    lines: toLines(lines),
     payments,
     credits,
     corrects_id: d.correctsId,
     corrects_number: corrects[0]?.number ?? null,
+    estimate_id: d.estimateId,
+    estimate_number: estimate[0]?.number ?? null,
+    invoice_id: null as string | null,
+    invoice_number: null as string | null,
     entry_id: d.entryId,
     created_by: d.createdBy,
     created_at: d.createdAt,
@@ -167,14 +178,14 @@ export async function getDocument(scope: Scope, id: string) {
 // ---------------------------------------------------------------- drafts
 
 /** Checks everything a document refers to and calculates its amounts. */
-async function calculate(scope: Scope, input: DocumentInput) {
+export async function calculate(scope: Scope, input: DocumentInput) {
   const { entity } = scope;
   const credits = settles(input.type);
   // A credit isn't due on a date: it can be used at once.
   const dueDate = credits ? input.issue_date : input.due_date;
   if (!dueDate) throw invalid('due_date', 'Required');
   if (dueDate < input.issue_date) throw invalid('due_date', 'Must not be before the issue date');
-  const { sale } = KIND[input.type];
+  const sale = input.type === 'estimate' || KIND[input.type].sale;
   if (input.corrects_id) await checkCorrected(scope, input, credits);
   const [contact, rates, found] = await Promise.all([
     findContact(scope, input.contact_id),
@@ -208,26 +219,40 @@ async function checkCorrected({ db, entity }: Scope, input: DocumentInput, type:
 
 type Calculated = Awaited<ReturnType<typeof calculate>>;
 
-const columns = (input: DocumentInput, c: Calculated) => ({
-  number: input.number || null, contactId: input.contact_id, issueDate: input.issue_date, dueDate: c.dueDate, correctsId: input.corrects_id || null,
+export const columns = (input: DocumentInput, c: Calculated) => ({
+  number: input.number || null, contactId: input.contact_id, issueDate: input.issue_date, dueDate: c.dueDate,
   taxInclusive: input.tax_inclusive, notes: input.notes || null, subtotalMinor: c.subtotal, taxMinor: c.tax, totalMinor: c.total,
 });
 
-const insertLines = ({ db, entity }: Scope, documentId: string, c: Calculated): Statement[] =>
-  insertMany(db, t.documentLines, c.lines.map((l, position) => ({
-    id: newId(), entityId: entity.id, documentId, position, description: l.description, quantity: l.quantity, unitPrice: l.unit_price,
+export const newLines = ({ entity }: Scope, c: Calculated) => c.lines.map((l, position) => ({
+    id: newId(), entityId: entity.id, position, description: l.description, quantity: l.quantity, unitPrice: l.unit_price,
     accountId: l.account_id, taxRateId: l.tax_rate_id, netMinor: l.net, taxMinor: l.tax,
-  })));
+  }));
+const insertLines = (scope: Scope, documentId: string, c: Calculated): Statement[] =>
+  insertMany(scope.db, t.documentLines, newLines(scope, c).map((l) => ({ ...l, documentId })));
 
 /** Someone we sell to is a customer, and someone we buy from is a vendor. */
-const markContact = ({ db }: Scope, type: DocumentType, { contact }: Calculated): Statement[] => {
-  const { sale } = KIND[type];
+export const markContact = ({ db }: Scope, type: DocumentInput['type'], { contact }: Calculated): Statement[] => {
+  const sale = type === 'estimate' || KIND[type].sale;
   if (sale ? contact.isCustomer : contact.isVendor) return [];
   return [db.update(t.contacts).set(sale ? { isCustomer: true } : { isVendor: true }).where(eq(t.contacts.id, contact.id))];
 };
 
-export async function createDocument(scope: Scope, input: DocumentInput, op: Operation) {
+/** An invoice made from an estimate. The unique index stops two people doing it at the same moment. */
+async function checkEstimate({ db, entity }: Scope, input: DocumentInput) {
+  if (input.type !== 'invoice') throw invalid('estimate_id', 'Only for invoices');
+  const [row] = await db.select({ invoice: t.documents.id }).from(t.estimates)
+    .leftJoin(t.documents, and(eq(t.documents.estimateId, t.estimates.id), ne(t.documents.status, 'void')))
+    .where(and(eq(t.estimates.entityId, entity.id), eq(t.estimates.id, input.estimate_id!)));
+  if (!row) throw invalid('estimate_id', 'No such estimate');
+  if (row.invoice) throw alreadyInvoiced();
+}
+
+type OwnInput = DocumentInput & { type: DocumentType };
+
+export async function createDocument(scope: Scope, input: OwnInput, op: Operation) {
   const id = await once(scope, op, async () => {
+    if (input.estimate_id) await checkEstimate(scope, input);
     const c = await calculate(scope, input);
     const [id, now] = [newId(), nowIso()];
     return {
@@ -236,7 +261,7 @@ export async function createDocument(scope: Scope, input: DocumentInput, op: Ope
       statements: [
         scope.db.insert(t.documents).values({
           id, entityId: scope.entity.id, type: input.type, currency: scope.entity.baseCurrency, ...columns(input, c),
-          createdBy: scope.userId, createdAt: now, updatedAt: now,
+          correctsId: input.corrects_id || null, estimateId: input.estimate_id || null, createdBy: scope.userId, createdAt: now, updatedAt: now,
         }),
         ...insertLines(scope, id, c),
         ...markContact(scope, input.type, c),
@@ -254,14 +279,14 @@ async function draft(scope: Scope, id: string, revision?: number) {
   return d;
 }
 
-export async function updateDocument(scope: Scope, id: string, { revision, ...input }: DocumentInput & { revision: number }) {
+export async function updateDocument(scope: Scope, id: string, { revision, ...input }: OwnInput & { revision: number }) {
   const { db } = scope;
   const old = await draft(scope, id, revision);
   if (old.type !== input.type) throw invalid('type', 'Cannot change');
   const c = await calculate(scope, input);
   await commit(db, [
     // First, because it stops the batch if someone changed or issued it meanwhile.
-    db.update(t.documents).set({ ...columns(input, c), revision: revision + 1, updatedAt: nowIso() }).where(eq(t.documents.id, id)),
+    db.update(t.documents).set({ ...columns(input, c), correctsId: input.corrects_id || null, revision: revision + 1, updatedAt: nowIso() }).where(eq(t.documents.id, id)),
     db.delete(t.documentLines).where(eq(t.documentLines.documentId, id)),
     ...insertLines(scope, id, c),
     ...markContact(scope, input.type, c),
@@ -304,18 +329,23 @@ const taken = async ({ db, entity }: Scope, type: DocumentType, number: string, 
   (await db.select({ id: t.documents.id }).from(t.documents)
     .where(and(eq(t.documents.entityId, entity.id), eq(t.documents.type, type), eq(t.documents.number, number), ne(t.documents.id, except)))).length > 0;
 
-/** Counts on from the one issued last, so "2027-041" is followed by "2027-042". */
+/** The number after `last`, so "2027-041" is followed by "2027-042". Skips those already used. */
+export async function countOn(last: string, used: (number: string) => Promise<boolean>): Promise<string> {
+  let number = last;
+  for (let i = 0; i < 20; i++) {
+    const [, start, digits] = /^(.*?)(\d*)$/.exec(number)!;
+    number = digits ? start + String(BigInt(digits) + 1n).padStart(digits.length, '0') : `${number}-1`;
+    if (!(await used(number))) return number;
+  }
+  throw numberTaken();
+}
+
+/** Counts on from the one issued last. */
 async function nextNumber(scope: Scope, type: 'invoice' | 'credit_note', id: string): Promise<string> {
   const [last] = await scope.db.select({ number: t.documents.number }).from(t.documents)
     .where(and(eq(t.documents.entityId, scope.entity.id), eq(t.documents.type, type), ne(t.documents.status, 'draft')))
     .orderBy(desc(t.documents.entryId)).limit(1);
-  let number = last?.number ?? KIND[type].numbers;
-  for (let i = 0; i < 20; i++) {
-    const [, start, digits] = /^(.*?)(\d*)$/.exec(number)!;
-    number = digits ? start + String(BigInt(digits) + 1n).padStart(digits.length, '0') : `${number}-1`;
-    if (!(await taken(scope, type, number, id))) return number;
-  }
-  throw numberTaken();
+  return countOn(last?.number ?? KIND[type].numbers, (number) => taken(scope, type, number, id));
 }
 
 /** The posting of a document: the contact's debt, each category, and the tax. */

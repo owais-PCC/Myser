@@ -185,6 +185,71 @@ describe('invoices', () => {
   });
 });
 
+describe('estimates', () => {
+  const offer = (s: Json, more: Json = {}) => s.doc('invoice', { type: 'estimate', due_date: '2099-01-01', ...more });
+  const list = async (s: Json, state: string) => (await me.ok('GET', `${s.at}/documents?type=estimate&state=${state}`)).data.map((d: Json) => d.number);
+
+  test('an estimate is accepted and becomes an invoice, without touching the ledger', async () => {
+    const s = await shop();
+    const key = crypto.randomUUID();
+    const estimate = await me.ok('POST', `${s.at}/documents`, offer(s), { key });
+    expect(estimate).toMatchObject({ type: 'estimate', state: 'open', number: 'EST-0001', due_date: '2099-01-01', subtotal_minor: 10000, tax_minor: 1000, total_minor: 11000, due_minor: 0, entry_id: null });
+    expect(await me.ok('POST', `${s.at}/documents`, offer(s), { key })).toEqual(estimate); // a retry
+    expect((await me.ok('PUT', `${s.at}/documents/${estimate.id}/answer`, { answer: 'accepted' })).state).toBe('accepted');
+
+    const changed = await me.ok('PUT', `${s.at}/documents/${estimate.id}`, { ...offer(s, { lines: [{ ...s.doc('invoice').lines[0], quantity: '2' }] }), revision: 2 });
+    expect(changed).toMatchObject({ state: 'open', number: 'EST-0001', total_minor: 22000, revision: 3 }); // the customer accepted something else
+    expect((await me.call('PUT', `${s.at}/documents/${estimate.id}`, { body: { ...offer(s), revision: 2 } })).body.code).toBe('changed_meanwhile');
+    expect([await s.balance('Accounts receivable'), await s.balance('Sales')]).toEqual([undefined, 0]);
+
+    const invoice = await me.ok('POST', `${s.at}/documents`, s.doc('invoice', { estimate_id: estimate.id }));
+    expect(invoice).toMatchObject({ state: 'draft', estimate_id: estimate.id, estimate_number: 'EST-0001' });
+    expect(await s.get(estimate.id)).toMatchObject({ state: 'invoiced', invoice_id: invoice.id, invoice_number: null });
+    const code = async (r: Promise<Json>) => (await r).body.code;
+    expect(await code(me.call('POST', `${s.at}/documents`, { body: s.doc('invoice', { estimate_id: estimate.id }) }))).toBe('already_handled');
+    expect(await code(me.call('PUT', `${s.at}/documents/${estimate.id}`, { body: { ...offer(s), revision: 3 } }))).toBe('wrong_kind');
+    expect(await code(me.call('PUT', `${s.at}/documents/${estimate.id}/answer`, { body: { answer: null } }))).toBe('wrong_kind');
+    expect(await code(me.call('DELETE', `${s.at}/documents/${estimate.id}`))).toBe('wrong_kind');
+
+    // Changing the draft keeps the link, and voiding the invoice makes room for another.
+    const draft = await me.ok('PUT', `${s.at}/documents/${invoice.id}`, { ...s.doc('invoice'), revision: 1 });
+    expect(draft.estimate_id).toBe(estimate.id);
+    await me.ok('POST', `${s.at}/documents/${invoice.id}/issue`, { revision: 2 });
+    expect((await s.get(estimate.id)).invoice_number).toBe('INV-0001');
+    await me.ok('POST', `${s.at}/documents/${invoice.id}/void`);
+    expect((await s.get(estimate.id)).state).toBe('open');
+    expect(await code(me.call('DELETE', `${s.at}/documents/${estimate.id}`))).toBe('wrong_kind');
+    const again = [1, 2].map(() => me.call('POST', `${s.at}/documents`, { body: s.doc('invoice', { estimate_id: estimate.id }) }));
+    expect((await Promise.all(again)).map((r) => r.status).sort()).toEqual([201, 409]);
+  });
+
+  test('states, numbers and what an estimate refuses', async () => {
+    const s = await shop();
+    const make = (more: Json = {}) => me.ok('POST', `${s.at}/documents`, offer(s, more));
+    const [a, b] = [await make({ number: 'Q-9' }), await make({ due_date: '2026-10-02' })];
+    expect([b.number, b.state]).toEqual(['Q-10', 'expired']);
+    const c = await make();
+    await me.ok('PUT', `${s.at}/documents/${a.id}/answer`, { answer: 'declined' });
+    await me.ok('PUT', `${s.at}/documents/${b.id}/answer`, { answer: 'accepted' }); // late, but fine
+    expect(await Promise.all(['open', 'accepted', 'declined', 'expired', 'invoiced'].map((state) => list(s, state)))).toEqual([['Q-11'], ['Q-10'], ['Q-9'], [], []]);
+    await me.ok('PUT', `${s.at}/documents/${b.id}/answer`, { answer: null });
+    expect(await list(s, 'expired')).toEqual(['Q-10']);
+    expect((await me.ok('GET', `${s.at}/documents?type=estimate&q=q-1&limit=1`)).next_cursor).not.toBeNull();
+
+    const bad = async (body: Json) => { const r = await me.call('POST', `${s.at}/documents`, { body }); return r.body.errors?.[0].path ?? r.body.code; };
+    expect(await bad(offer(s, { number: 'Q-9' }))).toBe('number_taken');
+    expect(await bad(offer(s, { estimate_id: a.id }))).toBe('estimate_id');
+    expect(await bad(s.doc('bill', { estimate_id: a.id }))).toBe('estimate_id');
+    expect(await bad(s.doc('invoice', { estimate_id: crypto.randomUUID() }))).toBe('estimate_id');
+    expect(await bad(offer(s, { lines: [{ ...s.doc('invoice').lines[0], unit_price: '0' }] }))).toBe('lines');
+    for (const q of ['type=estimate&state=paid', 'type=invoice&state=accepted']) expect((await me.call('GET', `${s.at}/documents?${q}`)).status).toBe(422);
+    expect((await me.call('POST', `${s.at}/documents/${c.id}/issue`, { body: REVISION })).status).toBe(404);
+    await me.ok('DELETE', `${s.at}/documents/${c.id}`);
+    expect((await me.call('GET', `${s.at}/documents/${c.id}`)).status).toBe(404);
+    expect((await me.call('PUT', `${s.at}/documents/${c.id}/answer`, { body: { answer: null } })).status).toBe(404);
+  });
+});
+
 describe('credits', () => {
   const use = (s: Json, credit: string, documents: [string, number][]) =>
     me.call('POST', `${s.at}/documents/${credit}/applications`, { body: { documents: documents.map(([document_id, amount_minor]) => ({ document_id, amount_minor })) } });
@@ -417,9 +482,11 @@ test('a business with invoices can be deleted, and its currency is fixed', async
   await s.pay([[d.id, 100]]);
   const note = await s.issue(s.doc('invoice', { type: 'credit_note', corrects_id: d.id }));
   await me.ok('POST', `${s.at}/documents/${note.id}/applications`, { documents: [{ document_id: d.id, amount_minor: 500 }] });
+  const estimate = await me.ok('POST', `${s.at}/documents`, s.doc('invoice', { type: 'estimate' }));
+  await me.ok('POST', `${s.at}/documents`, s.doc('invoice', { estimate_id: estimate.id }));
   await me.ok('DELETE', s.at);
   await w.settle();
-  for (const table of ['documents', 'document_lines', 'allocations', 'contacts', 'journal_entries', 'entities']) {
+  for (const table of ['estimates', 'estimate_lines', 'documents', 'document_lines', 'allocations', 'contacts', 'journal_entries', 'entities']) {
     expect(await w.sql(`SELECT 1 FROM ${table} WHERE ${table === 'entities' ? 'id' : 'entity_id'} = ?`, s.entity.id)).toEqual([]);
   }
 });

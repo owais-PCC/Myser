@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
@@ -58,14 +59,17 @@ class _DocumentPageState extends ConsumerState<DocumentPage> {
 
   List<(String, VoidCallback)> _menu(Document doc) {
     final w = words(doc.type);
-    final unpaid = doc.state == DocumentState.open || doc.state == DocumentState.overdue;
+    final estimate = doc.type == DocumentType.estimate;
+    final offered = estimate && doc.state != DocumentState.invoiced;
+    final unpaid = !estimate && (doc.state == DocumentState.open || doc.state == DocumentState.overdue);
     final live = doc.state != DocumentState.draft && doc.state != DocumentState.void2;
     void edit(DocumentEdit page) => unawaited(openPage<void>(context, page));
     return [
       if (doc.state != DocumentState.draft) ('Duplicate', () => edit(DocumentEdit(type: doc.type, from: doc))),
       if (live && w.credit != null) ('Add a ${words(w.credit!).lower}', () => edit(DocumentEdit(type: w.credit!, from: doc, about: doc))),
       if (unpaid && doc.paidMinor.value == 0) ('Void', () => unawaited(_void(doc))),
-      if (doc.state == DocumentState.draft) ('Delete draft', () => unawaited(_delete(doc))),
+      if (doc.state == DocumentState.accepted || doc.state == DocumentState.declined) ('Take the answer back', () => unawaited(_answer(doc, null))),
+      if (doc.state == DocumentState.draft || offered) ('Delete ${estimate ? 'estimate' : 'draft'}', () => unawaited(_delete(doc))),
     ];
   }
 
@@ -102,12 +106,31 @@ class _DocumentPageState extends ConsumerState<DocumentPage> {
     return _ask('Voided', title: 'Void ${w.one}${doc.number == null ? '' : ' ${doc.number}'}?', action: 'Void', text: 'It stays in the list, marked void, and an opposite entry cancels it in your books.${w.sale ? ' Its number isn’t used again.' : ''}', run: () => _api.documents.voidDocument(entityId: _books, documentId: doc.id));
   }
 
+  bool _answering = false;
+
+  /// What the customer said about an estimate.
+  Future<void> _answer(Document doc, AnswerEstimateRequestAnswer? said) async {
+    if (_answering) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _answering = true);
+    try {
+      await _api.documents.answerEstimate(entityId: _books, documentId: doc.id, body: AnswerEstimateRequest(answer: said));
+      if (mounted) unawaited(HapticFeedback.mediumImpact());
+    } on Problem catch (e) {
+      say(messenger, e.message);
+    }
+    if (!mounted) return;
+    setState(() => _answering = false);
+    refreshBooks(ref.invalidate);
+  }
+
   Future<void> _delete(Document doc) async {
     final messenger = ScaffoldMessenger.of(context);
-    final gone = await confirm(context, title: 'Delete this draft?', text: 'It hasn’t been counted anywhere yet.', action: 'Delete', run: () => _api.documents.deleteDraft(entityId: _books, documentId: doc.id));
+    final what = doc.type == DocumentType.estimate ? 'estimate' : 'draft';
+    final gone = await confirm(context, title: 'Delete this $what?', text: what == 'draft' ? 'It hasn’t been counted anywhere yet.' : 'Estimates never count in your books, so nothing else changes.', action: 'Delete', run: () => _api.documents.deleteDraft(entityId: _books, documentId: doc.id));
     if (!gone || !mounted) return;
     Navigator.pop(context);
-    say(messenger, 'Draft deleted');
+    say(messenger, '${what == 'draft' ? 'Draft' : 'Estimate'} deleted');
   }
 
   Widget _body(Document doc) {
@@ -116,7 +139,9 @@ class _DocumentPageState extends ConsumerState<DocumentPage> {
     final w = words(doc.type);
     final scheme = Theme.of(context).colorScheme;
     final credit = w.credits != null;
-    final unpaid = doc.state == DocumentState.open || doc.state == DocumentState.overdue;
+    final estimate = doc.type == DocumentType.estimate;
+    final offered = estimate && doc.state != DocumentState.invoiced;
+    final unpaid = !estimate && (doc.state == DocumentState.open || doc.state == DocumentState.overdue);
     Widget settled(String title, String date, int minor, {VoidCallback? onTap, required String remove, required VoidCallback onRemove}) => ListTile(
       contentPadding: const EdgeInsets.only(left: 20, right: 8), title: Text(title), subtitle: Text(showDate(date)), onTap: onTap,
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -126,6 +151,11 @@ class _DocumentPageState extends ConsumerState<DocumentPage> {
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (can && doc.state == DocumentState.draft) _Hint(Text(_next(doc.type), style: TextStyle(color: scheme.onPrimaryContainer))),
+      if (can && offered) _Hint(Text(switch (doc.state) {
+        DocumentState.accepted => '${doc.contactName} accepted this. You can make the invoice.',
+        DocumentState.declined => '${doc.contactName} declined this.',
+        _ => 'Send it to ${doc.contactName} as a PDF with the button above. What did they say?',
+      }, style: TextStyle(color: scheme.onPrimaryContainer))),
       if (can && unpaid && !credit) _Unused(doc),
       Enter(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _Paper(doc))),
       if (can && w.credit != null && doc.paidMinor.value > 0)
@@ -148,6 +178,19 @@ class _DocumentPageState extends ConsumerState<DocumentPage> {
               Expanded(child: FilledButton(onPressed: () => openSheet<void>(context, (_) => _UseSheet(doc)), child: const Text('Use credit'))),
             ] else
               Expanded(child: FilledButton(onPressed: () => openSheet<void>(context, (_) => PaymentSheet(doc)), child: const Text('Record payment'))),
+          ]),
+        ),
+      if (can && offered)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
+            if (doc.state == DocumentState.open || doc.state == DocumentState.expired)
+              Row(spacing: 10, children: [
+                Expanded(child: OutlinedButton(onPressed: _answering ? null : () => unawaited(_answer(doc, AnswerEstimateRequestAnswer.declined)), child: const Text('Declined'))),
+                Expanded(child: OutlinedButton(onPressed: _answering ? null : () => unawaited(_answer(doc, AnswerEstimateRequestAnswer.accepted)), child: const Text('Accepted'))),
+              ]),
+            FilledButton(onPressed: () => openPage<void>(context, DocumentEdit(type: DocumentType.invoice, estimate: doc)), child: const Text('Make invoice')),
+            TextButton(onPressed: () => openPage<void>(context, DocumentEdit(type: doc.type, draft: doc)), child: const Text('Edit')),
           ]),
         ),
       if (doc.payments.isNotEmpty)
@@ -230,8 +273,10 @@ class _Paper extends ConsumerWidget {
           const SizedBox(height: 12),
           Line('Number', doc.number ?? (w.sale ? 'On issuing' : 'None'), quiet: true, padding: const EdgeInsets.symmetric(vertical: 3)),
           Line('Date', showDate(doc.issueDate), quiet: true, padding: const EdgeInsets.symmetric(vertical: 3)),
-          if (w.credits == null) Line('Due', showDate(doc.dueDate), quiet: true, padding: const EdgeInsets.symmetric(vertical: 3)),
+          if (w.credits == null) Line(doc.type == DocumentType.estimate ? 'Valid until' : 'Due', showDate(doc.dueDate), quiet: true, padding: const EdgeInsets.symmetric(vertical: 3)),
           if (w.credits != null && doc.correctsId != null) Line('For ${words(w.credits!).lower}', doc.correctsNumber ?? 'Open', quiet: true, padding: const EdgeInsets.symmetric(vertical: 3), onTap: () => openPage<void>(context, DocumentPage(doc.correctsId!))),
+          if (doc.estimateId case final id?) Line('Estimate', doc.estimateNumber ?? 'Open', quiet: true, padding: const EdgeInsets.symmetric(vertical: 3), onTap: () => openPage<void>(context, DocumentPage(id))),
+          if (doc.invoiceId case final id?) Line('Invoice', doc.invoiceNumber ?? 'Draft', quiet: true, padding: const EdgeInsets.symmetric(vertical: 3), onTap: () => openPage<void>(context, DocumentPage(id))),
           const Divider(height: 28),
           for (final l in doc.lines)
             Padding(
@@ -253,7 +298,7 @@ class _Paper extends ConsumerWidget {
           for (final t in taxesOf(doc, rates)) total(t.name, t.minor),
           total('Total', doc.totalMinor.value, strong: true),
           for (final (label, minor) in settledOf(doc)) total(label, -minor),
-          if (doc.state != DocumentState.draft && doc.state != DocumentState.void2) total(w.credits == null ? 'Amount due' : 'Credit left', doc.dueMinor.value, strong: true),
+          if (doc.type != DocumentType.estimate && doc.state != DocumentState.draft && doc.state != DocumentState.void2) total(w.credits == null ? 'Amount due' : 'Credit left', doc.dueMinor.value, strong: true),
           if (doc.notes != null) Padding(padding: const EdgeInsets.only(top: 14), child: Text(doc.notes!, style: quiet)),
           if (entity.isBusiness && w.sale && entity.invoiceDetails == null && doc.state == DocumentState.draft)
             Padding(padding: const EdgeInsets.only(top: 14), child: Text('Add your address and bank account under More, Settings. They are printed on the PDF.', style: quiet)),

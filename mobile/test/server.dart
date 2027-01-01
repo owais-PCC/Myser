@@ -97,7 +97,7 @@ class Recorded extends Fake {
       sent.add(r);
       if (r.method == 'DELETE') return http.Response('', 204);
       final document = answers.entries.firstWhere((e) => RegExp(r'/documents/[0-9A-Z]{20,}').hasMatch(e.key)).value;
-      return http.Response.bytes(utf8.encode(jsonEncode(path.contains('/documents') ? document : answers['/me'])), 201);
+      return http.Response.bytes(utf8.encode(jsonEncode(path.contains('/documents') ? document : answers['/me'])), r.method == 'PUT' ? 200 : 201);
     }
     final found = answers[path];
     if (found == null) throw StateError('${r.url}');

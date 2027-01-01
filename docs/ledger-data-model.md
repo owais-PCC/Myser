@@ -101,6 +101,7 @@ Amounts are in minor units (paisa, cents).
 - Paid, part-paid and overdue are calculated from allocations and the due date, never stored.
 - Allocations cannot exceed the document total or the payment. The posting service checks this, and triggers check it again.
 - Only documents and their payments post to the receivable and payable accounts, always with a contact.
+- An estimate (`estimates`) is an offer to a customer and never touches the ledger. `documents.estimate_id` is the invoice made from it (ADR-036).
 - A credit note or vendor credit posts the opposite of an invoice or bill. Using it is an allocation from the credit's posting to the invoice or bill. Paying it back is a payment allocated to the credit.
 - Details and what is left out for now: [ADR-027](./ADR.md#adr-027) and [ADR-028](./ADR.md#adr-028).
 - Voiding a payment removes its allocations. Voiding a document requires removing its allocations first.

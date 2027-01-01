@@ -19,6 +19,7 @@ String _help(DocumentType type) => switch (type) {
   DocumentType.bill => 'Enter what vendors bill you to see what you owe and when.',
   DocumentType.creditNote => 'Give a customer a credit when they return something or were charged too much. Start from the invoice it is about.',
   DocumentType.vendorCredit => 'Enter a credit a vendor gives you, and use it on their bills. Start from the bill it is about.',
+  DocumentType.estimate => 'Offer a customer a price before you start. When they accept it, you turn it into an invoice with one tap.',
   _ => 'Invoice a customer, send it as a PDF, and see who still owes you.',
 };
 
@@ -36,7 +37,7 @@ Widget _chip(BuildContext context, String label, {required bool on, required Voi
   );
 }
 
-/// Invoices, bills and credits. One kind at a time, newest first.
+/// Invoices, estimates, bills and credits. One kind at a time, newest first.
 class DocumentsTab extends ConsumerStatefulWidget {
   const DocumentsTab({super.key});
 
@@ -61,7 +62,9 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
   Widget build(BuildContext context) {
     final type = ref.watch(documentTypeProvider);
     final credit = words(type).credits != null;
-    final states = <ListDocumentsState?, String>{
+    final states = type == DocumentType.estimate ? <ListDocumentsState?, String>{
+      null: 'All', ListDocumentsState.open: 'Waiting', ListDocumentsState.accepted: 'Accepted', ListDocumentsState.declined: 'Declined', ListDocumentsState.expired: 'Expired', ListDocumentsState.invoiced: 'Invoiced',
+    } : <ListDocumentsState?, String>{
       null: 'All', ListDocumentsState.draft: 'Drafts', ListDocumentsState.unpaid: credit ? 'Available' : 'Unpaid', if (!credit) ListDocumentsState.overdue: 'Overdue', ListDocumentsState.paid: credit ? 'Used up' : 'Paid', //
     };
     final state = states.containsKey(_state) ? _state : null;
@@ -80,7 +83,7 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
           child: SizedBox(
             height: 52,
             child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
-              for (final t in const [DocumentType.invoice, DocumentType.bill, DocumentType.creditNote, DocumentType.vendorCredit])
+              for (final t in const [DocumentType.invoice, DocumentType.estimate, DocumentType.bill, DocumentType.creditNote, DocumentType.vendorCredit])
                 _chip(context, words(t).many, on: t == type, onTap: () => ref.read(documentTypeProvider.notifier).show(t)),
             ]),
           ),
@@ -135,8 +138,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final main = words(_type).credits ?? _type;
-    final types = [main, words(main).credit!];
+    final types = words(_type).sale ? const [DocumentType.invoice, DocumentType.estimate, DocumentType.creditNote] : const [DocumentType.bill, DocumentType.vendorCredit];
     return SubPage(
       title: widget.title,
       child: DocumentList(
@@ -200,7 +202,7 @@ class _Row extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 3, children: [
               Text(d.contactName, style: text.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text([?d.number, unpaid && !credit ? 'due ${showDate(d.dueDate)}' : showDate(d.issueDate)].join(' · '), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              Text([?d.number, unpaid && !credit ? '${d.type == DocumentType.estimate ? 'valid until' : 'due'} ${showDate(d.dueDate)}' : showDate(d.issueDate)].join(' · '), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ]),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 4, children: [
@@ -222,7 +224,7 @@ class DocumentBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = switch (state) { 'open' => scheme.onPrimaryContainer, 'overdue' => scheme.error, 'paid' => MoneyColors.of(context).moneyIn, _ => scheme.onSurfaceVariant };
+    final color = switch (state) { 'open' => scheme.onPrimaryContainer, 'overdue' || 'expired' => scheme.error, 'paid' || 'accepted' => MoneyColors.of(context).moneyIn, _ => scheme.onSurfaceVariant };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2), decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
       child: Text(stateLabel(type, state), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color, fontWeight: FontWeight.w600, decoration: state == 'void' ? TextDecoration.lineThrough : null)),

@@ -15,13 +15,14 @@ import { addDays, showDate, today } from '@/lib/dates';
 import { decimal, percent, WORDS } from '@/lib/documents';
 import { money } from '@/lib/money';
 
-/** A new invoice, bill or credit, a copy of one (`?from=`), a credit for one (`?for=`), or a draft to change. */
+/** A new invoice, bill or credit, a copy of one (`?from=`), a credit for one (`?for=`), an invoice made from an estimate (`?estimate=`), or a draft to change. */
 export function DocumentEdit({ type }: { type: DocumentType }) {
   const { entity, canPost } = useBooks();
   const { documentId } = useParams();
   const [params] = useSearchParams();
   const about = params.get('for');
-  const from = params.get('from') ?? about;
+  const estimate = type === 'invoice' ? params.get('estimate') : null;
+  const from = params.get('from') ?? about ?? estimate;
   const [contacts, rates, source] = [useContacts(entity.id), useTaxRates(entity.id), useDocument(entity.id, documentId ?? from)];
   if (!canPost) return <Navigate to={`/e/${entity.id}/${WORDS[type].path}`} replace />;
   const error = contacts.error ?? rates.error ?? source.error;
@@ -29,14 +30,16 @@ export function DocumentEdit({ type }: { type: DocumentType }) {
   if (waiting) {
     return <Card>{error ? <LoadError error={error} retry={() => { void contacts.refetch(); void rates.refetch(); void source.refetch(); }} /> : <div className="p-5"><Skeleton className="h-96" /></div>}</Card>;
   }
-  if (documentId && source.data!.state !== 'draft') return <Navigate to={`/e/${entity.id}/${WORDS[type].path}/${documentId}`} replace />;
-  return <Form key={documentId ?? from ?? 'new'} type={type} source={source.data} editing={Boolean(documentId)} about={about} contacts={contacts.data!} rates={rates.data!.data} />;
+  if (documentId && source.data!.state !== 'draft' && (type !== 'estimate' || source.data!.state === 'invoiced')) return <Navigate to={`/e/${entity.id}/${WORDS[type].path}/${documentId}`} replace />;
+  return <Form key={documentId ?? from ?? 'new'} type={type} source={source.data} editing={Boolean(documentId)} about={about} estimate={estimate} contacts={contacts.data!} rates={rates.data!.data} />;
 }
 
 type Line = { key: number; description: string; quantity: string; price: string; account: string; rate: string };
 const TERMS = 14;
+/** How many days an estimate is valid. */
+const VALID = 30;
 
-function Form({ type, source, editing, about, contacts, rates }: { type: DocumentType; source?: Doc; editing: boolean; about: string | null; contacts: Contact[]; rates: TaxRates['data'] }) {
+function Form({ type, source, editing, about, estimate, contacts, rates }: { type: DocumentType; source?: Doc; editing: boolean; about: string | null; estimate: string | null; contacts: Contact[]; rates: TaxRates['data'] }) {
   const { entity, accounts } = useBooks();
   const navigate = useNavigate();
   const words = WORDS[type];
@@ -66,7 +69,8 @@ function Form({ type, source, editing, about, contacts, rates }: { type: Documen
   const [adding, setAdding] = useState(false);
   const [number, setNumber] = useState(draft?.number ?? '');
   const [issued, setIssued] = useState(draft?.issue_date ?? now);
-  const termsOf = (id: string, all = everyone) => all.find((c) => c.id === id)?.payment_terms_days ?? TERMS;
+  const offer = type === 'estimate';
+  const termsOf = (id: string, all = everyone) => offer ? VALID : all.find((c) => c.id === id)?.payment_terms_days ?? TERMS;
   const [due, setDue] = useState(draft?.due_date ?? addDays(now, termsOf(contact)));
   const [ownDue, setOwnDue] = useState(editing);
   const [inclusive, setInclusive] = useState(source?.tax_inclusive ?? false);
@@ -99,7 +103,7 @@ function Form({ type, source, editing, about, contacts, rates }: { type: Documen
 
   const save = useWrite(entity.id, (body: DocumentInput) =>
     (draft ? api.updateDocument(entity.id, draft.id, { ...body, revision: draft.revision }) : api.createDocument(entity.id, body, idempotencyKey)), (saved) => {
-    toast.success('Draft saved');
+    toast.success(offer ? 'Estimate saved' : 'Draft saved');
     navigate(`${list}/${saved.id}`, { replace: true });
   });
 
@@ -118,7 +122,7 @@ function Form({ type, source, editing, about, contacts, rates }: { type: Documen
     setProblems(found);
     if (Object.keys(found).length) return;
     save.mutate({
-      type, contact_id: contact, number: number.trim() || null, issue_date: issued, ...(credits ? { corrects_id: corrects || null } : { due_date: due }), tax_inclusive: taxed && inclusive, notes: notes.trim() || null,
+      type, contact_id: contact, number: number.trim() || null, issue_date: issued, ...(credits ? { corrects_id: corrects || null } : { due_date: due }), ...(estimate && !draft ? { estimate_id: estimate } : {}), tax_inclusive: taxed && inclusive, notes: notes.trim() || null,
       lines: lines.map((l, i) => ({ description: l.description.trim(), quantity: read[i]!.quantity!, unit_price: read[i]!.price!, account_id: l.account, tax_rate_id: l.rate || null })),
     });
   }
@@ -126,6 +130,8 @@ function Form({ type, source, editing, about, contacts, rates }: { type: Documen
   return (
     <div className="grid gap-4">
       <Title>{editing ? `Edit ${words.lower}` : `New ${words.lower}`}</Title>
+      {estimate && source && <p className="rounded-lg bg-accent px-5 py-3 text-sm text-accent-foreground">Filled in from estimate {source.number}. Change what turned out differently, then save.</p>}
+      {offer && (draft?.state === 'accepted' || draft?.state === 'declined') && <p className="rounded-lg bg-accent px-5 py-3 text-sm text-accent-foreground">{draft.contact_name} already {draft.state} this. If you change it, it waits for a new answer.</p>}
       <form noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <fieldset disabled={save.isPending} className="grid min-w-0 gap-4">
           <Card className="grid items-start gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -137,7 +143,7 @@ function Form({ type, source, editing, about, contacts, rates }: { type: Documen
             <Input label={`${words.one} number`} value={number} maxLength={50} onChange={(e) => setNumber(e.target.value)} placeholder={words.sale ? 'Next number' : 'From the vendor'} />
             <Input label={`${words.one} date`} type="date" value={issued} error={problems.issued} onChange={(e) => { fixed('issued', 'due'); setIssued(e.target.value); suggestDue(e.target.value, termsOf(contact)); }} />
 {credits ? <About type={credits} contact={contact} value={corrects} onChange={setCorrects} />
-              : <Input label="Due date" type="date" value={due} min={issued || undefined} error={problems.due} onChange={(e) => { fixed('due'); setDue(e.target.value); setOwnDue(true); }} />}
+              : <Input label={offer ? 'Valid until' : 'Due date'} type="date" value={due} min={issued || undefined} error={problems.due} onChange={(e) => { fixed('due'); setDue(e.target.value); setOwnDue(true); }} />}
           </Card>
 
           <Card className="min-w-0 p-5">
@@ -192,7 +198,7 @@ function Form({ type, source, editing, about, contacts, rates }: { type: Documen
           {Object.keys(problems).length > 0 && <FormError error="Check the fields marked in red." />}
           <div className="flex justify-end gap-2">
             <Link to={draft ? `${list}/${draft.id}` : list} className={buttonVariants({ variant: 'outline' })}>Cancel</Link>
-            <Button type="submit" busy={save.isPending}>Save draft</Button>
+            <Button type="submit" busy={save.isPending}>{offer ? 'Save estimate' : 'Save draft'}</Button>
           </div>
         </fieldset>
       </form>

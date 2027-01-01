@@ -265,6 +265,7 @@ export const documents = sqliteTable('documents', {
   notes: text('notes'),
   entryId: text('entry_id').unique('documents_entry'), // the posting; null while a draft
   correctsId: text('corrects_id').references((): AnySQLiteColumn => documents.id), // the invoice or bill a credit is about
+  estimateId: text('estimate_id').references((): AnySQLiteColumn => estimates.id), // the estimate an invoice was made from
   // Goes up by one with every change, so nobody overwrites or issues a version they haven't seen.
   revision: integer('revision').notNull().default(1),
   createdBy: text('created_by').notNull(),
@@ -274,6 +275,8 @@ export const documents = sqliteTable('documents', {
   unique('documents_entity_id').on(t.entityId, t.id),
   uniqueIndex('documents_sales_number').on(t.entityId, t.type, t.number).where(sql`${t.type} IN ('invoice', 'credit_note')`),
   uniqueIndex('documents_vendor_number').on(t.entityId, t.type, t.contactId, t.number).where(sql`${t.type} IN ('bill', 'vendor_credit') AND ${t.status} <> 'void'`),
+  // An estimate becomes one invoice. Voiding that one makes room for another.
+  uniqueIndex('documents_estimate').on(t.estimateId).where(sql`${t.status} <> 'void'`),
   index('documents_date').on(t.entityId, t.type, t.issueDate, t.id),
   foreignKey({ columns: [t.entityId, t.contactId], foreignColumns: [contacts.entityId, contacts.id] }),
   foreignKey({ columns: [t.entityId, t.entryId], foreignColumns: [journalEntries.entityId, journalEntries.id] }),
@@ -299,6 +302,57 @@ export const documentLines = sqliteTable('document_lines', {
 }, (t) => [
   unique('document_lines_position').on(t.documentId, t.position),
   foreignKey({ columns: [t.entityId, t.documentId], foreignColumns: [documents.entityId, documents.id] }),
+  foreignKey({ columns: [t.entityId, t.accountId], foreignColumns: [accounts.entityId, accounts.id] }),
+  foreignKey({ columns: [t.entityId, t.taxRateId], foreignColumns: [taxRates.entityId, taxRates.id] }),
+]);
+
+// ---------------------------------------------------------------- estimates
+
+/** An offer to a customer. Never in the ledger, so it can change until an invoice is made from it (ADR-036). */
+export const estimates = sqliteTable('estimates', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull().references(() => entities.id),
+  // What the customer said. Expired and invoiced are calculated.
+  status: text('status', { enum: ['open', 'accepted', 'declined'] }).notNull().default('open'),
+  number: text('number').notNull(),
+  contactId: text('contact_id').notNull(),
+  issueDate: text('issue_date').notNull(),
+  dueDate: text('due_date').notNull(), // valid until
+  currency: text('currency').notNull(),
+  taxInclusive: bool('tax_inclusive').notNull(),
+  subtotalMinor: integer('subtotal_minor').notNull(),
+  taxMinor: integer('tax_minor').notNull(),
+  totalMinor: integer('total_minor').notNull(),
+  notes: text('notes'),
+  revision: integer('revision').notNull().default(1), // as in documents
+  createdBy: text('created_by').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => [
+  unique('estimates_entity_id').on(t.entityId, t.id),
+  uniqueIndex('estimates_number').on(t.entityId, t.number),
+  index('estimates_date').on(t.entityId, t.issueDate, t.id),
+  foreignKey({ columns: [t.entityId, t.contactId], foreignColumns: [contacts.entityId, contacts.id] }),
+  check('estimates_status', sql`${t.status} IN ('open', 'accepted', 'declined')`),
+  check('estimates_total', sql`${t.totalMinor} = ${t.subtotalMinor} + ${t.taxMinor} AND ${t.totalMinor} > 0`),
+  check('estimates_due', sql`${t.dueDate} >= ${t.issueDate}`),
+]);
+
+export const estimateLines = sqliteTable('estimate_lines', {
+  id: text('id').primaryKey(),
+  entityId: text('entity_id').notNull(),
+  estimateId: text('estimate_id').notNull(),
+  position: integer('position').notNull(),
+  description: text('description').notNull(),
+  quantity: text('quantity').notNull(),
+  unitPrice: text('unit_price').notNull(),
+  accountId: text('account_id').notNull(),
+  taxRateId: text('tax_rate_id'),
+  netMinor: integer('net_minor').notNull(),
+  taxMinor: integer('tax_minor').notNull(),
+}, (t) => [
+  unique('estimate_lines_position').on(t.estimateId, t.position),
+  foreignKey({ columns: [t.entityId, t.estimateId], foreignColumns: [estimates.entityId, estimates.id] }),
   foreignKey({ columns: [t.entityId, t.accountId], foreignColumns: [accounts.entityId, accounts.id] }),
   foreignKey({ columns: [t.entityId, t.taxRateId], foreignColumns: [taxRates.entityId, taxRates.id] }),
 ]);

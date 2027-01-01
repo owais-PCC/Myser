@@ -25,6 +25,8 @@ export 'contacts/models/contact_input.dart';
 export 'contacts/models/contact_update.dart';
 export 'contacts/models/list_contacts_response200.dart';
 export 'documents/documents_client.dart';
+export 'documents/models/answer_estimate_request.dart';
+export 'documents/models/answer_estimate_request_answer.dart';
 export 'documents/models/apply_credit_request.dart';
 export 'documents/models/apply_credit_request_documents_item.dart';
 export 'documents/models/document.dart';

@@ -15,10 +15,10 @@ class Document {
     /// ULID
     required this.id,
 
-    /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+    /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
     required this.type,
 
-    /// Calculated from the payments and the due date.
+    /// Calculated from the payments and the due date. An estimate is open, accepted, declined, expired or invoiced.
     required this.state,
     required this.number,
 
@@ -53,6 +53,16 @@ class Document {
     /// The invoice or bill a credit is about.
     required this.correctsId,
     required this.correctsNumber,
+
+    /// The estimate an invoice was made from.
+    required this.estimateId,
+    required this.estimateNumber,
+
+    /// The invoice made from an estimate.
+    required this.invoiceId,
+
+    /// Null while that invoice is a draft.
+    required this.invoiceNumber,
 
     /// The journal entry
     required this.entryId,
@@ -98,6 +108,18 @@ class Document {
     if (!json.containsKey("corrects_number")) {
       throw ArgumentError("Missing required property: corrects_number");
     }
+    if (!json.containsKey("estimate_id")) {
+      throw ArgumentError("Missing required property: estimate_id");
+    }
+    if (!json.containsKey("estimate_number")) {
+      throw ArgumentError("Missing required property: estimate_number");
+    }
+    if (!json.containsKey("invoice_id")) {
+      throw ArgumentError("Missing required property: invoice_id");
+    }
+    if (!json.containsKey("invoice_number")) {
+      throw ArgumentError("Missing required property: invoice_number");
+    }
     if (!json.containsKey("entry_id")) {
       throw ArgumentError("Missing required property: entry_id");
     }
@@ -130,6 +152,10 @@ class Document {
           .toList(),
       correctsId: json["corrects_id"] as String?,
       correctsNumber: json["corrects_number"] as String?,
+      estimateId: json["estimate_id"] as String?,
+      estimateNumber: json["estimate_number"] as String?,
+      invoiceId: json["invoice_id"] as String?,
+      invoiceNumber: json["invoice_number"] as String?,
       entryId: json["entry_id"] as String?,
       createdBy: json["created_by"] as String,
       createdAt: DateTime.parse(json["created_at"] as String).toUtc(),
@@ -143,10 +169,10 @@ class Document {
   /// ULID
   final Id id;
 
-  /// A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
+  /// An estimate is an offer to a customer and never counts in the books. A credit note lowers what a customer owes. A vendor credit lowers what is owed to a vendor.
   final DocumentType type;
 
-  /// Calculated from the payments and the due date.
+  /// Calculated from the payments and the due date. An estimate is open, accepted, declined, expired or invoiced.
   final DocumentState state;
 
   final String? number;
@@ -194,6 +220,17 @@ class Document {
 
   final String? correctsNumber;
 
+  /// The estimate an invoice was made from.
+  final String? estimateId;
+
+  final String? estimateNumber;
+
+  /// The invoice made from an estimate.
+  final String? invoiceId;
+
+  /// Null while that invoice is a draft.
+  final String? invoiceNumber;
+
   /// The journal entry
   final String? entryId;
 
@@ -224,6 +261,10 @@ class Document {
     "credits",
     "corrects_id",
     "corrects_number",
+    "estimate_id",
+    "estimate_number",
+    "invoice_id",
+    "invoice_number",
     "entry_id",
     "created_by",
     "created_at",
@@ -256,6 +297,10 @@ class Document {
     "credits": this.credits.map((item) => item.toJson()).toList(),
     "corrects_id": this.correctsId,
     "corrects_number": this.correctsNumber,
+    "estimate_id": this.estimateId,
+    "estimate_number": this.estimateNumber,
+    "invoice_id": this.invoiceId,
+    "invoice_number": this.invoiceNumber,
     "entry_id": this.entryId,
     "created_by": this.createdBy,
     "created_at": this.createdAt.toUtc().toIso8601String(),

@@ -169,6 +169,7 @@ export const api = {
   createDocument: (id: string, body: DocumentInput, key: string): Promise<Doc> => write('POST', `/entities/${id}/documents`, body, key),
   updateDocument: (id: string, doc: string, body: S['DocumentUpdate']): Promise<Doc> => write('PUT', `/entities/${id}/documents/${doc}`, body),
   deleteDraft: (id: string, doc: string): Promise<void> => write('DELETE', `/entities/${id}/documents/${doc}`),
+  answerEstimate: (id: string, doc: string, answer: 'accepted' | 'declined' | null): Promise<Doc> => write('PUT', `/entities/${id}/documents/${doc}/answer`, { answer }),
   issueDocument: (id: string, doc: string, revision: number, key: string): Promise<Doc> => write('POST', `/entities/${id}/documents/${doc}/issue`, { revision }, key),
   voidDocument: (id: string, doc: string): Promise<Doc> => write('POST', `/entities/${id}/documents/${doc}/void`),
   applyCredit: (id: string, credit: string, documents: PaymentInput['documents'], key: string): Promise<Doc> =>

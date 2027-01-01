@@ -45,6 +45,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [033](#adr-033) | The website looks like the phone app | 2027-01-01 | Accepted |
 | [034](#adr-034) | One menu to add anything, and categories that are tax-deductible | 2027-01-01 | Accepted |
 | [035](#adr-035) | What is cancelled stays in the books | 2027-01-01 | Accepted |
+| [036](#adr-036) | How estimates work | 2027-01-01 | Accepted |
 
 ---
 
@@ -429,3 +430,18 @@ What we decided, when, and why. Newest decisions are at the bottom.
 
 **Why.** The owner asked for standard accounting practice. Hiding voided invoices was considered on the same day and rejected.
 **Consequences.** Only drafts, which were never in the ledger, are really deleted.
+
+<a id="adr-036"></a>
+## ADR-036: How estimates work
+2027-01-01 · Accepted
+
+**Decision.**
+- An estimate, also called a quote, is an offer to a customer. It never touches the ledger, the tax report or what customers owe.
+- It gets its number on saving, starting at EST-0001, and has a last day it is valid, 30 days later unless changed. It has no draft stage.
+- Someone records that the customer accepted or declined it. Changing it takes that answer away, because the customer answered something else. Expired and invoiced are calculated, never stored.
+- It becomes one invoice. That starts as an ordinary draft, filled in from the estimate, which can still be changed. From then on the estimate stays as it is. Deleting the draft or voiding the invoice makes room for another.
+- An estimate can be deleted until an invoice was made from it, because it isn't part of the books ([ADR-035](#adr-035)).
+- Estimates have their own two tables, but the API and the apps treat them as one more type of document.
+
+**Why.** The owner wants what QuickBooks offers, and businesses often have to quote a price first. Own tables leave the guarded tables of invoices as they are: SQLite can't add a type to them without rebuilding them together with their triggers.
+**Consequences.** Left out for now: several invoices for one estimate, such as a deposit first, and a link where the customer accepts it. Myserly doesn't email estimates, as with invoices ([ADR-027](#adr-027)). An app older than 0.4.0 doesn't show them.
