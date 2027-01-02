@@ -152,9 +152,9 @@ Everything above works the same with `live` in place of `test`, and `myserly` in
 **Before the first customer:**
 
 - [x] Domain, database, storage and `BETTER_AUTH_SECRET`
-- [ ] **Google sign-in.** In the Google project, add a new client of type **Web application** with the redirect address `https://myserly.tezztechgroup.com/auth/callback/google`. Save its ID and secret in Cloudflare as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` of `myserly`. Under **Branding**, add the front page, `/privacy`, `/terms` and the domain `tezztechgroup.com`. Under **Audience**, choose **Publish app**. Until then only listed test users can sign in.
-- [ ] **The first super user:** `node scripts/super-user.mjs live someone@example.com`
-- [ ] **Contact address and the legal pages.** Read [the pages](../site/legal.mjs), let someone who knows the law check them, and fill in `site/company.mjs`. With `inForceFrom` set, they are no longer drafts and search engines may find the website.
+- [ ] **Google sign-in** (keys are set; still to do: Branding and Publish). In the Google project Myserly, add a new client of type **Web application** with the redirect address `https://myserly.tezztechgroup.com/auth/callback/google`. Save its ID and secret in Cloudflare as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` of `myserly`. Under **Branding**, add the front page, `/privacy`, `/terms` and the domain `tezztechgroup.com`. Under **Audience**, choose **Publish app**. Until then only listed test users can sign in.
+- [x] **The first super user:** `node scripts/super-user.mjs live someone@example.com`
+- [x] **Contact address and the legal pages** (in force from 2027-01-02; still to be checked by someone who knows the law). Read [the pages](../site/legal.mjs), let someone who knows the law check them, and fill in `site/company.mjs`. With `inForceFrom` set, they are no longer drafts and search engines may find the website.
 - [ ] **The Workers Paid plan** (from $5 a month). The free one allows about 10 ms of processor time per request. A quarter of the requests to the test version need more ([ADR-026](./ADR.md#adr-026)).
 - [ ] **Ways to pay** under **Super admin**, and the live key of Stripe ([STRIPE_SETUP.md](./STRIPE_SETUP.md))
 - [ ] **Backups:** a daily copy of the database outside Cloudflare, restored once to prove that it works
