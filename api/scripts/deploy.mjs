@@ -52,8 +52,14 @@ async function upload(bucket, files) {
   const missing = files.filter((f) => !have.has(f.key));
   console.log(`\n> ${missing.length} of ${files.length} pictures are new`);
   while (missing.length) {
-    await Promise.all(missing.splice(0, 8).map(async ({ key, full, type }) => {
-      const put = await fetch(`${at}/${key}`, { method: 'PUT', headers: { ...headers, 'content-type': type }, body: readFileSync(full) });
+    await Promise.all(missing.splice(0, 4).map(async ({ key, full, type }) => {
+      const send = () => fetch(`${at}/${key}`, { method: 'PUT', headers: { ...headers, 'content-type': type }, body: readFileSync(full) });
+      let put = await send();
+      // Cloudflare asks to slow down when many files come at once.
+      for (let wait = 5; put.status === 429 && wait <= 40; wait *= 2) {
+        await new Promise((r) => setTimeout(r, wait * 1000));
+        put = await send();
+      }
       if (!put.ok) stop(`Could not upload ${full}: ${put.status} ${await put.text()}`);
     }));
   }
