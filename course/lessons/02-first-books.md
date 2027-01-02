@@ -8,6 +8,12 @@ summary: Sign in with Google, choose a plan for your free month, and let Myserly
 1. Open Myserly on the website, or open the app on your phone.
 2. Choose **Continue with Google** and pick your Google account.
 
+You don't need a store for the phone app:
+
+1. On your phone, open [the app's page](/app/).
+2. Follow the steps there to put Myserly on your **home screen**. On an iPhone it is **Share**, then **Add to Home Screen**. On Android it is **Install**.
+3. Open Myserly from your home screen, like any other app.
+
 There is no separate password to remember. The first time you sign in, your login is created.
 
 {{phones phone-signin | The first screen of the app.}}

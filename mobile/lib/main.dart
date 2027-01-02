@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api/myser_api.dart' show PlanStatus;
+import 'browser.dart';
 import 'connection.dart';
 import 'data.dart';
 import 'motion.dart';
@@ -42,6 +44,10 @@ class MyserlyApp extends StatelessWidget {
     darkTheme: theme(Brightness.dark),
     navigatorObservers: [_Quiet()],
     home: const _Gate(),
+    builder: (context, child) => AnnotatedRegion(
+      value: signs(Theme.of(context).brightness),
+      child: kIsWeb ? BrowserBar(child: child!) : child!,
+    ),
   );
 }
 

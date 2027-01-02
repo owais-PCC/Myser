@@ -62,6 +62,7 @@ async function upload(bucket, files) {
 run('npm run build', join(api, '..', 'web'), { VITE_API_ORIGIN: '', VITE_SIGN_IN: SIGN_IN[env] });
 run('npm run build', join(api, '..', 'course'), { SITE: `${origin}/learn/` });
 run('npm run build', join(api, '..', 'site'), { SITE_ORIGIN: origin, SITE_PUBLIC: PUBLIC[env] ? 'yes' : 'no' });
+run('sh tool/web.sh', join(api, '..', 'mobile'));
 run('npm run check');
 let packed = '';
 if (process.argv.includes('--pack')) {
@@ -82,6 +83,7 @@ const checks = [
   ['Its pictures are there', '/learn/images/web-hero.webp', {}, async (r) => r.ok && r.headers.get('content-type') === 'image/webp'],
   ['The privacy policy opens', '/privacy', {}, async (r) => (await r.text()).includes('What we store')],
   ['The web app opens', '/signin', {}, async (r) => (await r.text()).includes('<div id="root">')],
+  ['The phone app opens', '/app/', {}, async (r) => { const at = (await r.text()).match(/\/app\/[0-9a-f]{10}\//)?.[0]; return at && (await fetch(`${origin}${at}main.dart.js`, { method: 'HEAD' })).ok; }],
   ['Sign-in is set up (BETTER_AUTH_SECRET)', '/auth/get-session', {}, async (r) => r.ok],
   ['Google keys are set', '/auth/sign-in/social', post, async (r) => (await r.json()).url?.startsWith('https://accounts.google.com/')],
 ];

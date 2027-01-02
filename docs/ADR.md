@@ -60,6 +60,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [048](#adr-048) | A plan is chosen for the free month, then a guided setup | 2027-01-02 | Accepted |
 | [049](#adr-049) | Members who see only their own entries, and private expenses | 2027-01-02 | Accepted |
 | [050](#adr-050) | Emails go through the Tezz Messaging Hub | 2027-01-02 | Accepted |
+| [051](#adr-051) | The phone app also runs in the browser, as an app for the home screen | 2027-01-02 | Accepted |
 
 ---
 
@@ -663,3 +664,21 @@ Correction, 2027-01-01: the Stripe account is that of the owner's partner in Aus
 **Decision.** Invites are emailed through the company's own Tezz Messaging Hub, which sends them with Brevo. The server signs each request with a secret that only it and the hub have. The link is still shown to the person who invites, and when no email could be sent the app says so and offers to share it. One person can have at most 15 invites emailed a day. The server keeps a hash of each address it wrote to and when it did so first. Without the hub's three settings, no email is sent and everything else works.
 **Why.** The company already has emailing and WhatsApp messages set up there, with limits, opting out and a record of what was sent. Building it a second time would mean keeping two.
 **Consequences.** Brevo and the hub process the invited person's address, which the privacy policy says. Reminders and invoices by email and WhatsApp can use the same way later.
+
+<a id="adr-051"></a>
+## ADR-051: The phone app also runs in the browser, as an app for the home screen
+
+2027-01-02 · Accepted
+
+**Decision.**
+- `/app/` serves the Flutter app itself, built for browsers, as a progressive web app. It is the same code as the Android app. The website and its web app for computers stay as they are.
+- On a phone, the page first shows how to put Myserly on the home screen. It can also be used in the browser.
+- In the browser the sign-in is the same cookie as the web app's, which no script can read. Nothing that could be stolen is kept in the browser's storage.
+- Each version has a folder named after its content, which browsers keep for good. Only the small first page is asked for each time, so nobody is stuck on an old version or gets a mix of two. An installed app that slept for six hours looks for a new version when it wakes.
+- The service worker does one thing: it shows "No connection" when the app is opened without one ([ADR-014](#adr-014)). It keeps no copies.
+- Everything comes from our own address. Emoji and rare letters are Google's fonts, fetched by our server, so Google doesn't learn who uses the app.
+- Like the Android app, it shows no prices and no way to buy.
+
+**Why.** The owner wants people on iPhone and Android to use Myserly while the stores review the app, looking exactly like the Android app. Shaping the website's pages into a phone app would mean building and keeping every phone screen twice, and they would still differ. The same code can't differ.
+
+**Consequences.** The first opening downloads about 5 MB. Google's reader of receipts exists only for phones, so here a receipt is attached but not read, and other apps can't share receipts to it. An iPhone always writes the clock in white over an installed app, so light pages get a dark strip behind it there. Deploying needs Flutter on the computer that does it. A page that stays open during an update may have to be opened again before it can show a PDF.

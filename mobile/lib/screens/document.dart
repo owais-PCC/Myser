@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../api/myser_api.dart' hide Problem;
 import '../connection.dart';
@@ -84,7 +86,9 @@ class _DocumentPageState extends ConsumerState<DocumentPage> {
       final contacts = await ref.read(contactsProvider.future);
       final rates = (await ref.read(taxRatesProvider.future)).data;
       final bytes = await paper(doc, entity: entity, contact: contacts.where((c) => c.id.value == doc.contactId.value).firstOrNull, rates: rates);
-      await Printing.sharePdf(bytes: bytes, filename: '${entity.name} ${words(doc.type).one} ${doc.number ?? 'draft'}.pdf'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-'));
+      final name = '${entity.name} ${words(doc.type).one} ${doc.number ?? 'draft'}.pdf'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-');
+      // A browser opens the phone's own share window, or downloads the file where there is none.
+      kIsWeb ? await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: 'application/pdf')], fileNameOverrides: [name])) : await Printing.sharePdf(bytes: bytes, filename: name);
     } on Problem catch (e) {
       say(messenger, e.message);
     }

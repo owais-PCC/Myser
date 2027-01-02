@@ -1,7 +1,7 @@
 name: myserly
 description: Myserly for Android and iPhone.
 publish_to: 'none'
-version: 1.1.0+13
+version: 1.1.1+14
 
 environment:
   sdk: ^3.14.4
@@ -25,6 +25,7 @@ dependencies:
   printing: ^6.0.0
   share_plus: ^13.3.1
   url_launcher: ^6.3.2
+  web: ^1.1.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "whole": "node scripts/whole.mjs",
     "check": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",

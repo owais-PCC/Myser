@@ -1,4 +1,5 @@
 // Material 3 in forest and mint (ADR-031), with the look of the phone app (ADR-030).
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class MoneyColors extends ThemeExtension<MoneyColors> {
@@ -14,6 +15,12 @@ class MoneyColors extends ThemeExtension<MoneyColors> {
   MoneyColors copyWith() => this;
   @override
   MoneyColors lerp(MoneyColors? other, double t) => other == null || t < 0.5 ? this : other;
+}
+
+/// The clock and battery at the top, readable on a page of this brightness. Pages on the dark light say so themselves.
+SystemUiOverlayStyle signs(Brightness page) {
+  final sign = page == Brightness.light ? Brightness.dark : Brightness.light;
+  return SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: sign, statusBarBrightness: page);
 }
 
 ThemeData theme(Brightness brightness) {
@@ -42,7 +49,7 @@ ThemeData theme(Brightness brightness) {
     colorScheme: scheme,
     scaffoldBackgroundColor: background,
     extensions: [MoneyColors(moneyIn: pick(0x047857, 0x34d399), dock: pick(0x0b211b, 0x22302b), income: pick(0x1f9d6f, 0x1fa877), spending: pick(0xc2622d, 0xd9793a))],
-    appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, scrolledUnderElevation: 0, centerTitle: false),
+    appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, systemOverlayStyle: signs(brightness), scrolledUnderElevation: 0, centerTitle: false),
     cardTheme: CardThemeData(
       margin: EdgeInsets.zero, elevation: 0, color: muted, clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),

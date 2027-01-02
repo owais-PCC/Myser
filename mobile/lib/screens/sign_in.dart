@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../browser.dart';
 import '../connection.dart';
 import '../motion.dart';
 import '../theme.dart';
@@ -16,7 +18,11 @@ class SignInScreen extends ConsumerStatefulWidget {
 
 class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _busy = false;
-  Object? _error;
+  // In a browser, signing in leaves the app and comes back.
+  late Object? _error = switch (kIsWeb ? takeSignInError() : null) {
+    null || 'access_denied' => null,
+    _ => const Problem('Sign-in failed. Try again.'),
+  };
   final _email = TextEditingController();
   final _password = TextEditingController();
 

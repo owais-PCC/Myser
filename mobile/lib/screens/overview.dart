@@ -122,7 +122,7 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
           final away = _scroll.hasClients && _scroll.offset > 300;
           return AnnotatedRegion(
             value: (away && light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light).copyWith(statusBarColor: Colors.transparent),
-            child: AnimatedContainer(duration: const Duration(milliseconds: 160), height: top, color: scheme.surface.withValues(alpha: away ? 1 : 0)),
+            child: AnimatedContainer(duration: const Duration(milliseconds: 160), height: max(top, 1), color: scheme.surface.withValues(alpha: away ? 1 : 0)),
           );
         },
       ),

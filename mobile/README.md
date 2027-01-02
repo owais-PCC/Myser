@@ -33,3 +33,7 @@ adb reverse tcp:8787 tcp:8787
 ```bash
 flutter run --dart-define=MYSERLY_SERVER=http://localhost:8787
 ```
+
+## In the browser
+
+`web/` holds the page around the app when it runs in a browser, at `/app/` ([ADR-051](../docs/ADR.md#adr-051)). `tool/web.sh` builds it into the website. What only a browser needs is in `lib/browser.dart`. Keep `kIsWeb` to the few places where a browser can't do what a phone can, so that both stay the same app.

@@ -1,0 +1,17 @@
+{
+  "id": "/app/",
+  "name": "Myserly",
+  "short_name": "Myserly",
+  "description": "Know where your money goes, at home and in your business.",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "background_color": "#052a22",
+  "theme_color": "#0b4a38",
+  "categories": ["finance", "business"],
+  "icons": [
+    { "src": "/app/icons/192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app/icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app/icons/maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

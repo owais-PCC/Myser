@@ -18,18 +18,28 @@ const TYPES = {
   '.csv': 'text/csv; charset=utf-8',
   '.webp': 'image/webp',
   '.pdf': 'application/pdf',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+  '.wasm': 'application/wasm',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  // Parts of the phone app in the browser: how its light is drawn, lists of its files, and the licences.
+  '.frag': 'application/octet-stream',
+  '.bin': 'application/octet-stream',
+  '': 'text/plain; charset=utf-8',
 };
-/** A Worker may only be 3 MB, so these go to the bucket SITE. Each is named after its content: a changed picture is a new file. */
-const IN_BUCKET = ['.webp', '.pdf'];
+/** A Worker may only be 3 MB, so these and the phone app go to the bucket SITE. Each is named after its content: a changed picture is a new file. */
+const inBucket = (path) => ['.webp', '.pdf'].includes(extname(path)) || /^\/app\/[0-9a-f]{10}\//.test(path);
 
-/** Reads web/public/_headers. Supports exact paths and a "*" at the end. */
+/** Reads web/public/_headers. Supports exact paths, a "*" at the end, and "! Name" to leave out a header of an earlier rule. */
 function headerRules(text) {
   const rules = [];
   for (const line of text.split('\n').filter((l) => l.trim())) {
-    if (/^\s/.test(line)) {
+    if (/^\s+! /.test(line)) rules.at(-1).without.push(line.trim().slice(2));
+    else if (/^\s/.test(line)) {
       const i = line.indexOf(':');
       rules.at(-1).headers[line.slice(0, i).trim()] = line.slice(i + 1).trim();
-    } else rules.push({ path: line.trim(), headers: {} });
+    } else rules.push({ path: line.trim(), headers: {}, without: [] });
   }
   return rules;
 }
@@ -55,8 +65,11 @@ export function packWeb(api, config, env) {
       'Content-Type': type,
       // For pages, see UNCHANGED in src/site.ts.
       'Cache-Control': `public, max-age=0, must-revalidate${type.startsWith('text/html') ? ', no-transform' : ''}` };
-    for (const r of rules) if (r.path.endsWith('*') ? path.startsWith(r.path.slice(0, -1)) : path === r.path) Object.assign(headers, r.headers);
-    if (IN_BUCKET.includes(extname(path))) {
+    for (const r of rules) if (r.path.endsWith('*') ? path.startsWith(r.path.slice(0, -1)) : path === r.path) {
+      for (const name of r.without) delete headers[name];
+      Object.assign(headers, r.headers);
+    }
+    if (inBucket(path)) {
       const key = createHash('sha256').update(readFileSync(full)).digest('hex').slice(0, 32) + extname(path);
       stored.push({ key, full, type });
       files.push(`  [${JSON.stringify(path)}, { key: ${JSON.stringify(key)}, headers: ${JSON.stringify(headers)} }],`);

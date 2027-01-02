@@ -27,7 +27,7 @@ Tap **+**. In a business, choose **Expense**.
 1. Under the amount, choose the account you **paid from**, such as cash or your bank. **Add account** at the end of the row adds one that is missing.
 2. Tap a **category**. Swipe sideways to see all of them.
 3. Type who you **paid to**, if you want.
-4. Tap **Receipt** to take a photo of the receipt, or to choose one. Myserly reads the shop, the date and the total from it and fills them in. Always check that they are right.
+4. Tap **Receipt** to take a photo of the receipt, or to choose one. Myserly reads the shop, the date and the total from it and fills them in. Always check that they are right. If you put Myserly on your home screen from the website, it keeps the receipt but can't read it.
 5. Tap **Save**.
 
 The small buttons above the name change the date, whether it repeats, and whether it is split.
@@ -46,7 +46,7 @@ Choose **Split between categories**, then:
 
 ## Share a receipt now, check it later
 
-On an Android phone you can send a receipt to Myserly from another app, such as your photos or WhatsApp.
+With the Android app you can send a receipt to Myserly from another app, such as your photos or WhatsApp. This doesn't work if you put Myserly on your home screen from the website.
 
 1. In the other app, open the picture or PDF, tap **Share**, and choose **Myserly**. You can share up to 20 at once.
 2. Carry on with what you were doing. The receipt waits on your phone.

@@ -1,13 +1,26 @@
 // Reads the words of a PDF on the phone. Only they are sent, so the file and its password stay here (ADR-038). Same as web/src/lib/pdf.ts.
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'connection.dart';
 
 class PasswordNeeded implements Exception {
   const PasswordNeeded();
+}
+
+/// All pages of a PDF, to scroll and zoom.
+class PdfPages extends StatelessWidget {
+  const PdfPages(this.bytes, {super.key});
+  final Uint8List bytes;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: pdfrxFlutterInitialize(),
+    builder: (_, ready) => ready.connectionState == ConnectionState.done ? PdfViewer.data(bytes, sourceName: 'receipt ${identityHashCode(bytes)}', params: PdfViewerParams(backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest)) : const Center(child: CircularProgressIndicator()),
+  );
 }
 
 bool isPdf(Uint8List bytes) => bytes.length > 5 && ascii.decode(bytes.sublist(0, 5), allowInvalid: true) == '%PDF-';

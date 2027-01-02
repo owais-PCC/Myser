@@ -73,7 +73,7 @@ No. Create business books next to them. You can have both with one login.
 No. Myserly needs a connection on the website and in the app.
 
 ### Is there an iPhone app?
-Not yet. The website works in the browser of an iPhone.
+Not in the App Store yet, but you can have it today: open [the app's page](/app/) in Safari, tap **Share**, then **Add to Home Screen**. It looks and works like the Android app, except that it can't read the amount from a photo of a receipt.
 
 ### How do I get my data out?
 **Transactions** has **Download all**, and every report has **CSV** and **Print or PDF**.
@@ -83,4 +83,4 @@ Under **Settings**, open **Delete books or login**. This can't be undone. See [l
 
 ## What Myserly doesn't do yet
 
-Connect to banks directly · send invoices or reminders by email · keep stock of products · run payroll · invoice in a foreign currency · report tax on a cash basis · file taxes · work offline · run as an iPhone app.
+Connect to banks directly · send invoices or reminders by email · keep stock of products · run payroll · invoice in a foreign currency · report tax on a cash basis · file taxes · work offline.

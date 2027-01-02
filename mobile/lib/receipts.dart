@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' show MultipartFile;
@@ -19,6 +20,9 @@ import 'motion.dart';
 import 'pdf.dart';
 import 'scan.dart';
 import 'widgets.dart';
+
+/// Google's reader of receipts exists for phones only, not for browsers.
+const canReadPhotos = !kIsWeb;
 
 enum ReceiptFrom { camera, photos, files }
 
@@ -101,7 +105,7 @@ Future<Receipt> uploadReceipt(WidgetRef ref, XFile file, Uint8List bytes, String
 
 /// Reads a photo of a receipt. Null for a PDF, or when nothing useful was found.
 Future<Scan?> scanReceipt(WidgetRef ref, XFile file, Uint8List bytes) async {
-  if (!(typeOf(bytes)?.startsWith('image/') ?? false)) return null;
+  if (!canReadPhotos || !(typeOf(bytes)?.startsWith('image/') ?? false)) return null;
   final entity = ref.read(entityProvider);
   final words = await ref.read(phoneProvider).read(file.path);
   return words.isEmpty ? null : scan(rows(words), currency: entity.currency, country: entity.country, today: today());
@@ -110,7 +114,7 @@ Future<Scan?> scanReceipt(WidgetRef ref, XFile file, Uint8List bytes) async {
 Future<XFile?> askForReceipt(BuildContext context, Phone phone) async {
   Widget icon(IconData i) => Icon(i, color: Theme.of(context).colorScheme.onPrimaryContainer);
   final from = await choose(context, 'Add a receipt', [
-    option(ReceiptFrom.camera, 'Take a photo', detail: 'Myserly reads the amount, date and shop', leading: icon(Icons.photo_camera_outlined)),
+    option(ReceiptFrom.camera, 'Take a photo', detail: canReadPhotos ? 'Myserly reads the amount, date and shop' : null, leading: icon(Icons.photo_camera_outlined)),
     option(ReceiptFrom.photos, 'Choose a photo', leading: icon(Icons.photo_library_outlined)),
     option(ReceiptFrom.files, 'Choose a file', detail: 'A PDF or an image', leading: icon(Icons.attach_file_rounded)),
   ]);
@@ -134,7 +138,8 @@ class ReceiptPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => SubPage(
     title: receipt.fileName,
     child: Loaded(ref.watch(_contentProvider(receipt.id.value)), retry: () => ref.invalidate(_contentProvider(receipt.id.value)), builder: (bytes) => receipt.mimeType == 'application/pdf'
-        ? PdfPreview(build: (_) => bytes, canChangePageFormat: false, canChangeOrientation: false, canDebug: false, allowPrinting: false, pdfFileName: receipt.fileName)
+        // The preview would load its reader from another company's address.
+        ? kIsWeb ? PdfPages(bytes) : PdfPreview(build: (_) => bytes, canChangePageFormat: false, canChangeOrientation: false, canDebug: false, allowPrinting: false, pdfFileName: receipt.fileName)
         : InteractiveViewer(maxScale: 6, child: Center(child: Image.memory(bytes, semanticLabel: receipt.fileName, errorBuilder: (_, _, _) => const Nothing('This phone can’t show this kind of picture', text: 'Open it on the website instead.'))))),
   );
 }

@@ -83,6 +83,10 @@ npm run deploy:test
 
 It builds the app, the course and the website, updates the database, puts everything online, and then checks it. The course's PDF needs Playwright with Chromium.
 
+This also builds the phone app for browsers, `/app/` ([ADR-051](./ADR.md#adr-051)), so `flutter` must be installed.
+
+To see everything on your own computer first, the way it runs online: build as the deploy does (`npm run build` in `web/`, `SITE=http://localhost:8790/learn/ npm run build` in `course/`, `SITE_ORIGIN=http://localhost:8790 npm run build` in `site/`, `sh tool/web.sh` in `mobile/`), then `npm run whole` in `api/`.
+
 ### From a Claude Code cloud session
 
 Save a Cloudflare token as a network secret for `api.cloudflare.com` (header `Authorization`, prefix `Bearer`). It needs Edit on Workers Scripts, D1 and Workers R2 Storage, and Read on Account Settings. Then run this in `api/`, with a made-up `CLOUDFLARE_API_TOKEN`, your `CLOUDFLARE_ACCOUNT_ID` and `NODE_USE_ENV_PROXY=1` set:

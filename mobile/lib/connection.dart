@@ -12,11 +12,16 @@ import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:http/http.dart' as http;
 
 import 'api/myser_api.dart';
+import 'browser.dart';
 
-const server = String.fromEnvironment('MYSERLY_SERVER', defaultValue: 'https://myser-test.tezztechnologies-pvtltd.workers.dev');
+/// In a browser, the app comes from the server it talks to.
+final server = kIsWeb ? Uri.base.origin : const String.fromEnvironment('MYSERLY_SERVER', defaultValue: 'https://myser-test.tezztechnologies-pvtltd.workers.dev');
 
 /// Development with the API on this computer. Email sign-in exists only there.
-final isLocal = kDebugMode && server.startsWith('http://');
+final isLocal = kIsWeb ? Uri.base.host == 'localhost' : kDebugMode && server.startsWith('http://');
+
+/// Stands for the sign-in in a browser. The browser keeps the real one in a cookie that no script can read (ADR-051).
+const _cookie = 'cookie';
 
 const _scheme = 'com.tezztechnologies.myserly';
 
@@ -55,7 +60,7 @@ class ApiConnection extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    request.headers['Authorization'] = 'Bearer $_token';
+    if (_token != _cookie) request.headers['Authorization'] = 'Bearer $_token';
     return reach(() async {
       final response = await _http.send(request).timeout(const Duration(seconds: 25));
       if (response.statusCode < 300) return response;
@@ -102,7 +107,17 @@ class Session extends AsyncNotifier<String?> {
   @override
   Future<String?> build() async {
     try {
-      return await ref.read(storageProvider).read(key: _key);
+      final saved = await ref.read(storageProvider).read(key: _key);
+      if (!kIsWeb) return saved;
+      // Google sends the browser back to a fresh start of the app, so the server says whether someone is signed in.
+      final reply = await reach(() => ref.read(httpProvider).get(Uri.parse('$server/auth/get-session')).timeout(const Duration(seconds: 25)));
+      if (reply.statusCode != 200) return saved;
+      if (jsonDecode(reply.body) == null) return null;
+      await ref.read(storageProvider).write(key: _key, value: _cookie);
+      return _cookie;
+    } on Problem {
+      // No connection. The pages say so and offer to try again.
+      return ref.read(storageProvider).read(key: _key);
     } on PlatformException {
       return null; // Not readable any more, for example after restoring a backup. Signing in again fixes it.
     }
@@ -115,6 +130,14 @@ class Session extends AsyncNotifier<String?> {
 
   /// Opens the sign-in in the phone's browser. Returns false if the person closed it. See ADR-029.
   Future<bool> signInWith(String provider) async {
+    if (kIsWeb) {
+      final here = '$server/app/';
+      final reply = await _post('/auth/sign-in/social', {'provider': provider, 'callbackURL': here, 'errorCallbackURL': here});
+      leaveFor((jsonDecode(reply.body) as Map<String, Object?>)['url'] as String);
+      // The page is about to go. Until then the button stays busy.
+      await Future<void>.delayed(const Duration(seconds: 20));
+      return false;
+    }
     final verifier = _randomText(64);
     final challenge = base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', '');
     final String result;
@@ -139,7 +162,7 @@ class Session extends AsyncNotifier<String?> {
   /// Local development only. The server refuses it anywhere else.
   Future<void> signInLocally(String email, String password, {required bool create}) async {
     final reply = await _post('/auth/${create ? 'sign-up' : 'sign-in'}/email', {'email': email, 'password': password, if (create) 'name': email.split('@').first});
-    await _start(reply.headers['set-auth-token']!);
+    await _start(kIsWeb ? _cookie : reply.headers['set-auth-token']!);
   }
 
   Future<http.Response> _post(String path, Map<String, String> body) => reach(() async {
@@ -154,7 +177,7 @@ class Session extends AsyncNotifier<String?> {
     await _forget();
     if (token == null) return;
     try {
-      await ref.read(httpProvider).post(Uri.parse('$server/auth/sign-out'), headers: {'Authorization': 'Bearer $token'}).timeout(const Duration(seconds: 10));
+      await ref.read(httpProvider).post(Uri.parse('$server/auth/sign-out'), headers: {if (token == _cookie) 'Content-Type': 'application/json' else 'Authorization': 'Bearer $token'}, body: token == _cookie ? '{}' : null).timeout(const Duration(seconds: 10));
     } on Exception {
       // Signed out on this phone either way.
     }

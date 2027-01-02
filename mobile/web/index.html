@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Myserly</title>
+  <meta name="description" content="Myserly on your home screen.">
+  <meta name="robots" content="noindex">
+  <!-- Under the clock and the round corners too. Flutter keeps the content clear of them. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0b4a38">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Myserly">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="/app/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/app/icons/apple.png">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="stylesheet" href="/app/start.css">
+</head>
+<body>
+  <div id="opening">
+    <svg id="mark" viewBox="0 0 100 100" width="72" height="72" role="img" aria-label="Myserly is opening"><circle cx="50" cy="50" r="38" fill="none" stroke="#ffffff2e" stroke-width="20"/><path d="M50 12A38 38 0 1 1 12 50" fill="none" stroke="#a9ecd0" stroke-width="20" stroke-linecap="round"/><circle cx="23.1" cy="23.1" r="10" fill="#d8f59a"/></svg>
+    <p id="trouble" role="alert" hidden>Myserly couldn’t open. Check your connection. <button type="button" id="again">Try again</button></p>
+  </div>
+  <main id="install" hidden>
+    <h1>Put Myserly on your home screen</h1>
+    <p>It then opens like any other app. There is nothing to download from a store.</p>
+    <ol data-for="iphone" hidden>
+      <li>Tap the <b>Share</b> button <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M7 10H5v11h14V10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> of your browser. If you don’t see it, tap <b>•••</b> first.</li>
+      <li>Scroll down and choose <b>Add to Home Screen</b>.</li>
+      <li>Tap <b>Add</b>, and open Myserly from your home screen.</li>
+    </ol>
+    <ol data-for="android" hidden>
+      <li>Tap <b>⋮</b> at the top of Chrome.</li>
+      <li>Choose <b>Add to home screen</b>, then <b>Install</b>.</li>
+      <li>Open Myserly from your home screen.</li>
+    </ol>
+    <p data-for="inside" hidden>This page is open inside another app, which can’t add it. Copy the address and open it in <b data-browser>your browser</b>.</p>
+    <button type="button" id="add" hidden>Install Myserly</button>
+    <p id="added" role="status" hidden>Myserly is installed. Open it from your home screen.</p>
+    <button type="button" id="here">Use it here instead</button>
+  </main>
+  <noscript>Myserly needs JavaScript.</noscript>
+  <script src="/app/VERSION/flutter_bootstrap.js" defer></script>
+</body>
+</html>

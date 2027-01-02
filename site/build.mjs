@@ -63,7 +63,7 @@ const QUESTIONS = [
   ['What happens after the free month?', 'You pay for the plan you want to keep. If you don’t, your books stay as they are: you can still see and download everything, but you can’t add anything new until you have a plan. Nothing is deleted.'],
   ['Does a plan renew by itself?', 'If you pay by card, yes, until you cancel. You can cancel at any time and keep what you paid for. If you send the money by bank or wallet, no: you pay when you want to go on. Either way, everything keeps working for a week if a payment is late.'],
   ['Can it connect to my bank?', 'Not directly yet. You download the statement from your bank as Excel, PDF or CSV, and Myserly reads it, suggests categories and finds what you already recorded.'],
-  ['Is there a phone app?', 'The Android app is ready and will come to Google Play. Until then, the website works well on any phone.'],
+  ['Is there a phone app?', 'Yes, for iPhone and Android. Open <a href="/app/">the app’s page</a> on your phone and add it to your home screen. The apps for Google Play and the App Store come later.'],
   ['Who can see my books?', 'You, and the people you invite. You choose for each of them: everything, only looking, or only what they add themselves. In a family’s books, you can also mark a single expense as private.'],
   ['I made a mistake. Can I fix it?', 'Yes. Change it or void it. Myserly keeps the old entry in the background and records the opposite, the way accountants do, so your history always adds up.'],
 ];
