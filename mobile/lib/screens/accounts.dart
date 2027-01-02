@@ -275,7 +275,7 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 12), child: Toggle(options: {AccountType.expense: ref.watch(entityProvider).isBusiness ? 'Expenses' : 'Spending', AccountType.income: 'Income'}, value: _type, onChanged: (t) => setState(() => _type = t))),
             Loaded(ref.watch(accountsProvider), retry: () => ref.invalidate(accountsProvider), builder: (all) {
-              final mine = all.where((a) => a.type == _type);
+              final mine = all.where((a) => a.isCategory(_type));
               final archived = mine.where((a) => a.archived);
               return Column(key: ValueKey(_type), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Section(children: [list(mine.where((a) => !a.archived))]),

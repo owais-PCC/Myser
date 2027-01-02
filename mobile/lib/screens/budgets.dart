@@ -72,7 +72,7 @@ class _BudgetsViewState extends ConsumerState<BudgetsView> {
           Narrow(
             child: Loaded(ref.watch(budgetsProvider(_month)), retry: () => ref.invalidate(budgetsProvider(_month)), builder: (b) {
               final taken = {for (final c in b.categories) c.accountId.value};
-              final free = accounts.values.where((a) => a.type == AccountType.expense && !a.archived && !taken.contains(a.id.value)).toList();
+              final free = accounts.values.where((a) => a.isCategory(AccountType.expense) && !a.archived && !taken.contains(a.id.value)).toList();
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Section(padded: true, children: [
                   if (b.overall case final o?) ...[

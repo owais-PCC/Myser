@@ -18,6 +18,7 @@ import '../widgets.dart';
 import 'accounts.dart';
 import 'recurring.dart';
 import 'reports.dart';
+import 'setup.dart';
 import 'transactions.dart';
 import 'waiting.dart';
 
@@ -81,11 +82,12 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const _Plan(),
                   if (now) const _Receipts(),
-                  if (now) const _ForYou(),
+                  if (now && !entity.ownOnly) const _ForYou(),
+                  if (now && entity.canManage) const SetupList(),
                   Enter(child: _Figures(summary, now: now)),
-                  if (now) const _Accounts(),
+                  if (now && !entity.ownOnly) const _Accounts(),
                   Enter(order: 2, child: _Categories(summary)),
-                  _Months(month),
+                  if (!entity.ownOnly) _Months(month),
                   const _Heading('Latest this month'),
                   Loaded(latest, retry: retry, builder: (items) => items.isEmpty
                       ? const _Nothing('Nothing recorded yet')
@@ -142,7 +144,8 @@ class _Hero extends ConsumerWidget {
     final income = summary?.incomeMinor.value ?? 0;
     final spent = summary?.spendingMinor.value ?? 0;
     // Against the limit when there is one, or else against what came in.
-    final business = entity.isBusiness;
+    // What one person added is no profit, only what they spent.
+    final business = entity.isBusiness && !entity.ownOnly;
     final profit = summary?.savedMinor.value ?? 0;
     final limit = business ? null : ref.watch(budgetsProvider(month)).value?.overall;
     final left = limit?.remainingMinor.value ?? 0;
@@ -159,7 +162,7 @@ class _Hero extends ConsumerWidget {
         AnimatedSwitcher(
           duration: time, switchInCurve: settle, layoutBuilder: (child, before) => Stack(alignment: Alignment.centerLeft, children: [...before, ?child]),
           transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: SlideTransition(position: animation.drive(Tween(begin: const Offset(0, 0.5), end: Offset.zero)), child: child)),
-          child: Text('${!business ? 'Spent' : profit < 0 ? 'Loss' : 'Profit'} in ${showMonth(month)}', key: ValueKey((month, profit < 0)), style: text.titleMedium),
+          child: Text('${entity.ownOnly ? 'You spent' : !business ? 'Spent' : profit < 0 ? 'Loss' : 'Profit'} in ${showMonth(month)}', key: ValueKey((month, profit < 0)), style: text.titleMedium),
         ),
         const SizedBox(height: 4),
         SizedBox(
@@ -181,7 +184,7 @@ class _Hero extends ConsumerWidget {
         const SizedBox(height: 12),
         Row(spacing: 8, children: [
           Expanded(child: Text(
-            limit != null ? '${money(left.abs(), entity.currency)} ${left < 0 ? 'over' : 'left of'} your limit' : business && income > 0 ? 'Expenses took ${money(spent, entity.currency)} of ${money(income, entity.currency)}'
+            limit != null ? '${money(left.abs(), entity.currency)} ${left < 0 ? 'over' : 'left of'} ${entity.ownOnly ? 'the shared' : 'your'} limit' : business && income > 0 ? 'Expenses took ${money(spent, entity.currency)} of ${money(income, entity.currency)}'
                 : income > 0 ? 'of ${money(income, entity.currency)} that came in' : now ? 'Nothing came in yet' : 'Nothing came in during ${showMonth(month)}',
             style: text.bodyMedium,
           )),
@@ -203,6 +206,11 @@ class _Figures extends ConsumerWidget {
     final currency = ref.watch(entityProvider).currency;
     final text = Theme.of(context).textTheme;
     final entity = ref.watch(entityProvider);
+    if (entity.ownOnly) {
+      // Only their own, which the list further down shows as well. No balances (ADR-049).
+      if (summary.incomeMinor.value == 0) return const SizedBox.shrink();
+      return Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 8), child: Row(children: [_figure(context, text, currency, 'You added as income', summary.incomeMinor.value, null)]));
+    }
     Widget owed(String label, {required bool sales}) {
       final aged = ref.watch(agedProvider((sales: sales, date: today()))).value;
       final late = aged?.buckets.skip(1).fold<int>(0, (sum, b) => sum + b.value) ?? 0;
@@ -226,9 +234,9 @@ class _Figures extends ConsumerWidget {
   }
 
   /// [late] is how much of it is overdue.
-  Widget _figure(BuildContext context, TextTheme text, String currency, String label, int minor, Widget page, {int late = 0}) => Expanded(
+  Widget _figure(BuildContext context, TextTheme text, String currency, String label, int minor, Widget? page, {int late = 0}) => Expanded(
       child: Springy(
-        depth: 0.97, onTap: () => openPage<void>(context, page),
+        depth: 0.97, onTap: page == null ? null : () => openPage<void>(context, page),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
           Text(label, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(money(minor, currency), style: text.headlineSmall)),

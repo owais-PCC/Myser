@@ -36,7 +36,7 @@ class _Part {
 /// Records an expense, income or transfer: amount, category, done. The rest is filled in and can be changed.
 /// The same screen changes one, and everything that repeats.
 class AddScreen extends ConsumerStatefulWidget {
-  const AddScreen({super.key, this.transaction, this.rule, this.due, this.kind = EntryKind.expense, this.repeating = false, this.receipt, this.line, this.category});
+  const AddScreen({super.key, this.transaction, this.rule, this.due, this.kind = EntryKind.expense, this.repeating = false, this.receipt, this.line, this.category, this.payee});
 
   /// What to change.
   final Transaction? transaction;
@@ -54,7 +54,7 @@ class AddScreen extends ConsumerStatefulWidget {
 
   /// The line of a bank statement this records. Its account and amount are given.
   final BankLine? line;
-  final String? category;
+  final String? category, payee;
 
   @override
   ConsumerState<AddScreen> createState() => _AddScreenState();
@@ -80,6 +80,9 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
   ({XFile file, Uint8List bytes, String key})? _reading;
   Object? _unread;
   bool _filled = false, _again = false;
+
+  /// The others who use these books only see the amount (ADR-049).
+  late bool _private = widget.transaction?.private ?? false;
   bool _checked = false, _saved = false;
   int _refused = 0;
   final _scroll = ScrollController();
@@ -91,6 +94,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
   bool get _unasked => widget.receipt != null && _account == null && !_transfer;
   bool get _editingRule => widget.rule != null && widget.due == null;
   bool get _transfer => _kind == EntryKind.transfer;
+  bool get _hides => _private && _kind == EntryKind.expense && _repeat == null;
   String get _typed => _transfer ? _sent : _parts[_at].typed;
   set _typed(String value) => _transfer ? _sent = value : _parts[_at].typed = value;
   String get _accountKey => 'account ${ref.read(entityProvider).id.value}';
@@ -113,7 +117,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
       _date = start.date;
       _dated = true;
       _sent = toText(start.total, currency);
-      if (start.splits.isNotEmpty) _parts = [for (final s in start.splits) _Part(category: s.categoryId.value, typed: toText(s.amountMinor.value, currency), description: s.description)];
+      if (start.splits.isNotEmpty) _parts = [for (final s in start.splits) _Part(category: _private ? null : s.categoryId.value, typed: toText(s.amountMinor.value, currency), description: s.description)];
       _payee.text = start.payee ?? '';
       _notes.text = start.notes ?? '';
       if (start.worth != null) _worth.text = toText(start.worth!, base);
@@ -135,6 +139,8 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
         _payee.text = line.payee;
       }
     } else {
+      _parts = [_Part(category: widget.category)];
+      _payee.text = widget.payee ?? '';
       // Most people pay from the same account every time.
       unawaited(ref.read(storageProvider).read(key: _accountKey).then((last) {
         if (mounted && _account == null) {
@@ -189,7 +195,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
     }
     for (final part in _parts) {
       if (toMinor(part.typed, account.currency.value) == null) return 'Enter an amount';
-      if (part.category == null) return 'Choose a category';
+      if (part.category == null && !_hides) return 'Choose a category';
     }
     return _differs(_parts.fold(0, (sum, p) => sum! + toMinor(p.typed, account.currency.value)!));
   }
@@ -215,7 +221,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
       _checked = true;
       error = null;
       // Shows the part that isn't complete.
-      final missing = _parts.indexWhere((p) => p.category == null || toMinor(p.typed, currency) == null);
+      final missing = _parts.indexWhere((p) => (p.category == null && !_hides) || toMinor(p.typed, currency) == null);
       if (!_transfer && missing >= 0) _at = missing;
     });
     if (_problem(account, to) != null || worth == 0 || received == 0) return _refuse();
@@ -248,19 +254,21 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
           : () => api.transfers.replaceTransfer(entityId: entity.id, transactionId: old.id, idempotencyKey: _key, body: body);
     } else {
       final kind = _kind == EntryKind.expense ? TransactionInputKind.expense : TransactionInputKind.income;
-      final splits = [for (final p in _parts) Split(categoryId: Id(p.category!), amountMinor: PositiveMinor(toMinor(p.typed, currency)!), description: p.description)];
+      // The server keeps private expenses in a category of their own, whatever is sent here.
+      final any = _old?.private ?? false ? _old!.splits.first.categoryId.value : ref.read(accountsProvider).requireValue.firstWhere((a) => a.isCategory(AccountType.expense) && !a.archived).id.value;
+      final splits = [for (final p in _parts) Split(categoryId: Id(_hides ? any : p.category!), amountMinor: PositiveMinor(toMinor(p.typed, currency)!), description: p.description)];
       total = splits.fold(0, (sum, s) => sum + s.amountMinor.value);
       final sameKind = old != null && old.kind.toJson() == kind.toJson();
       final body = TransactionInput(
         kind: kind, date: _date, accountId: account.id, splits: splits, baseTotalMinor: baseTotal, payee: payee, description: description, notes: notes, receiptIds: ids,
         // Kept from the original, because a correction sends the whole record again.
-        receiptTaxMinor: old?.receiptTaxMinor, items: sameKind && old.items.isNotEmpty ? old.items : null, bankLineId: _line?.id,
+        receiptTaxMinor: old?.receiptTaxMinor, items: sameKind && old.items.isNotEmpty ? old.items : null, bankLineId: _line?.id, private: _hides ? true : null,
       );
       repeatedTransfer = null;
       repeated = RecurringTransaction(
         kind: _kind == EntryKind.expense ? RecurringTransactionKind.expense : RecurringTransactionKind.income, accountId: account.id, splits: splits, baseTotalMinor: baseTotal, payee: payee, description: description, notes: notes,
       );
-      final same = sameKind && old.date == _date && old.accountId.value == account.id.value && (worth == null || old.baseTotalMinor.value == worth) && old.splits.length == splits.length && //
+      final same = sameKind && old.private == _hides && old.date == _date && old.accountId.value == account.id.value && (worth == null || old.baseTotalMinor.value == worth) && old.splits.length == splits.length && //
           old.splits.indexed.every((s) => s.$2.categoryId.value == splits[s.$1].categoryId.value && s.$2.amountMinor.value == splits[s.$1].amountMinor.value);
       run = rule != null ? () => api.recurring.confirmRecurringDate(entityId: entity.id, recurringId: rule.id, dueDate: widget.due!, idempotencyKey: _key, body: RecurringConfirm(transaction: body))
           : old == null ? () => api.transactions.createTransaction(entityId: entity.id, idempotencyKey: _key, body: body)
@@ -348,10 +356,10 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
   /// Chooses the category used last time for the same shop or person, or the one the receipt's words fit.
   Future<void> _suggest({String? text}) async {
     final payee = _payee.text.trim();
-    if (_transfer || _parts.length > 1 || _parts.first.category != null) return;
+    if (_transfer || _hides || _parts.length > 1 || _parts.first.category != null) return;
     final kind = _kind;
     final type = kind == EntryKind.expense ? AccountType.expense : AccountType.income;
-    final usable = {for (final a in ref.read(accountByIdProvider).values) if (a.type == type && !a.archived) a.id.value: a.name};
+    final usable = {for (final a in ref.read(accountByIdProvider).values) if (a.isCategory(type) && !a.archived) a.id.value: a.name};
     String? found;
     if (payee.length > 1) {
       try {
@@ -453,10 +461,11 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final hue = (_transfer ? null : colorOf(ref.watch(accountByIdProvider)[_parts[_at].category]?.color)) ?? scheme.primary;
+    final own = ref.watch(entityProvider).ownOnly;
     final kinds = _line != null ? {_kind: switch (_kind) { EntryKind.expense => 'Add expense', EntryKind.income => 'Add income', EntryKind.transfer => 'Add transfer' }} : {
       if (_old?.kind != TransactionKind.transfer) EntryKind.expense: 'Expense',
       if (_old?.kind != TransactionKind.transfer) EntryKind.income: 'Income',
-      if (_old == null || _old!.kind == TransactionKind.transfer) EntryKind.transfer: 'Transfer',
+      if (!own && (_old == null || _old!.kind == TransactionKind.transfer)) EntryKind.transfer: 'Transfer',
     };
     return PopScope(
       canPop: !_saved,
@@ -486,7 +495,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
                   child: Loaded(ref.watch(accountsProvider), retry: () => ref.invalidate(accountsProvider), builder: (accounts) {
                     bool usable(Account a) => !a.archived || a.id.value == _account || a.id.value == _to || _parts.any((p) => p.category == a.id.value);
                     final wallets = accounts.where((a) => a.isWallet && usable(a)).toList();
-                    final categories = accounts.where((a) => usable(a) && a.type == (_kind == EntryKind.expense ? AccountType.expense : AccountType.income)).toList();
+                    final categories = accounts.where((a) => usable(a) && a.isCategory(_kind == EntryKind.expense ? AccountType.expense : AccountType.income)).toList();
                     if (wallets.isEmpty || (categories.isEmpty && !_transfer)) {
                       return Nothing(wallets.isEmpty ? 'No account to use' : 'No category to use', text: 'Add one under More first.');
                     }
@@ -508,7 +517,8 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final currency = account.currency.value;
-    final base = ref.watch(entityProvider).currency;
+    final entity = ref.watch(entityProvider);
+    final base = entity.currency;
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final problem = _checked ? _problem(account, to) : null;
     final fields = InputDecoration(counterText: '', fillColor: scheme.onSurface.withValues(alpha: 0.07));
@@ -541,7 +551,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
           if (!_transfer && _line == null)
             _Wallets(
               _kind == EntryKind.expense ? 'Paid from' : 'Paid into', [...wallets.where((a) => a.id.value == _first), ...wallets.where((a) => a.id.value != _first)],
-              selected: _unasked ? null : account.id.value, wrong: _checked && _unasked, onAdd: _addWallet,
+              selected: _unasked ? null : account.id.value, wrong: _checked && _unasked, onAdd: entity.ownOnly ? null : _addWallet,
               onChanged: (id) {
                 unawaited(HapticFeedback.selectionClick());
                 setState(() => _useAccount(id, wallets));
@@ -570,7 +580,12 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
             )
           else ...[
             if (_parts.length > 1) _splits(context, currency),
-            SizedBox(
+            if (_hides)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: _Notice(Icons.lock_outline_rounded, 'Private. The others see the amount and the date, but not what it was for.', onClose: () => setState(() => _private = false), close: 'Make it visible'),
+              )
+            else SizedBox(
               height: 92 * 2 + 4,
               child: GridView.builder(
                 key: ValueKey(_kind),
@@ -606,13 +621,20 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
               Wrap(spacing: 8, runSpacing: 2, children: [
                 ActionChip(avatar: const Icon(Icons.calendar_today_outlined, size: 18), label: Text(repeat == null ? showDay(_date) : 'From ${showDate(_date)}'), tooltip: repeat == null ? 'Date' : 'First date', onPressed: _pickDate),
                 if (_receipts.length < 20 && repeat == null && _reading == null) ActionChip(avatar: const Icon(Icons.receipt_long_outlined, size: 18), label: const Text('Receipt'), tooltip: 'Add a receipt', onPressed: _addReceipt),
-                if (_old == null && _line == null && widget.due == null && _receipts.isEmpty && _reading == null)
+                if (!_hides && (_private || ref.watch(sharedProvider)) && _kind == EntryKind.expense && repeat == null && widget.rule == null)
+                  ActionChip(avatar: const Icon(Icons.lock_outline_rounded, size: 18), label: const Text('Private'), tooltip: 'Hide what it was for from the others', onPressed: () => setState(() {
+                    final total = _parts.fold(0, (sum, p) => sum + (toMinor(p.typed, currency) ?? 0));
+                    if (_parts.length > 1) _parts = [_Part(typed: total == 0 ? '' : toText(total, currency))];
+                    _at = 0;
+                    _private = true;
+                  })),
+                if (!entity.ownOnly && !_hides && _old == null && _line == null && widget.due == null && _receipts.isEmpty && _reading == null)
                   ActionChip(avatar: const Icon(Icons.repeat_rounded, size: 18), label: Text(repeat == null ? 'Repeat' : every(repeat.key)), tooltip: 'Repeat', onPressed: () async {
                     final foreign = currency != base || (_transfer && to != null && to.currency.value != base);
                     final chosen = await openSheet<Repeat>(context, (_) => RepeatSheet(repeat ?? const Repeat(null), first: _date, foreign: foreign, required: _editingRule));
                     if (chosen != null && mounted) setState(() => _repeat = chosen.key == null ? null : chosen);
                   }),
-                if (!_transfer && _parts.length < 50)
+                if (!_transfer && !_hides && _parts.length < 50)
                   ActionChip(avatar: const Icon(Icons.call_split_rounded, size: 18), label: const Text('Split'), tooltip: 'Split between categories', onPressed: () => setState(() {
                     _parts.add(_Part());
                     _at = _parts.length - 1;
@@ -677,7 +699,8 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice(this.icon, this.text, {required this.onClose});
+  const _Notice(this.icon, this.text, {required this.onClose, this.close = 'Hide'});
+  final String close;
   final IconData icon;
   final String text;
   final VoidCallback onClose;
@@ -692,7 +715,7 @@ class _Notice extends StatelessWidget {
         child: Row(spacing: 10, children: [
           Icon(icon, size: 20, color: scheme.onPrimaryContainer),
           Expanded(child: Text(text, style: TextStyle(color: scheme.onPrimaryContainer))),
-          IconButton(onPressed: onClose, icon: const Icon(Icons.close_rounded, size: 18), tooltip: 'Hide', color: scheme.onPrimaryContainer),
+          IconButton(onPressed: onClose, icon: const Icon(Icons.close_rounded, size: 18), tooltip: close, color: scheme.onPrimaryContainer),
         ]),
       ),
     );
@@ -707,7 +730,7 @@ class _Wallets extends StatelessWidget {
   final String? selected;
   final bool wrong;
   final ValueChanged<String> onChanged;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -722,7 +745,7 @@ class _Wallets extends StatelessWidget {
             labelStyle: TextStyle(color: a.id.value == selected ? scheme.surface : scheme.onSurface), color: WidgetStatePropertyAll(scheme.onSurface.withValues(alpha: a.id.value == selected ? 1 : 0.07)),
             onSelected: (_) => onChanged(a.id.value),
           ),
-        ActionChip(avatar: const Icon(Icons.add_rounded, size: 18), label: const Text('Add account'), onPressed: onAdd),
+        if (onAdd != null) ActionChip(avatar: const Icon(Icons.add_rounded, size: 18), label: const Text('Add account'), onPressed: onAdd),
       ]),
     );
   }

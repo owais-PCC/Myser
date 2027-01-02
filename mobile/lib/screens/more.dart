@@ -36,13 +36,16 @@ class MoreTab extends ConsumerWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const SizedBox(height: 8),
             Section(children: [
-              to(Icons.account_balance_wallet_outlined, 'Accounts', const AccountsPage()),
-              to(Icons.account_balance_outlined, 'Bank statements', const BankPage()),
-              if (open.isBusiness) to(Icons.savings_outlined, 'Budgets', const SubPage(title: 'Budgets', child: BudgetsView(tab: false))),
-              to(Icons.event_repeat_rounded, 'Recurring', const RecurringPage()),
-              to(Icons.bar_chart_rounded, 'Reports', const ReportsPage()),
-              if (open.isBusiness) to(Icons.people_outline_rounded, 'Customers and vendors', const ContactsPage()),
-              to(Icons.category_outlined, 'Categories', const CategoriesPage()),
+              // Someone who only sees their own entries has no use for the rest (ADR-049).
+              if (!open.ownOnly) ...[
+                to(Icons.account_balance_wallet_outlined, 'Accounts', const AccountsPage()),
+                to(Icons.account_balance_outlined, 'Bank statements', const BankPage()),
+                if (open.isBusiness) to(Icons.savings_outlined, 'Budgets', const SubPage(title: 'Budgets', child: BudgetsView(tab: false))),
+                to(Icons.event_repeat_rounded, 'Recurring', const RecurringPage()),
+                to(Icons.bar_chart_rounded, 'Reports', const ReportsPage()),
+                if (open.isBusiness) to(Icons.people_outline_rounded, 'Customers and vendors', const ContactsPage()),
+                to(Icons.category_outlined, 'Categories', const CategoriesPage()),
+              ],
               to(Icons.settings_outlined, 'Settings and members', const SettingsPage()),
             ]),
             Section(title: 'Books', order: 2, children: [

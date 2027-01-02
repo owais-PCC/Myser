@@ -1,7 +1,7 @@
 name: myserly
 description: Myserly for Android and iPhone.
 publish_to: 'none'
-version: 1.0.1+12
+version: 1.1.0+13
 
 environment:
   sdk: ^3.14.4

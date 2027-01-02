@@ -19,7 +19,7 @@ void main() {
     expect(find.text('Welcome, Ali'), findsOneWidget);
     await tester.tap(find.text('Business'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Start'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.text('Enter a name'), findsOneWidget);
   });

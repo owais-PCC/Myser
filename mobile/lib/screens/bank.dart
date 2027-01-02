@@ -295,7 +295,7 @@ class _BankPageState extends ConsumerState<BankPage> with Working {
 
     Future<void> pick() async {
       final type = line.amountMinor.value < 0 ? AccountType.expense : AccountType.income;
-      final chosen = await choose(context, 'Category', accountOptions(ref.read(accountByIdProvider).values.where((a) => a.type == type), selected: category?.id.value), selected: category?.id.value);
+      final chosen = await choose(context, 'Category', accountOptions(ref.read(accountByIdProvider).values.where((a) => a.isCategory(type)), selected: category?.id.value), selected: category?.id.value);
       if (chosen != null && mounted) _choose(line, lines, chosen.value);
     }
 

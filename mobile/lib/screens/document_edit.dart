@@ -177,7 +177,7 @@ class _FormState extends ConsumerState<_Form> with Working {
     final read = [for (final l in _lines) _read(l, currency)];
     final (net, tax) = (read.fold(0, (n, l) => n + l.net), read.fold(0, (n, l) => n + l.tax));
     final scheme = Theme.of(context).colorScheme;
-    final categories = widget.accounts.where((a) => a.type == (_w.sale ? AccountType.income : AccountType.expense) || (!_w.sale && a.type == AccountType.asset && a.subtype == 'other' && a.currency.value == currency));
+    final categories = widget.accounts.where((a) => a.isCategory(_w.sale ? AccountType.income : AccountType.expense) || (!_w.sale && a.type == AccountType.asset && a.subtype == 'other' && a.currency.value == currency));
     void changed(String _) => setState(() => error = null);
     final early = _due.compareTo(_issued) < 0;
     return Column(children: [

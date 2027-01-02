@@ -3,11 +3,14 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'api/myser_api.dart' show PlanStatus;
 import 'connection.dart';
 import 'data.dart';
 import 'motion.dart';
 import 'screens/home.dart';
 import 'screens/new_books.dart';
+import 'screens/plans.dart';
+import 'screens/setup.dart';
 import 'screens/sign_in.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -42,7 +45,7 @@ class MyserlyApp extends StatelessWidget {
   );
 }
 
-/// Sign-in, then the first set of books, then the app.
+/// Sign-in, a plan for the free month, the first set of books and setting them up, then the app (ADR-048).
 class _Gate extends ConsumerWidget {
   const _Gate();
 
@@ -56,7 +59,10 @@ class _Gate extends ConsumerWidget {
     if (session.isLoading) return const _Opening();
     if (session.value == null) return const SignInScreen();
     return switch (ref.watch(booksProvider)) {
-      AsyncValue(hasValue: true, value: null) => const NewBooksScreen(first: true),
+      AsyncValue(hasValue: true, value: null) =>
+        ref.watch(meProvider).value?.plan.status == PlanStatus.none ? const PlansScreen(first: true) : const NewBooksScreen(first: true),
+      AsyncValue(hasValue: true, :final value?) when ref.watch(newBooksProvider) == value.id.value =>
+        SetupScreen(key: ValueKey(value.id.value), close: () => ref.read(newBooksProvider.notifier).set(null)),
       AsyncValue(hasValue: true) => const HomeScreen(),
       AsyncValue(:final error?) => Scaffold(
         body: SafeArea(

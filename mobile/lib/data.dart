@@ -30,10 +30,30 @@ class Books extends AsyncNotifier<Entity?> {
   Future<void> create(EntityCreate input, String key) async {
     final entity = await ref.read(apiProvider).entities.createEntity(idempotencyKey: key, body: input);
     await ref.read(storageProvider).write(key: _key, value: entity.id.value);
+    ref.read(newBooksProvider.notifier).set(entity.id.value);
     ref.invalidate(meProvider);
     await future;
   }
 }
+
+/// Books that were just made here. The app leads through setting them up before it opens them.
+final newBooksProvider = NotifierProvider<NewBooks, String?>(NewBooks.new);
+
+class NewBooks extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(sessionProvider);
+    return null;
+  }
+
+  void set(String? id) => state = id;
+}
+
+/// What is still to be set up. Null for people who don't manage these books.
+final setupProvider = FutureProvider<Setup?>((ref) async {
+  final entity = ref.watch(entityProvider);
+  return entity.canManage ? ref.watch(apiProvider).entities.getSetup(entityId: entity.id) : null;
+});
 
 /// The open books, on screens that only exist while there are some.
 final entityProvider = Provider<Entity>((ref) => ref.watch(booksProvider).requireValue!);
@@ -43,6 +63,9 @@ extension Rights on Entity {
   bool get canPost => role != Role.viewer && role is RoleKnown && viewOnly == null;
   bool get runs => role == Role.owner || role == Role.admin;
   bool get canManage => runs && viewOnly == null;
+
+  /// This person sees what they added and the shared budgets. The server refuses them everything else (ADR-049).
+  bool get ownOnly => sees == Sees.own;
   bool get isBusiness => kind == EntityKind.business;
   String get currency => baseCurrency.value;
 }
@@ -56,6 +79,12 @@ final accountByIdProvider = Provider<Map<String, Account>>((ref) => {for (final 
 extension AccountUse on Account {
   /// Money moves through it. What customers owe and vendors are owed changes only with invoices and bills.
   bool get isWallet => (type == AccountType.asset || type == AccountType.liability) && subtype != 'receivable' && subtype != 'payable';
+
+  /// Where a person's money is, as asked for in the setup.
+  bool get holdsMoney => const {'cash', 'bank', 'wallet', 'credit_card'}.contains(subtype);
+
+  /// To choose for an expense or income. Private expenses get a category of their own, which nobody chooses (ADR-049).
+  bool isCategory(AccountType kind) => type == kind && !(system && type == AccountType.expense);
 }
 
 /// The month shown on the overview.
@@ -158,6 +187,9 @@ final addedByProvider = Provider.autoDispose.family<String?, String>((ref, user)
   final members = ref.watch(membersProvider).value ?? const <Member>[];
   return members.length < 2 ? null : members.where((m) => m.userId == user).firstOrNull?.name.split(' ').first;
 });
+
+/// Whether others see these books too, so that an expense can be kept from them.
+final sharedProvider = Provider.autoDispose<bool>((ref) => !ref.watch(entityProvider).isBusiness && (ref.watch(membersProvider).value ?? const []).length > 1);
 final invitesProvider = FutureProvider.autoDispose<List<Invite>>((ref) async => (await ref.watch(apiProvider).members.listInvites(entityId: ref.watch(entityProvider).id)).data);
 
 typedef DocumentFilter = ({DocumentType type, ListDocumentsState? state, String? contact, String? q});
@@ -199,7 +231,7 @@ class BankLines extends Paged<BankLine> {
 
 /// Loads again what saving or deleting something can change. What isn't on a screen waits until it is.
 void refreshBooks(void Function(ProviderOrFamily) invalidate) => <ProviderOrFamily>[
-  accountsProvider, summaryProvider, latestProvider, transactionsProvider, budgetsProvider, recurringProvider, contactsProvider, taxRatesProvider, documentsProvider, documentProvider, //
+  setupProvider, accountsProvider, summaryProvider, latestProvider, transactionsProvider, budgetsProvider, recurringProvider, contactsProvider, taxRatesProvider, documentsProvider, documentProvider, //
   incomeReportProvider, netWorthProvider, taxReportProvider, balanceSheetProvider, trialBalanceProvider, agedProvider, membersProvider, invitesProvider, bankImportsProvider, bankLinesProvider, bankChecksProvider, bankComparisonProvider,
 ].forEach(invalidate);
 

@@ -19,7 +19,7 @@ import 'new.dart';
 import 'overview.dart';
 import 'transactions.dart';
 
-/// The third tab is what each kind of books is opened for most.
+/// The third tab is what each kind of books is opened for most. Invoices aren't shown to someone who only sees their own entries.
 List<(IconData, String, Widget)> _tabsOf(bool business) => [
   (Icons.donut_large_rounded, 'Overview', const OverviewTab()), (Icons.swap_vert_rounded, 'Transactions', const TransactionsTab()), //
   business ? (Icons.receipt_long_rounded, 'Invoices', const DocumentsTab()) : (Icons.savings_rounded, 'Budgets', const BudgetsView()), (Icons.more_horiz_rounded, 'More', const MoreTab()),
@@ -86,9 +86,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   @override
   Widget build(BuildContext context) {
     final entity = ref.watch(entityProvider);
-    final tabs = _tabsOf(entity.isBusiness);
+    final business = entity.isBusiness && !entity.ownOnly;
+    final tabs = _tabsOf(business);
     final document = ref.watch(documentTypeProvider);
-    final invoicing = entity.isBusiness && _tab == 2;
+    final invoicing = business && _tab == 2;
     return Scaffold(
       extendBody: true,
       body: FadeTransition(
@@ -102,7 +103,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       ),
       bottomNavigationBar: _Dock(
         tabs: tabs, tab: _tab, onTab: _open,
-        add: !entity.canPost ? null : invoicing ? (label: 'New ${words(document).lower}', page: DocumentEdit(type: document)) : entity.isBusiness ? (label: 'Add something new', page: null) : (label: 'Add', page: const AddScreen()),
+        add: !entity.canPost ? null : invoicing ? (label: 'New ${words(document).lower}', page: DocumentEdit(type: document)) : business ? (label: 'Add something new', page: null) : (label: 'Add', page: const AddScreen()),
       ),
     );
   }

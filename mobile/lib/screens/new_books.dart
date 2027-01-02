@@ -13,6 +13,7 @@ import '../data.dart';
 import '../forms.dart';
 import '../motion.dart';
 import '../widgets.dart';
+import 'plans.dart';
 
 /// Countries offered, with the currency and first month of the financial year each suggests. Same as on the web.
 const _countries = [
@@ -32,7 +33,7 @@ class NewBooksScreen extends ConsumerStatefulWidget {
 class _NewBooksScreenState extends ConsumerState<NewBooksScreen> {
   final _name = TextEditingController();
   final _key = newKey();
-  var _kind = EntityCreateKind.personal;
+  late var _kind = widget.first && const [MyPlanPlan.solo, MyPlanPlan.business].contains(ref.read(meProvider).value?.plan.plan) ? EntityCreateKind.business : EntityCreateKind.personal;
   var _country = _countries.first;
   late var _currency = _country.$3;
   String _zone = 'UTC';
@@ -91,8 +92,12 @@ class _NewBooksScreenState extends ConsumerState<NewBooksScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final personal = _kind == EntityCreateKind.personal;
     final me = ref.watch(meProvider).value;
+    final trial = me?.plan.status == PlanStatus.trial;
+    // The Home plan has no business books. Someone who wants them changes the plan first.
+    final onlyPersonal = widget.first && trial && me?.plan.plan == MyPlanPlan.home;
+    if (onlyPersonal) _kind = EntityCreateKind.personal;
+    final personal = _kind == EntityCreateKind.personal;
     return Scaffold(
       appBar: AppBar(title: widget.first ? null : const Text('New books'), actions: [
         if (widget.first) TextButton(onPressed: ref.read(sessionProvider.notifier).signOut, child: const Text('Sign out')),
@@ -103,8 +108,8 @@ class _NewBooksScreenState extends ConsumerState<NewBooksScreen> {
           child: Narrow(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
               if (widget.first) Text('Welcome, ${me?.name.split(' ').first ?? ''}', style: Theme.of(context).textTheme.headlineMedium),
-              Text(widget.first ? 'Set up your books. You can add more later.' : 'Kept separate from your others.'),
-              Toggle(options: {EntityCreateKind.personal: 'Personal', EntityCreateKind.business: 'Business'}, value: _kind, onChanged: (k) => setState(() => _kind = k)),
+              Text(widget.first ? 'First, a few words about you. Then we set up your books together.' : 'Kept separate from your others.'),
+              if (!onlyPersonal) Toggle(options: {EntityCreateKind.personal: 'Personal', EntityCreateKind.business: 'Business'}, value: _kind, onChanged: (k) => setState(() => _kind = k)),
               TextField(
                 controller: _name, maxLength: 100, textCapitalization: TextCapitalization.words,
                 decoration: InputDecoration(labelText: 'Name', hintText: personal ? 'Personal' : 'Your business name', counterText: '', errorText: _missing ? 'Enter a name' : null),
@@ -115,7 +120,8 @@ class _NewBooksScreenState extends ConsumerState<NewBooksScreen> {
               })),
               Chooser('Currency', options: currencyOptions, value: _currency, onChanged: (c) => setState(() => _currency = c), help: 'Used for all totals. You can still add accounts in other currencies.'),
               Failure(_error),
-              BusyButton(busy: _busy, onPressed: _save, child: Text(widget.first ? 'Start' : 'Create')),
+              BusyButton(busy: _busy, onPressed: _save, child: Text(widget.first ? 'Continue' : 'Create')),
+              if (widget.first && trial) TextButton(onPressed: () => openPage<void>(context, const PlansScreen(first: false)), child: const Text('Change plan')),
             ]),
           ),
         ),

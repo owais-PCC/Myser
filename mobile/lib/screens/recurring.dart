@@ -37,7 +37,7 @@ class RecurringPage extends ConsumerWidget {
                 if (rules.isEmpty) return const Nothing('Nothing repeats yet', icon: Icons.event_repeat_rounded, text: 'Add rent, salary, subscriptions or a monthly transfer to savings once, and Myserly records them on time.');
                 return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (waiting.isNotEmpty) Section(title: 'Waiting for you', children: [for (final (r, w) in waiting) _Waiting(r, w, key: ValueKey('${r.id.value} ${w.dueDate}'))]),
-                  Section(title: waiting.isEmpty ? null : 'All', order: 2, children: [for (final r in rules) _Rule(r, onTap: () => openPage<void>(context, AddScreen(rule: r)))]),
+                  Section(title: waiting.isEmpty ? null : 'All', order: 2, children: [for (final r in rules) RuleRow(r, onTap: () => openPage<void>(context, AddScreen(rule: r)))]),
                 ]);
               }),
             ),
@@ -60,8 +60,9 @@ class RecurringPage extends ConsumerWidget {
   );
 }
 
-class _Rule extends ConsumerWidget {
-  const _Rule(this.rule, {required this.onTap});
+/// One thing that repeats, in a list.
+class RuleRow extends ConsumerWidget {
+  const RuleRow(this.rule, {super.key, required this.onTap});
   final RecurringRule rule;
   final VoidCallback onTap;
 

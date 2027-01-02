@@ -17,29 +17,34 @@ import 'package:myserly/receipts.dart';
 import 'package:myserly/scan.dart';
 
 const id = '01JAAAAAAAAAAAAAAAAAAAAAAA';
-Map<String, Object?> account(String name, String type, {String currency = 'PKR', int balance = 0}) => {
-  'id': name, 'type': type, 'subtype': type == 'asset' ? 'cash' : 'category', 'name': name, 'currency': currency, 'parent_id': null, 'code': null, 'color': '#ff0000', 'icon': '🍎', //
-  'sort_order': 0, 'system': false, 'deductible': false, 'archived': false, 'balance_minor': balance, 'balance_confirmed_at': null,
+Map<String, Object?> account(String name, String type, {String currency = 'PKR', int balance = 0, String? subtype, bool system = false}) => {
+  'id': name, 'type': type, 'subtype': subtype ?? (type == 'asset' ? 'cash' : 'category'), 'name': name, 'currency': currency, 'parent_id': null, 'code': null, 'color': '#ff0000', 'icon': '🍎', //
+  'sort_order': 0, 'system': system, 'deductible': false, 'archived': false, 'balance_minor': balance, 'balance_confirmed_at': null,
 };
-Map<String, Object?> transaction(String name, {String kind = 'expense', String direction = 'out', int total = 45000}) => {
+Map<String, Object?> transaction(String name, {String kind = 'expense', String direction = 'out', int total = 45000, String by = 'u', bool private = false, bool hidden = false}) => {
   'id': name, 'kind': kind, 'direction': direction, 'state': 'active', 'date': '2026-10-01', 'account_id': 'Cash', 'currency': 'PKR', 'total_minor': total, 'base_total_minor': total, //
-  'to_account_id': null, 'received_minor': null, 'splits': [{'category_id': 'Food', 'amount_minor': total}], 'payee': name, 'description': null, 'notes': null, 'receipt_tax_minor': null,
-  'items': <Object?>[], 'receipts': <Object?>[], 'contact_id': null, 'documents': <Object?>[], 'recurring_id': null, 'replaces_id': null, 'replaced_by_id': null, 'created_by': 'u', 'created_at': '2026-10-01T00:00:00Z',
+  'to_account_id': null, 'received_minor': null, 'splits': [{'category_id': private ? 'Private' : 'Food', 'amount_minor': total}], 'payee': hidden ? null : name, 'private': private, 'hidden': hidden, 'description': null, 'notes': null, 'receipt_tax_minor': null,
+  'items': <Object?>[], 'receipts': <Object?>[], 'contact_id': null, 'documents': <Object?>[], 'recurring_id': null, 'replaces_id': null, 'replaced_by_id': null, 'created_by': by, 'created_at': '2026-10-01T00:00:00Z',
 };
 
 /// A server that keeps what is saved, enough for the screens.
 class Fake {
-  Fake({this.role = 'owner', this.books = true, this.members = const ['Ali Khan'], this.viewOnly, this.plan = const {'status': 'trial', 'plan': null, 'ends_at': '2099-01-01T00:00:00.000Z', 'card': null}});
+  Fake({this.sees = 'all', this.kind = 'personal', this.setup = const [], this.role = 'owner', this.books = true, this.members = const ['Ali Khan'], this.viewOnly, this.plan = const {'status': 'trial', 'plan': null, 'ends_at': '2099-01-01T00:00:00.000Z', 'card': null}});
   final String? viewOnly;
-  final Map<String, Object?> plan;
+  final String sees, kind;
+
+  /// What is still to be set up, in their order.
+  final List<String> setup;
+  Map<String, Object?> plan;
   final List<String> members;
   final String role;
-  final bool books;
+  bool books;
   final requests = <http.Request>[];
   final saved = [transaction('Bakery')];
   final added = <Map<String, Object?>>[];
   int? fail;
-  bool offline = false;
+  bool offline = false, emails = true;
+  final finished = <String>{};
   int? budget;
 
   /// What another test's server answers instead.
@@ -48,21 +53,30 @@ class Fake {
   http.Client get client => MockClient((r) async {
     requests.add(r);
     if (instead(r) case final answer?) return answer;
-    if (r.method == 'POST' && !r.headers['Idempotency-Key']!.contains(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'))) {
+    if (r.method == 'POST' && !r.url.path.endsWith('/plan/trial') && !r.url.path.endsWith('/setup/close') && !r.url.path.endsWith('/invites') && !r.headers['Idempotency-Key']!.contains(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'))) {
       throw StateError('The key must be a UUID');
     }
     if (offline) throw http.ClientException('no route');
     if (fail != null) return http.Response(jsonEncode({'title': 'The books are locked', 'status': fail, 'code': 'period_locked'}), fail!);
     final path = r.url.path.replaceFirst('/v1', '').replaceFirst('/entities/$id', '');
-    final entity = {'id': id, 'kind': 'personal', 'name': 'Home', 'country': 'PK', 'base_currency': 'PKR', 'timezone': 'Asia/Karachi', 'fiscal_year_start_month': 7, 'tax_registered': false, 'tax_number': null, 'invoice_details': null, 'locked_through': null, 'role': role, 'view_only': viewOnly, 'created_at': '2026-10-01T00:00:00Z'};
+    Object? sent(String key) => (jsonDecode(r.body) as Map)[key];
+    final entity = {'id': id, 'kind': kind, 'sees': sees, 'setup_closed': false, 'name': 'Home', 'country': 'PK', 'base_currency': 'PKR', 'timezone': 'Asia/Karachi', 'fiscal_year_start_month': 7, 'tax_registered': false, 'tax_number': null, 'invoice_details': null, 'locked_through': null, 'role': role, 'view_only': viewOnly, 'created_at': '2026-10-01T00:00:00Z'};
     final Object body = switch ((r.method, path)) {
       ('GET', '/me') => {'id': 'u', 'email': 'a@example.com', 'name': 'Ali Khan', 'plan': plan, 'entities': [if (books) entity]},
-      ('GET', '/accounts') => {'data': [account('Cash', 'asset', balance: 500000), account('Dollars', 'asset', currency: 'USD'), account('Food', 'expense'), account('Salary', 'income'), ...added]},
-      ('POST', '/accounts') => () { added.add(account((jsonDecode(r.body) as Map)['name'] as String, 'asset')); return added.last; }(),
+      ('POST', '/plan/trial') => plan = {...plan, 'status': 'trial', 'plan': sent('plan'), 'ends_at': '2099-01-01T00:00:00.000Z'},
+      ('POST', '/entities') => () { books = true; return entity; }(),
+      ('GET', '/setup') => {'closed': false, 'steps': [for (final s in setup) {'id': s, 'done': finished.contains(s)}]},
+      ('POST', '/setup/close') => '',
+      ('GET', '/budgets/suggestion') => {'total_minor': int.parse(r.url.queryParameters['income_minor']!) * 8 ~/ 10, 'categories': [{'account_id': 'Food', 'amount_minor': 1500000}]},
+      ('GET', '/invites') => {'data': <Object?>[]},
+      ('POST', '/invites') => {'invite': {'id': id, 'email': sent('email'), 'role': sent('role'), 'sees': sent('sees') ?? 'all', 'expires_at': '2099-01-01T00:00:00Z', 'created_at': '2026-10-01T00:00:00Z'}, 'url': 'https://example.com/invite#x', 'emailed': emails},
+      ('POST', '/accounts/Cash/balance') => account('Cash', 'asset'),
+      ('GET', '/accounts') => {'data': [account('Cash', 'asset', balance: 500000), if (setup.isEmpty) account('Dollars', 'asset', currency: 'USD'), account('Food', 'expense'), account('Salary', 'income'), account('Private', 'expense', system: true), ...added]},
+      ('POST', '/accounts') => () { added.add(account(sent('name')! as String, sent('type')! as String, subtype: sent('subtype') as String?)); return added.last; }(),
       ('GET', '/summary') => {'from': '2026-10-01', 'to': '2026-10-31', 'income_minor': 9000000, 'spending_minor': 45000, 'saved_minor': 8955000, 'net_worth_minor': 500000, 'categories': [{'account_id': 'Food', 'type': 'expense', 'amount_minor': 45000}], 'months': <Object?>[]},
       ('GET', '/budgets') => {'month': '2026-10', 'spending_minor': 45000, 'overall': budget == null ? null : {'from_month': '2026-10', 'budget_minor': budget, 'spent_minor': 45000, 'remaining_minor': budget! - 45000}, 'categories': <Object?>[], 'categories_budget_minor': 0, 'unbudgeted_spending_minor': 45000},
       ('PUT', '/budgets') => () { budget = (jsonDecode(r.body) as Map)['amount_minor'] as int?; return {'month': '2026-10', 'spending_minor': 45000, 'overall': null, 'categories': <Object?>[], 'categories_budget_minor': 0, 'unbudgeted_spending_minor': 45000}; }(),
-      ('GET', '/members') => {'data': [for (final name in members) {'user_id': name == members.first ? 'u' : name, 'name': name, 'email': 'a@example.com', 'role': 'owner', 'created_at': '2026-10-01T00:00:00Z'}]},
+      ('GET', '/members') => {'data': [for (final name in members) {'user_id': name == members.first ? 'u' : name, 'name': name, 'email': 'a@example.com', 'role': 'owner', 'sees': 'all', 'created_at': '2026-10-01T00:00:00Z'}]},
       ('GET', '/recurring') => {'data': <Object?>[]},
       ('GET', '/reports/income-and-spending') => (jsonDecode(File('test/recorded.json').readAsStringSync()) as Map).entries.firstWhere((e) => (e.key as String).endsWith('income-and-spending')).value as Object,
       ('POST', '/receipts') => {'id': 'R${requests.length}', 'sha256': 'a' * 64, 'size_bytes': 9, 'mime_type': 'image/jpeg', 'file_name': 'receipt.jpg', 'duplicate_of_id': null, 'created_at': '2026-10-01T00:00:00Z'},
@@ -74,7 +88,7 @@ class Fake {
       ('DELETE', _) => () { saved.clear(); return ''; }(),
       _ => throw StateError('${r.method} ${r.url}'),
     };
-    return http.Response.bytes(utf8.encode(jsonEncode(body)), r.method == 'POST' ? 201 : r.method == 'DELETE' ? 204 : 200);
+    return http.Response.bytes(utf8.encode(jsonEncode(body)), path == '/setup/close' || r.method == 'DELETE' ? 204 : r.method != 'POST' || path == '/plan/trial' || path.endsWith('/balance') ? 200 : 201);
   });
 }
 

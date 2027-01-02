@@ -27,6 +27,9 @@ class Details extends ConsumerWidget {
     final d = describe(t, accounts);
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    // Someone else's. Once they have left, whoever keeps the books can take it out.
+    final members = ref.watch(membersProvider).value;
+    final mine = !t.hidden || (members != null && !members.any((m) => m.userId == t.createdBy));
     final payment = t.kind == TransactionKind.payment;
     final known = payment || [TransactionKind.expense, TransactionKind.income, TransactionKind.transfer].contains(t.kind);
     final currency = t.currency.value;
@@ -39,7 +42,7 @@ class Details extends ConsumerWidget {
     return Sheet(children: [
       Row(spacing: 14, children: [
         CategoryIcon(d.icon, d.color),
-        Expanded(child: Text(t.payee ?? t.description ?? d.what, style: text.titleLarge)),
+        Expanded(child: Text(t.hidden ? 'Private expense' : t.payee ?? t.description ?? d.what, style: text.titleLarge)),
       ]),
       FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Rolling(signed(t), style: text.displaySmall)),
       row('Date', Text(showDay(t.date))),
@@ -47,7 +50,7 @@ class Details extends ConsumerWidget {
       if (t.toAccountId != null && t.receivedMinor != null && accounts[t.toAccountId]?.currency.value != currency) row('Arrived', Text(money(t.receivedMinor!, accounts[t.toAccountId]?.currency.value ?? currency))),
       if (t.splits.length > 1)
         row('Categories', Column(spacing: 6, children: [for (final s in t.splits) amount(accounts[s.categoryId.value]?.name ?? '', s.amountMinor.value)]))
-      else if (t.toAccountId == null)
+      else if (t.toAccountId == null && !t.private)
         row(payment ? 'Kind' : 'Category', Text(d.what)),
       if (t.documents.isNotEmpty)
         row('For', Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -58,6 +61,7 @@ class Details extends ConsumerWidget {
             ),
         ])),
       if (ref.watch(addedByProvider(t.createdBy)) case final by?) row('Added by', Text(by)),
+      if (t.private) Text(t.hidden ? 'What it was for is only shown to the person who added it.' : 'Private. The others see the amount, but not what it was for.', style: TextStyle(color: scheme.onSurfaceVariant)),
       if (t.notes != null) row('Notes', Text(t.notes!)),
       if (t.recurringId != null) row('Repeats', const Text('Added by a recurring entry. Changes here are for this date only.')),
       if (t.items.isNotEmpty)
@@ -73,7 +77,7 @@ class Details extends ConsumerWidget {
           for (final r in t.receipts)
             ActionChip(avatar: const Icon(Icons.receipt_long_outlined, size: 18), label: Text(r.fileName, overflow: TextOverflow.ellipsis), onPressed: () => openPage<void>(context, ReceiptPage(r))),
         ]),
-      if (entity.canPost && known) ...[
+      if (entity.canPost && known && mine) ...[
         if (payment) Text('To correct a payment, delete it and record it again.', style: TextStyle(color: scheme.onSurfaceVariant)),
         Row(spacing: 10, children: [
           Expanded(
@@ -93,7 +97,7 @@ class Details extends ConsumerWidget {
               child: const Text('Delete'),
             ),
           ),
-          if (!payment)
+          if (!payment && !t.hidden)
             Expanded(
               child: FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(64, 50)),

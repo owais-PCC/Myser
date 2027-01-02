@@ -15,11 +15,13 @@ import '../documents.dart';
 import '../forms.dart';
 import '../receipts.dart';
 import '../widgets.dart';
+import 'plans.dart';
 
 /// Names that fit a household as well as a business. `can` follows "You can" or "They can". Same as web/src/lib/roles.ts.
 ({String label, String can}) _roleWords(String role) => switch (role) {
   'owner' => (label: 'Owner', can: 'do everything, including deleting these books.'),
   'admin' => (label: 'Admin', can: 'add and change everything, invite people and change settings.'),
+  'own' => (label: 'Only their own', can: 'add expenses and income, and see those and what is left of the budgets. No balances, and nothing of the others.'),
   'bookkeeper' => (label: 'Editor', can: 'add and change transactions, budgets and recurring entries.'),
   'viewer' => (label: 'Viewer', can: 'see and download everything, but not change it.'),
   _ => (label: role, can: 'open these books.'),
@@ -53,7 +55,11 @@ class SettingsPage extends ConsumerWidget {
             if (entity.isBusiness && entity.taxRegistered) _Rates(entity),
             _Members(entity, me?.id, onLeft: () => _left(context, ref, 'You left ${entity.name}')),
             if (me != null)
-              Section(title: 'Your plan', order: 4, padded: true, children: [Text(planLine(me.plan))]),
+              Section(title: 'Your plan', order: 4, padded: true, children: [
+                Text(planLine(me.plan)),
+                if (me.plan.status == PlanStatus.trial)
+                  Align(alignment: Alignment.centerLeft, child: TextButton(style: TextButton.styleFrom(padding: EdgeInsets.zero), onPressed: () => openPage<void>(context, const PlansScreen(first: false)), child: const Text('Change plan'))),
+              ]),
             const Padding(padding: EdgeInsets.only(top: 24), child: LegalLinks()),
             // Out of the way: nobody should end up here by accident.
             Padding(
@@ -304,7 +310,7 @@ class _Members extends ConsumerWidget {
     final can = entity.canManage;
     final invites = can ? ref.watch(invitesProvider).value ?? const <Invite>[] : const <Invite>[];
     return Section(
-      title: 'Members', order: 3, action: can ? TextButton(onPressed: () => openSheet<void>(context, (_) => const _InviteForm()), child: const Text('Invite')) : null,
+      title: 'Members', order: 3, action: can ? TextButton(onPressed: () => openSheet<void>(context, (_) => const InviteForm()), child: const Text('Invite')) : null,
       children: [
         Loaded(ref.watch(membersProvider), retry: () => ref.invalidate(membersProvider), builder: (members) => Column(children: [
           for (final m in members)
@@ -314,9 +320,9 @@ class _Members extends ConsumerWidget {
               final manageable = can && (m.role != Role.owner || entity.role == Role.owner);
               final removable = self ? members.length > 1 : manageable;
               return ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 20), title: Text('${m.name}${self ? ' (you)' : ''}'), subtitle: Text(m.email, maxLines: 1, overflow: TextOverflow.ellipsis), trailing: AtEnd(child: Text(_roleWords(_of(m.role.toJson())).label)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20), title: Text('${m.name}${self ? ' (you)' : ''}'), subtitle: Text(m.email, maxLines: 1, overflow: TextOverflow.ellipsis), trailing: AtEnd(child: Text(_roleWords(_choice(m.role.toJson(), m.sees)).label)),
                 onTap: !manageable && !removable ? null : () async {
-                  final what = await choose(context, m.name, [if (manageable) option('role', 'Change role'), if (removable) option('remove', self ? 'Leave these books' : 'Remove')]);
+                  final what = await choose(context, m.name, [if (manageable) option('role', 'Change what they can do'), if (removable) option('remove', self ? 'Leave these books' : 'Remove')]);
                   if (!context.mounted || what == null) return;
                   if (what.value == 'role') return openSheet<void>(context, (_) => _RoleForm(m, self: self));
                   final messenger = ScaffoldMessenger.of(context);
@@ -333,11 +339,11 @@ class _Members extends ConsumerWidget {
           Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 0), child: Text('Invited, not joined yet', style: Theme.of(context).textTheme.titleSmall)),
           for (final i in invites)
             ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 20), title: Text(i.email, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text('${_roleWords(_of(i.role.toJson())).label} · Link works until ${showDate(isoDate(i.expiresAt.toLocal()))}'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20), title: Text(i.email, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text('${_roleWords(_choice(i.role.toJson(), i.sees)).label} · Link works until ${showDate(isoDate(i.expiresAt.toLocal()))}'),
               onTap: () async {
                 final what = await choose(context, i.email, [option('link', 'New link'), option('cancel', 'Cancel the invite')]);
                 if (!context.mounted || what == null) return;
-                if (what.value == 'link') return openSheet<void>(context, (_) => _InviteForm(again: i));
+                if (what.value == 'link') return openSheet<void>(context, (_) => InviteForm(again: i));
                 final messenger = ScaffoldMessenger.of(context);
                 if (await confirm(context, title: 'Cancel this invite?', text: 'The link for ${i.email} will stop working.', action: 'Cancel invite', run: () => ref.read(apiProvider).members.revokeInvite(entityId: entity.id, inviteId: i.id))) say(messenger, 'Invite cancelled');
               },
@@ -348,8 +354,15 @@ class _Members extends ConsumerWidget {
   }
 }
 
-Widget _roles<R>(List<R> roles, R value, String Function(R) word, {required bool self, required ValueChanged<R> onChanged}) => //
-    Chooser<R>('Role', options: [for (final r in roles) option(r, _roleWords(word(r)).label, detail: '${self ? 'You' : 'They'} can ${_roleWords(word(r)).can}')], value: value, onChanged: onChanged, help: '${self ? 'You' : 'They'} can ${_roleWords(word(value)).can}');
+/// Roles as they are chosen: seeing only one's own entries is a choice like the others (ADR-049).
+String _choice(Object? role, Sees sees) => role == 'bookkeeper' && sees == Sees.own ? 'own' : _of(role);
+Sees? _seesOf(String choice) => switch (choice) { 'own' => Sees.own, 'bookkeeper' => Sees.all, _ => null };
+String _roleOf(String choice) => choice == 'own' ? 'bookkeeper' : choice;
+
+Widget _roles(List<String> roles, String value, {required bool self, required ValueChanged<String> onChanged}) {
+  final who = self ? 'You' : 'They';
+  return Chooser<String>('What ${who.toLowerCase()} can do', options: [for (final r in roles) option(r, _roleWords(r).label, detail: '$who can ${_roleWords(r).can}')], value: value, onChanged: onChanged, help: '$who can ${_roleWords(value).can}');
+}
 
 class _RoleForm extends ConsumerStatefulWidget {
   const _RoleForm(this.member, {required this.self});
@@ -361,42 +374,47 @@ class _RoleForm extends ConsumerStatefulWidget {
 }
 
 class _RoleFormState extends ConsumerState<_RoleForm> with Working {
-  late Role _role = widget.member.role;
+  late final _before = _choice(widget.member.role.toJson(), widget.member.sees);
+  late String _role = _before;
 
   @override
   Widget build(BuildContext context) {
     final _RoleForm(:member, :self) = widget;
     final entity = ref.watch(entityProvider);
-    return Sheet(title: self ? 'Your role' : 'Role of ${member.name}', children: [
-      _roles([if (entity.role == Role.owner) Role.owner, Role.admin, Role.bookkeeper, Role.viewer], _role, (r) => _of(r.toJson()), self: self, onChanged: (r) => setState(() => _role = r)),
-      if (self && _role != member.role) const Text('You can’t undo this yourself. Someone else would have to change it back.'),
-      if (!self && _role == Role.owner && member.role != Role.owner) const Text('They will also be able to remove you.'),
+    return Sheet(title: self ? 'What you can do' : 'What ${member.name} can do', children: [
+      _roles([if (entity.role == Role.owner) 'owner', 'admin', 'bookkeeper', 'own', 'viewer'], _role, self: self, onChanged: (r) => setState(() => _role = r)),
+      if (self && _role != _before) const Text('You can’t undo this yourself. Someone else would have to change it back.'),
+      if (!self && _role == 'owner' && _before != 'owner') const Text('They will also be able to remove you.'),
       Failure(error),
       BusyButton(busy: busy, child: const Text('Save'), onPressed: () async {
-        if (_role == member.role) return Navigator.pop(context);
-        final ok = await work(() => ref.read(apiProvider).members.updateMember(entityId: entity.id, userId: member.userId, body: UpdateMemberRequest(role: _role)));
+        if (_role == _before) return Navigator.pop(context);
+        final ok = await work(() => ref.read(apiProvider).members.updateMember(entityId: entity.id, userId: member.userId, body: UpdateMemberRequest(role: Role.fromJson(_roleOf(_role)), sees: _seesOf(_role))));
         if (!ok || !mounted) return;
         // My own role decides what I'm shown.
         if (self) ref.invalidate(meProvider);
-        done('Role changed');
+        done('Saved');
       }),
     ]);
   }
 }
 
-class _InviteForm extends ConsumerStatefulWidget {
-  const _InviteForm({this.again});
+/// Adds another person. They get an email, or the link is sent by hand.
+class InviteForm extends ConsumerStatefulWidget {
+  const InviteForm({super.key, this.again, this.choice = 'bookkeeper'});
+
+  /// What is chosen at first: a role, or 'own'.
+  final String choice;
 
   /// Someone who needs a new link.
   final Invite? again;
 
   @override
-  ConsumerState<_InviteForm> createState() => _InviteFormState();
+  ConsumerState<InviteForm> createState() => _InviteFormState();
 }
 
-class _InviteFormState extends ConsumerState<_InviteForm> with Working {
+class _InviteFormState extends ConsumerState<InviteForm> with Working {
   late final _address = TextEditingController(text: widget.again?.email);
-  late InviteRole _role = widget.again?.role ?? InviteRole.bookkeeper;
+  late String _role = widget.again == null ? widget.choice : _choice(widget.again!.role.toJson(), widget.again!.sees);
   bool _checked = false;
   CreateInviteResponse201? _made;
 
@@ -410,8 +428,8 @@ class _InviteFormState extends ConsumerState<_InviteForm> with Working {
   Widget build(BuildContext context) {
     final entity = ref.watch(entityProvider);
     if (_made case final made?) {
-      return Sheet(title: 'Send this link', children: [
-        Text('Send it to ${made.invite.email} yourself. Myserly doesn’t send emails.'),
+      return Sheet(title: made.emailed ? 'Invitation sent' : 'Send this link', children: [
+        Text(made.emailed ? 'We emailed ${made.invite.email}. If nothing arrives, look in their spam folder, or send them this link yourself.' : 'Send it to ${made.invite.email} yourself, for example on WhatsApp.'),
         SelectableText(made.url, style: TextStyle(color: Theme.of(context).colorScheme.onPrimaryContainer)),
         Text('Works once, until ${showDate(isoDate(made.invite.expiresAt.toLocal()))}, and only when they sign in with that address. You won’t see it again, but you can make a new one.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         Row(spacing: 10, children: [
@@ -426,12 +444,12 @@ class _InviteFormState extends ConsumerState<_InviteForm> with Working {
     final bad = !_email.hasMatch(_address.text.trim());
     return Sheet(title: widget.again == null ? 'Invite someone' : 'New invite link', children: [
       TextBox('Email', _address, max: 254, type: TextInputType.emailAddress, enabled: widget.again == null, focus: widget.again == null, onChanged: (_) => setState(() {}), error: _checked && bad ? 'Enter an email address' : null,
-          help: widget.again == null ? 'The address of the Google or Apple account they sign in with.' : 'The earlier link will stop working.'),
-      _roles(const [InviteRole.admin, InviteRole.bookkeeper, InviteRole.viewer], _role, (r) => _of(r.toJson()), self: false, onChanged: (r) => setState(() => _role = r)),
+          help: widget.again == null ? 'They get an email with a link to join. Use the address of the Google account they sign in with.' : 'The earlier link will stop working.'),
+      _roles(const ['admin', 'bookkeeper', 'own', 'viewer'], _role, self: false, onChanged: (r) => setState(() => _role = r)),
       Failure(error),
-      BusyButton(busy: busy, child: const Text('Create link'), onPressed: () {
+      BusyButton(busy: busy, child: Text(widget.again == null ? 'Invite' : 'Make a new link'), onPressed: () {
         setState(() => _checked = true);
-        if (!bad) unawaited(work(() async => _made = await ref.read(apiProvider).members.createInvite(entityId: entity.id, body: CreateInviteRequest(email: _address.text.trim(), role: _role))));
+        if (!bad) unawaited(work(() async => _made = await ref.read(apiProvider).members.createInvite(entityId: entity.id, body: CreateInviteRequest(email: _address.text.trim(), role: InviteRole.fromJson(_roleOf(_role)), sees: _seesOf(_role)))));
       }),
     ]);
   }
