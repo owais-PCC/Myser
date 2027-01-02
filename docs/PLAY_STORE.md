@@ -26,7 +26,7 @@ A test version on the phone must be uninstalled first, because it is signed diff
 
 ## The page in the store
 
-Pictures are in `mobile/store/pictures`. `store/make.cjs` draws them again after the app changed.
+Pictures are in `mobile/store/pictures`. `brand/make.cjs` draws the icon, and `mobile/store/make.cjs` draws the others again after the app changed.
 
 | Field | Text |
 |---|---|

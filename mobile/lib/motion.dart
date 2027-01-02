@@ -409,7 +409,7 @@ void drawPart(Canvas canvas, Path path, double part, Offset centre, double width
     ..restore();
 }
 
-/// The M of the app's icon, drawn in one stroke.
+/// The ring of the app's icon (brand/make.cjs): it fills, and then the dot appears.
 class Mark extends StatelessWidget {
   const Mark({super.key, this.size = 56});
   final double size;
@@ -427,8 +427,14 @@ class _MarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.width / 2 * 0.86;
-    drawPart(canvas, Path()..moveTo(-s, s * 0.8)..lineTo(-s, -s * 0.8)..lineTo(0, s * 0.15)..lineTo(s, -s * 0.8)..lineTo(s, s * 0.8), value, size.center(Offset.zero), size.width * 0.17);
+    const turn = pi * 2, mint = Color(0xffa9ecd0);
+    final centre = size.center(Offset.zero), width = size.width * 0.2, radius = (size.width - width) / 2;
+    final line = Paint()..style = PaintingStyle.stroke..strokeWidth = width..strokeCap = StrokeCap.round;
+    canvas
+      ..drawCircle(centre, radius, line..color = const Color(0x2effffff))
+      ..drawArc(Rect.fromCircle(center: centre, radius: radius), -turn / 4, turn * 0.75 * value, false, line..color = mint);
+    final dot = const Interval(0.7, 1, curve: Curves.easeOutBack).transform(value);
+    canvas.drawCircle(centre + Offset.fromDirection(turn * 0.625, radius), width / 2 * dot, Paint()..color = const Color(0xffd8f59a));
   }
 
   @override

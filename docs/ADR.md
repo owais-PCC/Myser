@@ -55,6 +55,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [043](#adr-043) | Website, course and web app at one address, from one Worker | 2027-01-01 | Accepted |
 | [044](#adr-044) | Card payments with Stripe, renewing by themselves | 2027-01-01 | Accepted |
 | [045](#adr-045) | The real version at myserly.tezztechgroup.com, and the app for Google Play | 2027-01-02 | Accepted |
+| [046](#adr-046) | The ring as Myserly's sign, and Google's own button | 2027-01-02 | Accepted |
 
 ---
 
@@ -593,3 +594,14 @@ Correction, 2027-01-01: the Stripe account is that of the owner's partner in Aus
 **Why.** An own address lets the server move later without an update of the app. Separate data means that a test can't harm a customer. Google requires a privacy policy inside the app, and an address for deleting an account without the app.
 
 **Consequences.** A changed rule about data, payment or deleting must also change `site/legal.mjs`. Moving to a VPS means replacing D1, R2 and the hourly trigger. Should Myserly get a domain of its own later, people who installed the app need an update, or the old address must go on working.
+
+<a id="adr-046"></a>
+## ADR-046: The ring as Myserly's sign, and Google's own button
+
+2027-01-02 · Accepted
+
+**Decision.** The sign is a ring, three quarters full, with a bright dot in the gap: what is spent of the month, and what is left. `brand/make.cjs` draws every icon from one drawing, and the app draws the ring as it opens. The button for signing in has Google's sign, colours and letters.
+
+**Why.** People took the earlier letter M for a copy of Gmail's. The owner chose the ring out of six drawings. Google requires its own look for that button, and people trust what they know.
+
+**Consequences.** The sign has no letter, so the name stands next to it wherever there is room. Nobody has checked whether another company owns a similar sign.
