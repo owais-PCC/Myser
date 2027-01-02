@@ -25,7 +25,9 @@ import { Overview } from './pages/Overview';
 import { Recurring } from './pages/Recurring';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
+import { Setup } from './pages/Setup';
 import { SignIn } from './pages/SignIn';
+import { Start } from './pages/Start';
 import { Transactions } from './pages/Transactions';
 import { Welcome } from './pages/Welcome';
 
@@ -42,7 +44,7 @@ function Home({ me }: { me: Me }) {
   if (keptInvite()) return <Navigate to="/invite" replace />;
   const last = localStorage.getItem('myser.last-entity');
   const entity = me.entities.find((e) => e.id === last) ?? me.entities[0];
-  return <Navigate to={entity ? `/e/${entity.id}` : '/new'} replace />;
+  return <Navigate to={entity ? `/e/${entity.id}` : me.plan.status === 'none' ? '/start' : '/new'} replace />;
 }
 
 const router = createBrowserRouter([
@@ -53,7 +55,9 @@ const router = createBrowserRouter([
   { path: '/my-plan', element: <SignedIn>{(me) => <MyPlan me={me} />}</SignedIn> },
   { path: '/admin', element: <SignedIn>{(me) => (me.plan.status === 'super' ? <Admin me={me} /> : <Navigate to="/open" replace />)}</SignedIn> },
   { path: '/invite', element: <InviteLink><SignedIn>{(me) => <Invite me={me} />}</SignedIn></InviteLink> },
+  { path: '/start', element: <SignedIn>{(me) => <Start me={me} />}</SignedIn> },
   { path: '/new', element: <SignedIn>{(me) => <Welcome me={me} />}</SignedIn> },
+  { path: '/e/:entityId/setup', element: <SignedIn>{(me) => <Setup me={me} />}</SignedIn> },
   {
     path: '/e/:entityId',
     element: <SignedIn>{(me) => <Layout me={me} />}</SignedIn>,

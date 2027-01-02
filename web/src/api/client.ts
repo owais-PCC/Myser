@@ -47,6 +47,8 @@ export type TaxReport = S['TaxReport'];
 export type AgedReport = S['AgedReport'];
 /** Reports have a side for sales and one for purchases. */
 export type AgedType = AgedReport['type'];
+export type Setup = S['Setup'];
+export type SetupStep = S['SetupStepId'];
 export type MyPlan = S['MyPlan'];
 export type PlanPage = S['PlanPage'];
 export type PlanPayment = S['PlanPayment'];
@@ -119,6 +121,8 @@ export const api = {
   deleteMe: (): Promise<void> => write('DELETE', '/me'),
 
   plan: (signal?: AbortSignal): Promise<PlanPage> => get('/plan', signal),
+  /** Starts the free month, or changes what is tried in it. */
+  tryPlan: (plan: S['PlanId']): Promise<MyPlan> => write('POST', '/plan/trial', { plan }),
   askForPlan: (body: S['PlanPaymentInput'], key: string): Promise<PlanPayment> => write('POST', '/plan/payments', body, key),
   payByCard: (body: { plan: S['PlanId']; period: 'month' | 'year'; currency: S['PlanCurrency'] }): Promise<{ url: string }> => write('POST', '/plan/card', body),
   changeCardPlan: (body: { plan: S['PlanId']; period: 'month' | 'year'; preview?: boolean }): Promise<{ due_minor: number; currency: string; next_at: string }> => write('POST', '/plan/card/change', body),
@@ -141,12 +145,15 @@ export const api = {
   updateEntity: (id: string, body: S['EntityUpdate']): Promise<Entity> => write('PATCH', `/entities/${id}`, body),
   deleteEntity: (id: string): Promise<void> => write('DELETE', `/entities/${id}`),
 
+  setup: (id: string, signal?: AbortSignal): Promise<Setup> => get(`/entities/${id}/setup`, signal),
+  closeSetup: (id: string): Promise<void> => write('POST', `/entities/${id}/setup/close`),
+
   members: async (id: string, signal?: AbortSignal): Promise<Member[]> => (await get(`/entities/${id}/members`, signal)).data,
-  updateMember: (id: string, user: string, role: Member['role']): Promise<Member> => write('PATCH', `/entities/${id}/members/${user}`, { role }),
+  updateMember: (id: string, user: string, body: { role: Member['role']; sees?: Member['sees'] }): Promise<Member> => write('PATCH', `/entities/${id}/members/${user}`, body),
   removeMember: (id: string, user: string): Promise<void> => write('DELETE', `/entities/${id}/members/${user}`),
   invites: async (id: string, signal?: AbortSignal): Promise<Invite[]> => (await get(`/entities/${id}/invites`, signal)).data,
   /** Repeating this replaces the first link, so it needs no key. */
-  createInvite: (id: string, body: Pick<Invite, 'email' | 'role'>): Promise<{ invite: Invite; url: string }> => write('POST', `/entities/${id}/invites`, body),
+  createInvite: (id: string, body: { email: string; role: Invite['role']; sees?: Invite['sees'] }): Promise<{ invite: Invite; url: string; emailed: boolean }> => write('POST', `/entities/${id}/invites`, body),
   revokeInvite: (id: string, invite: string): Promise<void> => write('DELETE', `/entities/${id}/invites/${invite}`),
   /** Sent as a POST only to keep the token out of addresses and logs. */
   previewInvite: (token: string, signal?: AbortSignal): Promise<InvitePreview> =>
@@ -171,6 +178,8 @@ export const api = {
   budgets: (id: string, month: string, signal?: AbortSignal): Promise<Budgets> => get(`/entities/${id}/budgets${query({ month })}`, signal),
   /** Repeating this changes nothing, so it needs no key. */
   setBudget: (id: string, body: BudgetInput): Promise<Budgets> => write('PUT', `/entities/${id}/budgets`, body),
+
+  suggestBudget: (id: string, income: number, signal?: AbortSignal): Promise<S['BudgetSuggestion']> => get(`/entities/${id}/budgets/suggestion${query({ income_minor: income })}`, signal),
 
   recurring: async (id: string, signal?: AbortSignal): Promise<RecurringRule[]> => (await get(`/entities/${id}/recurring`, signal)).data,
   createRecurring: (id: string, body: RecurringInput, key: string): Promise<RecurringRule> => write('POST', `/entities/${id}/recurring`, body, key),

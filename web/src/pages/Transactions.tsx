@@ -18,7 +18,7 @@ const FILTERS = ['q', 'kind', 'account', 'from', 'to'] as const;
 
 /** Filters live in the address, so a filtered list can be bookmarked and Back works. */
 export function Transactions() {
-  const { entity, accounts, canPost } = useBooks();
+  const { entity, accounts, canPost, ownOnly } = useBooks();
   const { value, set, typed, setTyped, filtered, clear } = useFilters(FILTERS);
   const filter = { q: value('q'), kind: value('kind'), account_id: value('account'), from: value('from'), to: value('to') };
   const list = useTransactions(entity.id, { ...filter, limit: 50 });
@@ -32,7 +32,7 @@ export function Transactions() {
   return (
     <div className="grid gap-4">
       <Title actions={(<>
-        <Link to="../recurring" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'md:hidden')}><Repeat /> Recurring</Link>
+        <Link to="../recurring" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'md:hidden', ownOnly && 'hidden')}><Repeat /> Recurring</Link>
         <Button variant="outline" size="sm" busy={save.isPending} disabled={!rows?.length} onClick={() => save.mutate()}>
           <Download /> {filtered ? 'Download these' : 'Download all'}
         </Button>
@@ -40,8 +40,8 @@ export function Transactions() {
       <Card className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-5">
         <Input label="Search" type="search" value={typed} maxLength={100} onChange={(e) => setTyped(e.target.value)} placeholder="Payee or notes" className="max-lg:col-span-2" />
         <Select label="Type" value={value('kind')} onChange={(v) => set('kind', v)}>
-          <option value="">All</option><option value="expense">Expenses</option><option value="income">Income</option><option value="transfer">Transfers</option>
-          {entity.kind === 'business' && <option value="payment">Payments</option>}
+          <option value="">All</option><option value="expense">Expenses</option><option value="income">Income</option>{!ownOnly && <option value="transfer">Transfers</option>}
+          {!ownOnly && entity.kind === 'business' && <option value="payment">Payments</option>}
         </Select>
         <Select label="Account or category" value={value('account')} onChange={(v) => set('account', v)}>
           <option value="">All</option>

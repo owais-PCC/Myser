@@ -1,4 +1,4 @@
-import { Paperclip, Plus, X } from 'lucide-react';
+import { LockKeyhole, Paperclip, Plus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
@@ -9,7 +9,7 @@ import { showDate, today } from '@/lib/dates';
 import { money, toMinor, toText } from '@/lib/money';
 import { every, planned, REPEATS } from '@/lib/recurring';
 import { AccountDialog } from './AccountDialogs';
-import { accountOptions, isWallet } from './accountOptions';
+import { accountOptions, isCategory, isWallet } from './accountOptions';
 import { Button } from './ui/button';
 import { Confirm, Dialog } from './ui/dialog';
 import { DateInput } from './ui/date-input';
@@ -40,14 +40,17 @@ type Props = {
   line?: BankLine;
   /** What to start with when adding one. */
   kind?: Kind;
+  /** What to fill in when adding one. */
+  payee?: string;
+  category?: string;
   /** Start with a repeat chosen. */
   repeating?: boolean;
   onClose: () => void;
 };
 
 /** Adds a transaction, once or repeating, or shows and edits an existing one. */
-export function TransactionDialog({ transaction: old, rule, due, line, kind: wanted, repeating, onClose }: Props) {
-  const { entity, accounts, canPost } = useBooks();
+export function TransactionDialog({ transaction: old, rule, due, line, kind: wanted, payee: startPayee, category: startCategory, repeating, onClose }: Props) {
+  const { entity, accounts, canPost, ownOnly } = useBooks();
   const base = entity.base_currency;
   const members = useMembers(entity.id).data ?? [];
   const wallets = accounts.filter((a) => isWallet(a) && !a.archived);
@@ -64,7 +67,7 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
   const [date, setDate] = useState(start?.date ?? line?.date ?? today(entity.timezone));
   const [account, setAccount] = useState(start?.account_id ?? (!line ? firstWallet : wanted === 'transfer' && line.amount_minor > 0 ? '' : line.account_id));
   const [to, setTo] = useState(start?.to_account_id ?? (line && line.amount_minor > 0 ? line.account_id : ''));
-  const [payee, setPayee] = useState(start?.payee ?? line?.payee ?? '');
+  const [payee, setPayee] = useState(start?.payee ?? line?.payee ?? startPayee ?? '');
   const [notes, setNotes] = useState(start?.notes ?? '');
   const [amount, setAmount] = useState(start?.kind === 'transfer' ? text(start.total_minor, start.currency) : lineAmount);
   const [received, setReceived] = useState(start?.to_account_id ? text(start.received_minor, currencyOf(start.to_account_id)) : line && line.amount_minor > 0 ? lineAmount : '');
@@ -74,11 +77,12 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
   const blank = (): SplitRow => ({ key: nextKey.current++, category: '', amount: '', description: null });
   const [splits, setSplits] = useState<SplitRow[]>(() =>
     start?.splits.length
-      ? start.splits.map((s) => ({ key: nextKey.current++, category: s.category_id, amount: text(s.amount_minor, start.currency), description: s.description ?? null }))
-      : [{ ...blank(), category: line?.suggestion.category_id ?? '', amount: lineAmount }]);
+      ? start.splits.map((s) => ({ key: nextKey.current++, category: old?.private ? '' : s.category_id, amount: text(s.amount_minor, start.currency), description: s.description ?? null }))
+      : [{ ...blank(), category: line?.suggestion.category_id ?? startCategory ?? '', amount: lineAmount }]);
   const [repeat, setRepeat] = useState(rule && !due ? `${rule.frequency}:${rule.interval}` : repeating ? 'monthly:1' : '');
   const [endDate, setEndDate] = useState(rule?.end_date ?? '');
   const [auto, setAuto] = useState(rule?.auto_post ?? true);
+  const [isPrivate, setPrivate] = useState(old?.private ?? false);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [voiding, setVoiding] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -86,6 +90,9 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
   const [idempotencyKey] = useState(newKey);
 
   const transfer = kind === 'transfer';
+  // The others who use these books only see the amount (ADR-049).
+  const canHide = kind === 'expense' && !repeat && !rule && (isPrivate || (entity.kind === 'personal' && members.length > 1));
+  const hides = canHide && isPrivate;
   const currency = currencyOf(account);
   const toCurrency = currencyOf(to);
   const amounts = splits.map((s) => toMinor(s.amount, currency) ?? 0);
@@ -142,20 +149,22 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
         : sameMoney ? () => api.updateDetails(entity.id, old.id, { notes: notes.trim() || null, receipt_ids })
           : () => api.replaceTransfer(entity.id, old.id, body, idempotencyKey);
     } else {
+      // The server keeps private expenses in a category of their own, whatever is sent here.
+      const any = old?.private ? old.splits[0]!.category_id : accounts.find((a) => isCategory(a, 'expense') && !a.archived)?.id ?? '';
       const rows = splits.map((s) => {
-        if (!s.category) found[`category${s.key}`] = 'Choose a category';
-        return { category_id: s.category, amount_minor: read(`amount${s.key}`, s.amount, currency), description: s.description };
+        if (!s.category && !hides) found[`category${s.key}`] = 'Choose a category';
+        return { category_id: hides ? any : s.category, amount_minor: read(`amount${s.key}`, s.amount, currency), description: s.description };
       });
       const body: TransactionInput = {
-        kind, date, account_id: account, splits: rows, base_total_minor: baseMinor, payee: payee.trim() || undefined, ...texts,
+        kind, date, account_id: account, splits: rows, base_total_minor: baseMinor, payee: payee.trim() || undefined, ...(hides && { private: true }), ...texts,
         // Kept from the original, because a correction sends the whole record again.
         receipt_tax_minor: old?.receipt_tax_minor ?? undefined,
         items: old && old.kind === kind && old.items.length ? old.items : undefined,
       };
-      const sameMoney = old && old.kind === kind && old.date === date && old.account_id === account
+      const sameMoney = old && old.kind === kind && old.private === hides && old.date === date && old.account_id === account
         && (baseMinor === undefined || old.base_total_minor === baseMinor)
         && old.splits.length === rows.length && old.splits.every((s, i) => s.category_id === rows[i]!.category_id && s.amount_minor === rows[i]!.amount_minor);
-      entry = { transaction: withoutDate({ ...body, receipt_tax_minor: undefined, items: undefined }) };
+      entry = { transaction: withoutDate({ ...body, private: undefined, receipt_tax_minor: undefined, items: undefined }) };
       run = rule ? () => api.confirmDate(entity.id, rule.id, due!, { transaction: body }, idempotencyKey)
         : !old ? () => api.createTransaction(entity.id, body, idempotencyKey)
         : sameMoney ? () => api.updateDetails(entity.id, old.id, { payee: payee.trim() || null, notes: notes.trim() || null, receipt_ids })
@@ -209,7 +218,7 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
       <form noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <fieldset disabled={!canPost || saving.isPending} className="grid gap-4">
           {!line && (!old || old.kind !== 'transfer') && (
-            <Segments label="Type" value={kind} onChange={switchKind} options={old ? KINDS.slice(0, 2) : KINDS} />
+            <Segments label="Type" value={kind} onChange={switchKind} options={old || ownOnly ? KINDS.slice(0, 2) : KINDS} />
           )}
 
           {line && <p className="rounded-lg bg-muted px-4 py-3 text-sm wrap-anywhere">Your bank says: <strong className="font-medium">{line.description}</strong>, {money(Math.abs(line.amount_minor), line.currency)} {line.amount_minor < 0 ? 'out' : 'in'} on {showDate(line.date)}</p>}
@@ -241,18 +250,18 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
                 <div key={s.key} className={cn('grid grid-cols-[2fr_3fr] items-start gap-3', splits.length > 1 && 'grid-cols-[2fr_3fr_auto]')}>
                   <Input label={splits.length > 1 ? `Amount ${i + 1}` : `Amount (${currency})`} value={s.amount} autoFocus={!old && i === 0}
                     onChange={(e) => change(s.key, { amount: e.target.value })} error={problems[`amount${s.key}`]} {...amountProps} />
-                  <Select label={splits.length > 1 ? `Category ${i + 1}` : 'Category'} value={s.category}
+                  {hides ? <p className="mt-6.5 flex min-h-11 items-center gap-2 text-sm text-muted-foreground"><LockKeyhole className="size-4 shrink-0" aria-hidden />No category: it’s private</p> : <Select label={splits.length > 1 ? `Category ${i + 1}` : 'Category'} value={s.category}
                     onChange={(v) => change(s.key, { category: v })} error={problems[`category${s.key}`]}>
                     <option value="">Choose</option>
                     {accountOptions({ accounts, type: kind, selected: s.category })}
-                  </Select>
+                  </Select>}
                   {splits.length > 1 && (
                     <Button variant="ghost" size="icon" className="mt-6.5" aria-label={`Remove split ${i + 1}`}
                       onClick={() => setSplits((rows) => rows.filter((r) => r.key !== s.key))}><X /></Button>
                   )}
                 </div>
               ))}
-              {canPost && (
+              {canPost && !hides && (
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <Button variant="link" size="link" disabled={splits.length >= 50} onClick={() => setSplits((rows) => [...rows, blank()])}>
                     <Plus /> Split between categories
@@ -260,13 +269,23 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
                   {splits.length > 1 && <span>Total <strong className="tabular-nums">{money(total, currency)}</strong></span>}
                 </div>
               )}
+              {canHide && (
+                <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-foreground/6 px-4 py-3 text-sm has-focus-visible:outline-2 has-focus-visible:outline-accent-foreground">
+                  <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={isPrivate} onChange={(e) => {
+                    setPrivate(e.target.checked);
+                    // One amount, because it isn’t divided between categories.
+                    if (e.target.checked && splits.length > 1) setSplits([{ ...blank(), amount: total ? toText(total, currency) : '' }]);
+                  }} />
+                  <span><span className="block font-medium">Private</span><span className="text-muted-foreground">The others see the amount and the date, but not what it was for.</span></span>
+                </label>
+              )}
               <Input label={kind === 'income' ? 'From' : 'Paid to'} value={payee} maxLength={200} onChange={(e) => setPayee(e.target.value)}
                 placeholder={kind === 'income' ? 'Who paid you' : 'Shop or person'} />
               <div className="grid gap-2">
                 <Select label={kind === 'income' ? 'Paid into' : 'Paid from'} value={account} disabled={Boolean(line)} onChange={setAccount} error={problems.account}>
                   {accountOptions({ accounts, type: 'money', selected: account, entityCurrency: base })}
                 </Select>
-                {canPost && !line && <Button variant="link" size="link" className="justify-self-start" onClick={() => setAdding(true)}><Plus /> Add a bank, card or wallet</Button>}
+                {canPost && !ownOnly && !line && <Button variant="link" size="link" className="justify-self-start" onClick={() => setAdding(true)}><Plus /> Add a bank, card or wallet</Button>}
               </div>
             </>
           )}
@@ -277,7 +296,7 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
           )}
           <DateInput label={repeat ? 'First date' : 'Date'} value={date} onChange={setDate} error={problems.date}
             hint={repeat && !editingRule && date && date < now ? 'The dates from then until today are included.' : undefined} />
-          {!old && !due && !line && (
+          {!old && !due && !line && !ownOnly && !hides && (
             <Select label="Repeat" value={repeat} onChange={setRepeat} disabled={receipts.length > 0}
               hint={receipts.length ? 'Remove the receipt first. A repeating entry can’t have one, but you can add it to each transaction later.' : undefined}>
               {!editingRule && <option value="">Doesn’t repeat</option>}
@@ -357,6 +376,32 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
         )}
       </form>
       {adding && <AccountDialog onAdded={(a) => setAccount(a.id)} onClose={() => setAdding(false)} />}
+    </Dialog>
+  );
+}
+
+/** Someone else's private expense: only what the others may know. Once its author has left, whoever keeps the books can take it out. */
+export function PrivateDetails({ transaction: t, onClose }: { transaction: Transaction; onClose: () => void }) {
+  const { entity, accounts, canPost } = useBooks();
+  const members = useMembers(entity.id).data;
+  const [voiding, setVoiding] = useState(false);
+  const remove = useWrite(entity.id, () => api.voidTransaction(entity.id, t.id), () => { toast.success('Deleted'); onClose(); });
+  const by = members?.find((m) => m.user_id === t.created_by);
+  if (voiding) {
+    return (
+      <Confirm title="Delete this transaction?" action="Delete" busy={remove.isPending} error={remove.error} onConfirm={() => remove.mutate(undefined)} onClose={() => setVoiding(false)}>
+        It will no longer count in your balances. The history keeps a record that it was deleted.
+      </Confirm>
+    );
+  }
+  return (
+    <Dialog title="Private expense" onClose={onClose} className="sm:max-w-md">
+      <div className="grid gap-4 text-sm">
+        <p className="text-3xl font-semibold tracking-tight tabular-nums">−{money(t.total_minor, t.currency)}</p>
+        <p>{showDate(t.date)}, paid from {accounts.find((a) => a.id === t.account_id)?.name}. Added by {by?.name ?? 'someone who has left'}.</p>
+        <p className="text-muted-foreground">What it was for is only shown to the person who added it.</p>
+        {canPost && members && !by && <Button variant="destructive" className="justify-self-start" onClick={() => setVoiding(true)}>Delete</Button>}
+      </div>
     </Dialog>
   );
 }

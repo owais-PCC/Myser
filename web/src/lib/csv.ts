@@ -40,7 +40,7 @@ export function transactionRows(transactions: Transaction[], accounts: Account[]
       return parts.map((p, i): (Cell | Amount)[] => {
         const received = t.to_account_id && t.received_minor !== null ? byId.get(t.to_account_id)?.currency : undefined;
         return [
-          t.date, t.kind === 'payment' ? `payment ${t.direction}` : t.kind, t.payee, p.category, name(t.account_id), name(t.to_account_id), t.currency, new Amount(p.minor, t.currency),
+          t.date, t.kind === 'payment' ? `payment ${t.direction}` : t.kind, t.hidden ? 'Private expense' : t.payee, p.category, name(t.account_id), name(t.to_account_id), t.currency, new Amount(p.minor, t.currency),
           received && new Amount(t.received_minor!, received), received, i === 0 ? new Amount(t.base_total_minor, base) : '', t.notes ?? t.description, t.id,
         ];
       });

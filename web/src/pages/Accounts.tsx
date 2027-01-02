@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import type { Account } from '@/api/client';
 import { useBankImports, useBooks } from '@/api/queries';
 import { AccountDialog, kindLabel, SetBalanceDialog } from '@/components/AccountDialogs';
-import { isWallet } from '@/components/accountOptions';
+import { isCategory, isWallet } from '@/components/accountOptions';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { Card, CategoryIcon, Segments, Title } from '@/components/ui/misc';
@@ -79,7 +79,7 @@ export function Accounts() {
                   {canManage && <Button size="sm" variant="outline" aria-label={`Add ${type} category`} onClick={() => setEditing({ category: type })}><Plus /> Add</Button>}
                 </div>
                 <ul className="divide-y">
-                  {visible.filter((a) => a.type === type).map((a) => (
+                  {visible.filter((a) => isCategory(a, type)).map((a) => (
                     <li key={a.id} className="flex items-center gap-3 py-2 pr-3 pl-5 text-sm">
                       <CategoryIcon icon={a.icon} color={a.color} />
                       <span className="min-w-0 flex-1 font-medium wrap-anywhere">{a.name}{archivedTag(a)}{a.deductible && <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground">Deductible</span>}</span>

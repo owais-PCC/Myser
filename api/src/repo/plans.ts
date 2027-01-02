@@ -185,7 +185,7 @@ const userSql = (where: SQL, page: SQL) => sql`SELECT u.id, u.name, u.email, u.c
   FROM auth_user u LEFT JOIN user_plans p ON p.user_id = u.id LEFT JOIN card_plans c ON c.user_id = u.id WHERE ${where} ORDER BY u.created_at DESC, u.id ${page}`;
 type UserRow = Row & { id: string; name: string; email: string; joined: number; seen: number | null; personal: number; business: number };
 const toUser = (r: UserRow) => ({
-  id: r.id, name: r.name, email: r.email, ...toPlan(r), plan: r.plan, paid_until: r.paid_until, trial_ends_at: r.trial_ends_at,
+  id: r.id, name: r.name, email: r.email, ...toPlan(r), plan: r.plan, paid_until: r.paid_until, trial_ends_at: r.trial_ends_at, trial_plan: r.trial_plan,
   personal_books: r.personal, business_books: r.business, joined_at: new Date(r.joined).toISOString(), seen_at: r.seen ? new Date(r.seen).toISOString() : null,
 });
 

@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CreditCard } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { PLANS, PLAN_IDS, freeUntil, type Period, type PlanCurrency, type PlanId } from '@api/plans';
 import { api, newKey, type Me, type PlanPage } from '@/api/client';
 import { Plain } from '@/components/Plain';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { FormError, Input } from '@/components/ui/form';
 import { Card, LoadError, Segments, Skeleton } from '@/components/ui/misc';
@@ -45,9 +45,11 @@ export function MyPlan({ me }: { me: Me }) {
     <Plain title="Your plan">
       {!p ? <Card>{page.error ? <LoadError error={page.error} retry={() => void page.refetch()} /> : <div className="p-5"><Skeleton className="h-32" /></div>}</Card> : (
         <>
-          <Card className="p-6">
+          <Card className="grid justify-items-start gap-3 p-6">
             <p className="text-lg font-medium">{planLine(p)}</p>
-            {(p.status === 'ended' || p.status === 'late') && !card && <p className="mt-1 text-sm text-muted-foreground">Nothing is deleted. You can always see and download everything.</p>}
+            {p.status === 'trial' && <p className="text-sm text-muted-foreground">Nothing is charged when it ends. You can try another plan at any time during the month, or pay below to go on after it.</p>}
+            {(p.status === 'trial' || p.status === 'none') && <Link to="/start" className={buttonVariants({ variant: p.status === 'none' ? 'default' : 'outline' })}>{p.status === 'none' ? 'Start free month' : 'Try another plan'}</Link>}
+            {(p.status === 'ended' || p.status === 'late') && !card && <p className="text-sm text-muted-foreground">Nothing is deleted. You can always see and download everything.</p>}
           </Card>
           {card && <CardPlan card={card} plan={p} />}
           {waiting && (
@@ -79,7 +81,7 @@ export function MyPlan({ me }: { me: Me }) {
                     <div><h2 className="text-xl font-semibold tracking-tight">{plan.name}</h2><p className="text-sm text-muted-foreground">{plan.text}</p></div>
                     <p><span className="text-3xl font-semibold tracking-tight">{money(plan.price[card?.currency ?? currency][period], card?.currency ?? currency)}</span> <span className="text-sm text-muted-foreground">a {period}</span></p>
                     <ul className="grid flex-1 content-start gap-2 text-sm">{plan.includes.map((x) => <li key={x} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-money-in" aria-hidden />{x}</li>)}</ul>
-                    <Button variant={mine ? 'outline' : 'default'} disabled={Boolean(waiting || same || card?.status === 'unpaid')} onClick={() => setChosen(id)}>{same ? 'Your plan' : mine ? (card ? `Pay by the ${period}` : `Add a ${period}`) : `Choose ${plan.name}`}</Button>
+                    <Button variant={mine ? 'outline' : 'default'} disabled={Boolean(waiting || same || card?.status === 'unpaid')} onClick={() => setChosen(id)}>{same ? 'Your plan' : p.status === 'trial' || p.status === 'none' ? `Pay for ${plan.name}` : mine ? (card ? `Pay by the ${period}` : `Add a ${period}`) : `Choose ${plan.name}`}</Button>
                   </Card>
                 </li>
               );

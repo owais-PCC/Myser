@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import type { Me } from '@/api/client';
-import { BooksContext, useAccounts, type Books } from '@/api/queries';
+import { BooksContext, rightsIn, useAccounts, type Books } from '@/api/queries';
 import { cn } from '@/lib/cn';
 import { Brand } from './Brand';
 import { pagesFor, phonePagesFor } from './pages';
@@ -19,7 +19,7 @@ export function Layout({ me }: { me: Me }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [adding, setAdding] = useState(false);
-  const canPost = entity !== undefined && entity.role !== 'viewer' && !entity.view_only;
+  const canPost = entity !== undefined && rightsIn(entity).canPost;
   const ready = canPost && accounts.data !== undefined;
 
   useEffect(() => {
@@ -40,8 +40,11 @@ export function Layout({ me }: { me: Me }) {
   }, [ready]);
 
   if (!entity) return <Navigate to="/open" replace />;
+  // An old link to a page that is closed to them.
+  const page = pathname.split('/')[3];
+  if (entity.sees === 'own' && page && page !== 'more' && !pagesFor(entity).some((p) => p.to === page)) return <Navigate to={`/e/${entity.id}`} replace />;
   const books: Books | undefined = accounts.data && {
-    me, entity, accounts: accounts.data, canPost, canManage: !entity.view_only && (entity.role === 'owner' || entity.role === 'admin'),
+    me, entity, accounts: accounts.data, ...rightsIn(entity),
   };
   const switcher = (className: string) => (
     <Select label={<span className="sr-only">Books</span>} className={className} value={entity.id} onChange={(v) => navigate(v === 'new' ? '/new' : `/e/${v}`)}>

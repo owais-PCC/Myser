@@ -1,4 +1,4 @@
-import { Paperclip } from 'lucide-react';
+import { LockKeyhole, Paperclip } from 'lucide-react';
 import { useState } from 'react';
 import type { Transaction } from '@/api/client';
 import { useBooks, useMembers } from '@/api/queries';
@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 import { showDate } from '@/lib/dates';
 import { money } from '@/lib/money';
 import { PaymentDetails } from './Payment';
-import { TransactionDialog } from './TransactionDialog';
+import { PrivateDetails, TransactionDialog } from './TransactionDialog';
 import { CategoryIcon } from './ui/misc';
 
 const PAYMENTS: Record<Transaction['documents'][number]['type'], string> = { invoice: 'Invoice payment', bill: 'Bill payment', credit_note: 'Refund paid', vendor_credit: 'Refund received', estimate: '' };
@@ -48,7 +48,8 @@ export function TransactionTable({ transactions, short }: { transactions: Transa
                     <div className="min-w-0">
                       {/* Stretched over the whole row, so the row is one target for mouse, touch and keyboard. */}
                       <button type="button" onClick={() => setOpen(t)} className="flex max-w-full items-center gap-1.5 text-left font-medium after:absolute after:inset-0">
-                        <span className="truncate">{t.payee || t.description || what}</span>
+                        <span className="truncate">{t.hidden ? 'Private expense' : t.payee || t.description || what}</span>
+                        {t.private && !t.hidden && <LockKeyhole className="size-3.5 shrink-0 text-muted-foreground" aria-label="Private" />}
                         {t.receipts.length > 0 && <Paperclip className="size-3.5 shrink-0 text-muted-foreground" aria-label="Has a receipt" />}
                       </button>
                       <p className={cn('truncate text-muted-foreground', narrow)}>{[showDate(t.date), where, by(t)].filter(Boolean).join(' · ')}</p>
@@ -66,7 +67,7 @@ export function TransactionTable({ transactions, short }: { transactions: Transa
           })}
         </tbody>
       </table>
-      {open?.kind === 'payment' ? <PaymentDetails payment={open} onClose={() => setOpen(undefined)} /> : open && <TransactionDialog key={open.id} transaction={open} onClose={() => setOpen(undefined)} />}
+      {open?.kind === 'payment' ? <PaymentDetails payment={open} onClose={() => setOpen(undefined)} /> : open?.hidden ? <PrivateDetails transaction={open} onClose={() => setOpen(undefined)} /> : open && <TransactionDialog key={open.id} transaction={open} onClose={() => setOpen(undefined)} />}
     </>
   );
 }

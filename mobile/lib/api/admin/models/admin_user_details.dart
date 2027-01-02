@@ -5,6 +5,7 @@ import '../../plan/models/plan_payment.dart';
 import 'admin_user_details_card.dart';
 import 'admin_user_details_changes_item.dart';
 import 'admin_user_details_plan.dart';
+import 'admin_user_details_trial_plan.dart';
 
 class AdminUserDetails {
   const AdminUserDetails({
@@ -21,6 +22,9 @@ class AdminUserDetails {
     required this.card,
     required this.paidUntil,
     required this.trialEndsAt,
+
+    /// What was chosen for the free month.
+    required this.trialPlan,
     required this.personalBooks,
     required this.businessBooks,
     required this.joinedAt,
@@ -46,6 +50,9 @@ class AdminUserDetails {
     if (!json.containsKey("trial_ends_at")) {
       throw ArgumentError("Missing required property: trial_ends_at");
     }
+    if (!json.containsKey("trial_plan")) {
+      throw ArgumentError("Missing required property: trial_plan");
+    }
     if (!json.containsKey("seen_at")) {
       throw ArgumentError("Missing required property: seen_at");
     }
@@ -59,6 +66,7 @@ class AdminUserDetails {
       card: json["card"] == null ? null : AdminUserDetailsCard.fromJson(json["card"] as Map<String, Object?>),
       paidUntil: json["paid_until"] == null ? null : DateTime.parse(json["paid_until"] as String).toUtc(),
       trialEndsAt: json["trial_ends_at"] == null ? null : DateTime.parse(json["trial_ends_at"] as String).toUtc(),
+      trialPlan: json["trial_plan"] == null ? null : AdminUserDetailsTrialPlan.fromJson(json["trial_plan"]),
       personalBooks: json["personal_books"] as int,
       businessBooks: json["business_books"] as int,
       joinedAt: DateTime.parse(json["joined_at"] as String).toUtc(),
@@ -96,6 +104,9 @@ class AdminUserDetails {
 
   final DateTime? trialEndsAt;
 
+  /// What was chosen for the free month.
+  final AdminUserDetailsTrialPlan? trialPlan;
+
   final int personalBooks;
 
   final int businessBooks;
@@ -118,6 +129,7 @@ class AdminUserDetails {
     "card",
     "paid_until",
     "trial_ends_at",
+    "trial_plan",
     "personal_books",
     "business_books",
     "joined_at",
@@ -140,6 +152,7 @@ class AdminUserDetails {
     "card": this.card?.toJson(),
     "paid_until": this.paidUntil?.toUtc().toIso8601String(),
     "trial_ends_at": this.trialEndsAt?.toUtc().toIso8601String(),
+    "trial_plan": this.trialPlan?.toJson(),
     "personal_books": this.personalBooks,
     "business_books": this.businessBooks,
     "joined_at": this.joinedAt.toUtc().toIso8601String(),

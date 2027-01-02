@@ -5,7 +5,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { toast } from 'sonner';
 import { api, newKey, type Contact, type Doc, type DocumentInput, type DocumentType, type TaxRates } from '@/api/client';
 import { useBooks, useContacts, useDocument, useDocuments, useTaxRates, useWrite } from '@/api/queries';
-import { accountOptions } from '@/components/accountOptions';
+import { accountOptions, isCategory } from '@/components/accountOptions';
 import { ContactDialog } from '@/components/ContactDialog';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { DateInput } from '@/components/ui/date-input';
@@ -51,7 +51,7 @@ function Form({ type, source, editing, about, estimate, contacts, rates }: { typ
   const [draft] = useState(editing ? source : undefined);
   const taxed = entity.tax_registered;
   const usableRates = (id: string) => rates.filter((r) => !r.archived || r.id === id);
-  const fits = accounts.filter((a) => (words.sale ? a.type === 'income' : a.type === 'expense') && !a.archived);
+  const fits = accounts.filter((a) => isCategory(a, words.sale ? 'income' : 'expense') && !a.archived);
   const assets = !words.sale ? accounts.filter((a) => a.type === 'asset' && a.subtype === 'other' && a.currency === currency) : [];
 
   const credits = words.credits;

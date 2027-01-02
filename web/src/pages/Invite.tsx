@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { FormError } from '@/components/ui/form';
 import { Card, LoadError, Skeleton } from '@/components/ui/misc';
 import { forgetInvite, keepInvite, keptInvite } from '@/lib/invite';
-import { ROLES } from '@/lib/roles';
+import { choiceOf, ROLES } from '@/lib/roles';
 import { signOut } from '@/lib/session';
 
 /** Moves the token out of the address bar, then shows the page. Runs before anyone is asked to sign in. */
@@ -50,13 +50,13 @@ function Open({ token, me }: { token: string; me: Me }) {
   const account = <strong className="font-medium wrap-anywhere text-foreground">{me.email}</strong>;
 
   return (
-    <Stage title="Better together" text="Shared books show everyone the same money, and who added what.">
+    <Stage title="Better together" text="One set of books, kept together. Each entry shows who added it.">
       <Card className="grid gap-4 p-6">
         {invite.data ? (
           <>
             <h2 className="text-xl font-semibold tracking-tight wrap-anywhere">Join {invite.data.entity_name}</h2>
             <p className="text-sm text-muted-foreground">
-              {invite.data.invited_by} invited you as {invite.data.role === 'viewer' ? 'a' : 'an'} {ROLES[invite.data.role].label.toLowerCase()}. You can {ROLES[invite.data.role].can}
+              {invite.data.invited_by} invited you{invite.data.sees === 'own' ? '' : ` as ${invite.data.role === 'viewer' ? 'a' : 'an'} ${ROLES[invite.data.role].label.toLowerCase()}`}. You can {ROLES[choiceOf(invite.data)].can}
             </p>
             <p className="text-sm text-muted-foreground">You’re signed in as {account}. The other members will see your name and this address.</p>
             <FormError error={join.error} />

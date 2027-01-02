@@ -35,7 +35,9 @@ const Left = ({ used, currency, className }: { used: Used; currency: string; cla
 type Editing = { category?: string | null; amount?: number };
 
 export function Budgets() {
-  const { entity, accounts, canPost } = useBooks();
+  const { entity, accounts, ownOnly, ...rights } = useBooks();
+  // Someone who only sees their own entries sees what is left, but doesn't set it.
+  const canPost = rights.canPost && !ownOnly;
   const currency = entity.base_currency;
   const { month, thisMonth } = useMonth();
   const range = monthRange(month);

@@ -1827,6 +1827,11 @@ export interface components {
             paid_until: string | null;
             /** Format: date-time */
             trial_ends_at: string | null;
+            /**
+             * @description What was chosen for the free month.
+             * @enum {string|null}
+             */
+            trial_plan: "home" | "solo" | "business" | null;
             personal_books: number;
             business_books: number;
             /** Format: date-time */
@@ -1858,6 +1863,11 @@ export interface components {
             paid_until: string | null;
             /** Format: date-time */
             trial_ends_at: string | null;
+            /**
+             * @description What was chosen for the free month.
+             * @enum {string|null}
+             */
+            trial_plan: "home" | "solo" | "business" | null;
             personal_books: number;
             business_books: number;
             /** Format: date-time */

@@ -11,10 +11,11 @@ const bank = page('bank', 'Bank', Landmark);
 const more = page('more', 'More', Ellipsis);
 
 const isBusiness = (entity: Entity) => entity.kind === 'business';
+/** Someone who only sees their own entries has no use for the rest, and the server refuses it (ADR-049). */
 export const pagesFor = (entity: Entity) =>
-  (isBusiness(entity) ? [overview, invoices, bills, contacts, transactions, bank, recurring, budgets, reports, accounts, settings]
+  (entity.sees === 'own' ? [overview, transactions, budgets, settings] : isBusiness(entity) ? [overview, invoices, bills, contacts, transactions, bank, recurring, budgets, reports, accounts, settings]
     : [overview, transactions, bank, recurring, budgets, reports, accounts, settings]);
 /** Four fit in a phone's dock, around the button to add something. The rest is under More. */
-export const phonePagesFor = (entity: Entity) => (isBusiness(entity) ? [overview, invoices, bills, more] : [overview, transactions, budgets, more]);
+export const phonePagesFor = (entity: Entity) => (entity.sees === 'own' ? pagesFor(entity) : isBusiness(entity) ? [overview, invoices, bills, more] : [overview, transactions, budgets, more]);
 /** What the phone's More page lists. */
 export const moreFor = (entity: Entity) => pagesFor(entity).filter((p) => !phonePagesFor(entity).includes(p));

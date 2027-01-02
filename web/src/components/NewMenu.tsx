@@ -12,10 +12,10 @@ type Item = { label: string; text: string; icon: typeof FileText } & ({ form: Fo
 
 /** Everything that can be added, in the words of someone who doesn't keep books for a living. */
 export function NewMenu({ onClose }: { onClose: () => void }) {
-  const { entity, canManage } = useBooks();
+  const { entity, canManage, ownOnly } = useBooks();
   const navigate = useNavigate();
   const [form, setForm] = useState<Form>();
-  const business = entity.kind === 'business';
+  const business = entity.kind === 'business' && !ownOnly;
   const account: Item[] = canManage ? [{ label: 'Account', text: 'Bank, cash, wallet or card', icon: WalletCards, form: 'account' }] : [];
   const transfer: Item = { label: 'Transfer', text: 'Between your own accounts', icon: ArrowLeftRight, form: 'transfer' };
   const recurring: Item = { label: 'Recurring', text: 'Rent, salary, subscriptions', icon: Repeat, form: 'recurring' };
@@ -37,7 +37,7 @@ export function NewMenu({ onClose }: { onClose: () => void }) {
     { title: 'Other', items: [{ label: 'Contact', text: 'A customer or vendor', icon: UserPlus, form: 'contact' }, transfer, recurring, bank, ...account] },
   ] : [
     { title: 'What happened?', items: [
-      { label: 'Expense', text: 'Something you paid for', icon: ArrowUpRight, form: 'expense' }, { label: 'Income', text: 'Money you received', icon: ArrowDownLeft, form: 'income' }, transfer, recurring, bank, ...account,
+      { label: 'Expense', text: 'Something you paid for', icon: ArrowUpRight, form: 'expense' }, { label: 'Income', text: 'Money you received', icon: ArrowDownLeft, form: 'income' }, ...(ownOnly ? [] : [transfer, recurring, bank]), ...account,
     ] },
   ];
 

@@ -17,6 +17,8 @@ import { money } from '@/lib/money';
 import { dayOf } from '@/lib/plans';
 
 const STATUS: Record<AdminUser['status'], string> = { super: 'Super user', paid: 'Paid', trial: 'Free month', late: 'Payment late', ended: 'Ended', none: 'Not started' };
+/** What someone has now: in the free month, the plan they chose to try. */
+const planOf = (u: AdminUser) => (u.status === 'super' ? null : u.status === 'trial' ? u.trial_plan : u.plan);
 const PAYMENT: Record<AdminPayment['status'], string> = { waiting: 'Waiting', received: 'Received', declined: 'Declined', refunded: 'Paid back', withdrawn: 'Taken back' };
 const planName = (plan: string | null) => (plan ? PLANS[plan as PlanId].name : '');
 const length = (p: { period: 'month' | 'year' }) => (p.period === 'year' ? '1 year' : '1 month');
@@ -141,7 +143,7 @@ function People({ open }: { open: (id: string) => void }) {
         {(u) => (
           <button type="button" className={cn(row, 'hover:bg-muted')} onClick={() => open(u.id)}>
             <span className="min-w-0 flex-1 basis-56"><span className="block truncate font-medium">{u.name}</span><span className="block truncate text-muted-foreground">{u.email}</span></span>
-            <span className="min-w-0 flex-1 basis-40">{STATUS[u.status]}{u.plan && u.status !== 'super' && `: ${planName(u.plan)}`}<span className="block text-muted-foreground">{u.ends_at && `${u.status === 'ended' ? 'Since' : 'Until'} ${dayOf(u.ends_at)}`}</span></span>
+            <span className="min-w-0 flex-1 basis-40">{STATUS[u.status]}{planOf(u) && `: ${planName(planOf(u)!)}`}<span className="block text-muted-foreground">{u.ends_at && `${u.status === 'ended' ? 'Since' : 'Until'} ${dayOf(u.ends_at)}`}</span></span>
             <span className="text-muted-foreground">Joined {dayOf(u.joined_at)}</span>
           </button>
         )}
@@ -196,7 +198,7 @@ function UserForm({ user: u, self }: { user: AdminUserDetails; self: boolean }) 
     <div className="grid gap-5 text-sm">
       <div>
         <p className="wrap-anywhere">{u.email}</p>
-        <p className="text-muted-foreground">{STATUS[u.status]}{u.ends_at && `, ${u.status === 'ended' ? 'since' : 'until'} ${dayOf(u.ends_at)}`}. Joined {dayOf(u.joined_at)}{u.seen_at && `, last seen ${dayOf(u.seen_at)}`}. Owns {u.personal_books} personal and {u.business_books} business books.</p>
+        <p className="text-muted-foreground">{STATUS[u.status]}{u.status === 'trial' && u.trial_plan && ` of ${planName(u.trial_plan)}`}{u.ends_at && `, ${u.status === 'ended' ? 'since' : 'until'} ${dayOf(u.ends_at)}`}. Joined {dayOf(u.joined_at)}{u.seen_at && `, last seen ${dayOf(u.seen_at)}`}. Owns {u.personal_books} personal and {u.business_books} business books.</p>
       </div>
       {u.card && <p className="rounded-lg bg-accent p-4 text-accent-foreground">{u.card.status === 'unpaid' ? 'The last card payment failed. Stripe tries again.' : u.card.renews ? `Pays by card. Next charge on ${dayOf(u.card.next_at)}.` : `Paid by card and cancelled. Ends on ${dayOf(u.card.next_at)}.`} To change the plan or pay money back, open this customer in Stripe.</p>}
       <form noValidate className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (Object.keys(body).length) change.mutate(body); }}>

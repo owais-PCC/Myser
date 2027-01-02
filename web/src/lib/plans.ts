@@ -13,9 +13,9 @@ export function planLine({ status, plan, ends_at, card }: MyPlan): string {
   return {
     super: 'You’re a super user, so you need no plan.',
     paid: card?.renews ? `${name} plan, renews on ${day}.` : `${name} plan, paid until ${day}.`,
-    trial: `Your free month, until ${day}. Everything is included.`,
+    trial: plan ? `${name} plan, free until ${day}.` : `Your free month, until ${day}. Everything is included.`,
     late: card ? `Your last card payment failed. Update the card by ${day} to keep adding.` : `Your ${name} plan is over. Pay by ${day} to keep adding.`,
     ended: plan ? `Your ${name} plan has ended.` : 'Your free month is over.',
-    none: 'No plan yet. Your free month starts when you set up your own books.',
+    none: 'No plan yet. You only need one for books of your own, and the first month is free.',
   }[status];
 }

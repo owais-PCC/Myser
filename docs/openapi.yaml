@@ -2182,7 +2182,7 @@ components:
         methods: { type: array, items: { $ref: '#/components/schemas/PayMethod' } }
     AdminUser:
       type: object
-      required: [id, name, email, status, plan, ends_at, card, paid_until, trial_ends_at, personal_books, business_books, joined_at, seen_at]
+      required: [id, name, email, status, plan, ends_at, card, paid_until, trial_ends_at, trial_plan, personal_books, business_books, joined_at, seen_at]
       properties:
         id: { type: string }
         name: { type: string }
@@ -2203,13 +2203,14 @@ components:
             next_at: { type: string, format: date-time }
         paid_until: { type: string, format: date-time, nullable: true }
         trial_ends_at: { type: string, format: date-time, nullable: true }
+        trial_plan: { type: string, nullable: true, enum: [home, solo, business, null], description: What was chosen for the free month. }
         personal_books: { type: integer }
         business_books: { type: integer }
         joined_at: { type: string, format: date-time }
         seen_at: { type: string, format: date-time, nullable: true }
     AdminUserDetails:
       type: object
-      required: [id, name, email, status, plan, ends_at, card, paid_until, trial_ends_at, personal_books, business_books, joined_at, seen_at, payments, changes]
+      required: [id, name, email, status, plan, ends_at, card, paid_until, trial_ends_at, trial_plan, personal_books, business_books, joined_at, seen_at, payments, changes]
       properties:
         id: { type: string }
         name: { type: string }
@@ -2230,6 +2231,7 @@ components:
             next_at: { type: string, format: date-time }
         paid_until: { type: string, format: date-time, nullable: true }
         trial_ends_at: { type: string, format: date-time, nullable: true }
+        trial_plan: { type: string, nullable: true, enum: [home, solo, business, null], description: What was chosen for the free month. }
         personal_books: { type: integer }
         business_books: { type: integer }
         joined_at: { type: string, format: date-time }

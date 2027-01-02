@@ -23,11 +23,17 @@ export const meQuery = queryOptions({ queryKey: ['me'], queryFn: ({ signal }) =>
 const inEntity = (id: string, ...rest: unknown[]) => ['entity', id, ...rest];
 
 /** The open books, provided by the layout to every page under /e/:entityId. */
-export type Books = { me: Me; entity: Entity; accounts: Account[]; canPost: boolean; canManage: boolean };
+export type Books = { me: Me; entity: Entity; accounts: Account[]; canPost: boolean; canManage: boolean; /** Sees only what they added themselves (ADR-049). */ ownOnly: boolean };
+/** What someone may do in these books. */
+export const rightsIn = (entity: Entity) => ({
+  canPost: entity.role !== 'viewer' && !entity.view_only, canManage: !entity.view_only && (entity.role === 'owner' || entity.role === 'admin'), ownOnly: entity.sees === 'own',
+});
 export const BooksContext = createContext<Books | null>(null);
 export const useBooks = () => use(BooksContext)!;
 
 export const useAccounts = (id: string) => useQuery({ queryKey: inEntity(id, 'accounts'), queryFn: ({ signal }) => api.accounts(id, signal) });
+
+export const useSetup = (id: string, enabled = true) => useQuery({ queryKey: inEntity(id, 'setup'), queryFn: ({ signal }) => api.setup(id, signal), enabled });
 
 export const useMembers = (id: string) => useQuery({ queryKey: inEntity(id, 'members'), queryFn: ({ signal }) => api.members(id, signal) });
 export const useInvites = (id: string, enabled: boolean) =>
@@ -45,7 +51,7 @@ export const useNetWorth = (id: string, range: { from: string; to: string }) =>
 export const useBudgets = (id: string, month: string) =>
   useQuery({ queryKey: inEntity(id, 'budgets', month), queryFn: ({ signal }) => api.budgets(id, month, signal) });
 
-export const useRecurring = (id: string) => useQuery({ queryKey: inEntity(id, 'recurring'), queryFn: ({ signal }) => api.recurring(id, signal) });
+export const useRecurring = (id: string, enabled = true) => useQuery({ queryKey: inEntity(id, 'recurring'), queryFn: ({ signal }) => api.recurring(id, signal), enabled });
 
 export const useTransactions = (id: string, filter: TransactionFilter) =>
   useInfiniteQuery({

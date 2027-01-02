@@ -2,12 +2,13 @@ import { ArrowRight, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AgedReport } from '@/api/client';
-import { useAged, useBooks, useBudgets, useRecurring, useSummary, useTransactions } from '@/api/queries';
+import { useAged, useBooks, useBudgets, useRecurring, useSetup, useSummary, useTransactions } from '@/api/queries';
 import { kindLabel, SetBalanceDialog } from '@/components/AccountDialogs';
 import { isWallet } from '@/components/accountOptions';
 import { Figure } from '@/components/Figure';
 import { Light } from '@/components/Light';
 import { MonthNav, useMonth } from '@/components/MonthNav';
+import { SetupList } from '@/components/SetupList';
 import { MonthsChart } from '@/components/MonthsChart';
 import { TransactionTable } from '@/components/TransactionTable';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -65,7 +66,7 @@ function Unpaid({ title, path, aged, currency, lateColor, add }:
 }
 
 export function Overview() {
-  const { entity, accounts, canPost } = useBooks();
+  const { entity, accounts, canPost, canManage, ownOnly } = useBooks();
   const currency = entity.base_currency;
   const { month, thisMonth } = useMonth();
   const range = monthRange(month);
@@ -73,9 +74,10 @@ export function Overview() {
   const trend = useSummary(entity.id, { from: `${addMonths(month, -5)}-01`, to: range.to });
   const recent = useTransactions(entity.id, { ...range, limit: 5 });
   const limit = useBudgets(entity.id, month).data?.overall;
-  const recurring = useRecurring(entity.id).data ?? [];
+  const recurring = useRecurring(entity.id, !ownOnly).data ?? [];
+  const setup = useSetup(entity.id, canManage).data;
   const waiting = canPost ? recurring.reduce((n, r) => n + r.waiting.length, 0) : 0;
-  const business = entity.kind === 'business';
+  const business = entity.kind === 'business' && !ownOnly;
   const now = today(entity.timezone);
   const [receivable, payable] = [useAged(entity.id, 'invoice', now, business).data, useAged(entity.id, 'bill', now, business).data];
   const [settingBalance, setSettingBalance] = useState(false);
@@ -84,14 +86,15 @@ export function Overview() {
   const spending = s?.categories.filter((c) => c.type === 'expense' && c.amount_minor > 0) ?? [];
   const most = spending[0]?.amount_minor ?? 1;
   const shown = spending.slice(0, 6);
-  const unconfirmed = canPost && accounts.find((a) => !a.archived && (a.type === 'asset' || a.type === 'liability') && !a.balance_confirmed_at);
+  // The list of what is left of the setup asks for the balances already.
+  const unconfirmed = canPost && !ownOnly && !(setup && !setup.closed && setup.steps.some((x) => x.id === 'balances' && !x.done)) && accounts.find((a) => !a.archived && (a.type === 'asset' || a.type === 'liability') && !a.balance_confirmed_at);
   const error = summary.error ?? trend.error ?? recent.error;
   if (error && !s) {
     return <Card><LoadError error={error} retry={() => { void summary.refetch(); void trend.refetch(); void recent.refetch(); }} /></Card>;
   }
   const rows = recent.data?.pages[0]?.data;
   const wallets = accounts.filter((a) => isWallet(a) && a.subtype !== 'tax_payable' && !a.archived);
-  const facts = s && (business
+  const facts = s && (ownOnly ? (s.income_minor ? [{ label: 'You added as income', minor: s.income_minor, to: `transactions?from=${range.from}&to=${range.to}&kind=income` }] : []) : business
     ? [{ label: 'Income', minor: s.income_minor, to: 'reports' }, { label: 'Expenses', minor: s.spending_minor, to: 'reports' }]
     : [{ label: 'Income', minor: s.income_minor, to: 'reports' }, { label: 'Net worth', minor: s.net_worth_minor, to: 'reports?view=worth' }]);
 
@@ -105,14 +108,14 @@ export function Overview() {
         </div>
         <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
           <div>
-            <p className="font-medium">{business ? (s && s.saved_minor < 0 ? 'Loss' : 'Profit') : 'Spent'} in {showMonth(month)}</p>
+            <p className="font-medium">{ownOnly ? 'You spent' : business ? (s && s.saved_minor < 0 ? 'Loss' : 'Profit') : 'Spent'} in {showMonth(month)}</p>
             <p className="mt-1 text-5xl font-semibold tracking-tight wrap-anywhere md:text-7xl">
               {s ? <Figure minor={business ? Math.abs(s.saved_minor) : s.spending_minor} currency={currency} /> : <span aria-hidden>&nbsp;</span>}
             </p>
             {limit && (
               <div className="mt-4 max-w-md">
                 <div aria-hidden className="h-2 overflow-hidden rounded-full bg-white/25"><div className="grow-right h-full rounded-full bg-white" style={{ width: `${limit.budget_minor > 0 ? Math.min((limit.spent_minor / limit.budget_minor) * 100, 100) : 100}%` }} /></div>
-                <Link to={`budgets?month=${month}`} className="mt-2 inline-block text-sm underline-offset-4 hover:underline">{money(Math.abs(limit.remaining_minor), currency)} {limit.remaining_minor < 0 ? 'over your limit' : 'left of your limit'}</Link>
+                <Link to={`budgets?month=${month}`} className="mt-2 inline-block text-sm underline-offset-4 hover:underline">{money(Math.abs(limit.remaining_minor), currency)} {limit.remaining_minor < 0 ? `over ${ownOnly ? 'the shared' : 'your'} limit` : `left of ${ownOnly ? 'the shared' : 'your'} limit`}</Link>
               </div>
             )}
           </div>
@@ -127,6 +130,7 @@ export function Overview() {
         </div>
       </section>
 
+      {canManage && month === thisMonth && setup && <SetupList setup={setup} />}
       {waiting > 0 && (
         <Notice>
           <p>{waiting === 1 ? '1 recurring entry is' : `${waiting} recurring entries are`} waiting for you.</p>
@@ -148,7 +152,7 @@ export function Overview() {
         </div>
       )}
 
-      <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
+      {!ownOnly && <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
         <Card>
           <Heading to="reports" link="Reports">Last six months</Heading>
           <div className="p-6">
@@ -169,12 +173,12 @@ export function Overview() {
             {wallets.length > 5 && <li><Link to="accounts" className="flex items-center gap-1 p-3 text-sm text-accent-foreground">{wallets.length - 5} more <ArrowRight className="size-3.5" aria-hidden /></Link></li>}
           </ul>
         </Card>
-      </div>
+      </div>}
 
       <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-[2fr_3fr]">
         <Card>
           <Heading>Where it went</Heading>
-          {!s ? <div className="p-6"><Skeleton className="h-48" /></div> : !shown.length ? <Empty title={business ? 'No expenses this month' : 'No spending this month'} /> : (
+          {!s ? <div className="p-6"><Skeleton className="h-48" /></div> : !shown.length ? <Empty title={entity.kind === 'business' ? 'No expenses this month' : 'No spending this month'} /> : (
             <ul className="grid gap-2 p-4">
               {shown.map((c, i) => {
                 const category = accounts.find((a) => a.id === c.account_id);
