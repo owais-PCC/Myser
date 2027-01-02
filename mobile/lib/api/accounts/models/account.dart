@@ -30,7 +30,7 @@ class Account {
     required this.deductible,
     required this.archived,
 
-    /// Current balance in the account's currency, positive in the everyday sense: money held, debt owed, income earned, amount spent. For categories this is the all-time total.
+    /// Current balance in the account's currency, positive in the everyday sense: money held, debt owed, income earned, amount spent. For categories this is the all-time total. Always 0 for someone who only sees their own entries.
     required this.balanceMinor,
 
     /// Null until the user has stated the real balance.
@@ -119,7 +119,7 @@ class Account {
 
   final bool archived;
 
-  /// Current balance in the account's currency, positive in the everyday sense: money held, debt owed, income earned, amount spent. For categories this is the all-time total.
+  /// Current balance in the account's currency, positive in the everyday sense: money held, debt owed, income earned, amount spent. For categories this is the all-time total. Always 0 for someone who only sees their own entries.
   final SignedMinor balanceMinor;
 
   /// Null until the user has stated the real balance.

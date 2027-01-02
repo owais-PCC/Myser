@@ -4,6 +4,7 @@ import { connect } from '../db/client.ts';
 import { isCurrency, isTimezone } from '../lib/util.ts';
 import * as repo from '../repo/entities.ts';
 import { planOf } from '../repo/plans.ts';
+import { closeSetup, getSetup } from '../repo/setup.ts';
 import { field, readBody, readWrite, scopeFor, type AppEnv, type Ctx } from './http.ts';
 
 const currency = z.string().refine(isCurrency, 'Not an ISO 4217 currency code');
@@ -34,7 +35,9 @@ const entityUpdate = z.strictObject({
 }).refine(notEmpty, 'Nothing to change');
 
 const role = z.enum(['owner', 'admin', 'bookkeeper', 'viewer']);
-const invite = z.strictObject({ email: z.email().max(254), role: z.enum(['admin', 'bookkeeper', 'viewer']) });
+const sees = z.enum(['all', 'own']);
+const invite = z.strictObject({ email: z.email().max(254), role: z.enum(['admin', 'bookkeeper', 'viewer']), sees: sees.default('all') });
+const memberChange = z.strictObject({ role: role.optional(), sees: sees.optional() }).refine(notEmpty, 'Nothing to change');
 
 const inviteToken = z.strictObject({ token: z.string().max(200) });
 
@@ -67,7 +70,7 @@ export const account = new Hono<AppEnv>()
 
 export const entity = new Hono<AppEnv>()
   .get('/', async (c) => {
-    const s = scopeFor(c, 'viewer');
+    const s = scopeFor(c, 'viewer', { own: true });
     return c.json(await repo.getEntity(s.db, s.userId, s.entity.id));
   })
   .patch('/', async (c) => c.json(await repo.updateEntity(scopeFor(c, 'admin'), await readBody(c, entityUpdate))))
@@ -77,20 +80,25 @@ export const entity = new Hono<AppEnv>()
     purgeLater(c, [s.entity.id]);
     return c.body(null, 202);
   })
-  .get('/members', async (c) => c.json({ data: await repo.listMembers(scopeFor(c, 'viewer')) }))
+  .get('/setup', async (c) => c.json(await getSetup(scopeFor(c, 'admin'))))
+  .post('/setup/close', async (c) => {
+    await closeSetup(scopeFor(c, 'admin', { withoutPlan: true }));
+    return c.body(null, 204);
+  })
+  .get('/members', async (c) => c.json({ data: await repo.listMembers(scopeFor(c, 'viewer', { own: true })) }))
   .patch('/members/:userId', async (c) => {
     // Without a plan, the books can still be handed to someone who has one.
     const s = scopeFor(c, 'admin', { withoutPlan: true });
-    return c.json(await repo.updateMember(s, c.req.param('userId'), (await readBody(c, z.strictObject({ role }))).role));
+    return c.json(await repo.updateMember(s, c.req.param('userId'), await readBody(c, memberChange)));
   })
   .delete('/members/:userId', async (c) => {
-    await repo.removeMember(scopeFor(c, 'viewer'), c.req.param('userId'));
+    await repo.removeMember(scopeFor(c, 'viewer', { own: true }), c.req.param('userId'));
     return c.body(null, 204);
   })
   .get('/invites', async (c) => c.json({ data: await repo.listInvites(scopeFor(c, 'admin', { withoutPlan: true })) }))
   .post('/invites', async (c) => {
     const s = scopeFor(c, 'admin');
-    return c.json(await repo.createInvite(s, await readBody(c, invite), c.env.WEB_ORIGIN), 201);
+    return c.json(await repo.createInvite(s, await readBody(c, invite), c.env), 201);
   })
   .delete('/invites/:inviteId', async (c) => {
     await repo.revokeInvite(scopeFor(c, 'admin', { withoutPlan: true }), c.req.param('inviteId'));

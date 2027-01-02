@@ -34,7 +34,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [022](#adr-022) | How budgets work | 2026-12-31 | Accepted |
 | [023](#adr-023) | Personal reports and exports | 2026-12-31 | Accepted |
 | [024](#adr-024) | How recurring entries work | 2026-12-31 | Accepted |
-| [025](#adr-025) | How people are invited | 2026-12-31 | Accepted |
+| [025](#adr-025) | How people are invited | 2026-12-31 | Accepted, emails added by [050](#adr-050) |
 | [026](#adr-026) | One Worker serves the web app and the API | 2026-12-31 | Accepted |
 | [027](#adr-027) | How invoices, bills and payments work | 2026-12-31 | Accepted |
 | [028](#adr-028) | How credit notes and vendor credits work | 2026-12-31 | Accepted |
@@ -51,11 +51,15 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [039](#adr-039) | A balance check is kept only when it agrees | 2027-01-01 | Accepted |
 | [040](#adr-040) | Dropdowns and calendars of our own on the website | 2027-01-01 | Accepted |
 | [041](#adr-041) | The course is a static folder made from this repository | 2027-01-01 | Accepted, its address replaced by [043](#adr-043) |
-| [042](#adr-042) | Free month, three plans, payments confirmed by hand, super users | 2027-01-01 | Accepted |
+| [042](#adr-042) | Free month, three plans, payments confirmed by hand, super users | 2027-01-01 | Accepted, the free month changed by [048](#adr-048) |
 | [043](#adr-043) | Website, course and web app at one address, from one Worker | 2027-01-01 | Accepted |
 | [044](#adr-044) | Card payments with Stripe, renewing by themselves | 2027-01-01 | Accepted |
 | [045](#adr-045) | The real version at myserly.tezztechgroup.com, and the app for Google Play | 2027-01-02 | Accepted |
 | [046](#adr-046) | The ring as Myserly's sign, and Google's own button | 2027-01-02 | Accepted |
+| [047](#adr-047) | Shared receipts wait on the phone, and the account is always in sight | 2027-01-02 | Accepted |
+| [048](#adr-048) | A plan is chosen for the free month, then a guided setup | 2027-01-02 | Accepted |
+| [049](#adr-049) | Members who see only their own entries, and private expenses | 2027-01-02 | Accepted |
+| [050](#adr-050) | Emails go through the Tezz Messaging Hub | 2027-01-02 | Accepted |
 
 ---
 
@@ -620,3 +624,42 @@ Correction, 2027-01-01: the Stripe account is that of the owner's partner in Aus
 **Why.** The owner tested the app and found neither the choice of account nor a way to add a bank, and wanted to share a receipt in passing and deal with it later. Recording a guess at once would put wrong figures in the books.
 
 **Consequences.** This is no offline mode ([ADR-014](#adr-014)): saving still needs a connection, and there is nothing to merge. Deleting the app loses what waits. Receipts belong to the phone, not to a login, so somebody else who signs in on the same phone sees them too. The iPhone still needs a share extension.
+
+<a id="adr-048"></a>
+## ADR-048: A plan is chosen for the free month, then a guided setup
+
+2027-01-02 · Accepted · Changes the free month in [ADR-042](#adr-042)
+
+**Decision.**
+- After signing up, someone chooses Home, Solo or Business and starts the free month with it. No card, nothing to pay. The month allows what that plan allows. It can be changed to another plan as often as they like while it runs, which doesn't make it longer. Free months that started before this have everything until they end, unless a plan is chosen.
+- The phone app shows the three plans with what they include, without prices and without a way to buy. It says that nothing is charged.
+- Then the app leads through the setup: where the money is kept, how much is there now, business details (business books), a budget, another person, regular payments, the first entry. Each of these can be skipped. The first two steps, the plan and the name, country and currency of the books, can't.
+- What was skipped stays on the overview as "Finish your setup" until it is done or hidden. The server works out what is done from the books themselves (`GET /entities/{id}/setup`) and keeps only whether the list was hidden. Books from before this don't show it.
+- The budget step suggests 80% of a monthly income, divided among the categories the books started with. The person changes it before anything is saved.
+
+**Why.** The owner wants people to meet the plans at the start, try one without paying, and have accounts with real balances and a budget from the first day. A month with everything would end in losing things people had got used to. Steps worked out from the books can't disagree with them, and the website and the phone continue where the other stopped.
+
+**Consequences.** Someone with more books than a plan allows can't change their free month to it before deleting some. The suggested shares are a starting point, not advice.
+
+<a id="adr-049"></a>
+## ADR-049: Members who see only their own entries, and private expenses
+
+2027-01-02 · Accepted
+
+**Decision.**
+- An editor can be limited to their own entries (`sees: own`). They add, change and see their own expenses and income, and see what is left of the shared budgets. They see no balances, no reports, no bank statements, no transfers and nothing of others. The server refuses everything that isn't expressly open to them.
+- In personal books that are shared, an expense can be private. The others see "Private expense", its date, its amount and who added it. They don't see the shop, category, note or receipt. Only the person who added it can change or cancel it, or whoever may edit once that person has left.
+- A private expense is posted to one category, "Private", in place of its own. Its amount counts in balances, budgets and reports like any other.
+
+**Why.** Couples and families want to share a budget without showing every purchase. Hiding the amount as well would leave a balance that nobody can explain. One category for all of them keeps reports from telling what they hide. Business books have no private expenses, because whoever keeps them answers for every entry.
+
+**Consequences.** Even the person who added a private expense doesn't find it under groceries or gifts in a report. Someone limited to their own can still see from the budget roughly what the others spent together in a category, which is the purpose of a shared budget.
+
+<a id="adr-050"></a>
+## ADR-050: Emails go through the Tezz Messaging Hub
+
+2027-01-02 · Accepted · Changes [ADR-025](#adr-025)
+
+**Decision.** Invites are emailed through the company's own Tezz Messaging Hub, which sends them with Brevo. The server signs each request with a secret that only it and the hub have. The link is still shown to the person who invites, and when no email could be sent the app says so and offers to share it. One person can have at most 15 invites emailed a day. The server keeps a hash of each address it wrote to and when it did so first. Without the hub's three settings, no email is sent and everything else works.
+**Why.** The company already has emailing and WhatsApp messages set up there, with limits, opting out and a record of what was sent. Building it a second time would mean keeping two.
+**Consequences.** Brevo and the hub process the invited person's address, which the privacy policy says. Reminders and invoices by email and WhatsApp can use the same way later.

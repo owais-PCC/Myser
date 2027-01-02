@@ -18,7 +18,7 @@ const UNLIMITED = 1_000_000;
 /** One of the limits of the plan in row `p` of user_plans. The values are our own constants, never input. */
 const limitSql = (of: (limits: Limits) => string | number): SQL => sql`CASE
   WHEN p.super_user = 1 THEN ${sql.raw(String(UNLIMITED))}
-  WHEN p.trial_ends_at > ${nowIso()} THEN ${sql.raw(String(of(TRIAL)))}
+  WHEN p.trial_ends_at > ${nowIso()} THEN CASE p.trial_plan ${sql.raw(PLAN_IDS.map((id) => `WHEN '${id}' THEN ${of(PLANS[id])}`).join(' '))} ELSE ${sql.raw(String(of(TRIAL)))} END
   WHEN p.paid_until > ${inDays(-GRACE_DAYS)} THEN CASE p.plan ${sql.raw(PLAN_IDS.map((id) => `WHEN '${id}' THEN ${of(PLANS[id])}`).join(' '))} END
   ELSE 0 END`;
 const byKind = (what: keyof Limits, kind: string) => (l: Limits) => `CASE ${kind} WHEN 'business' THEN ${l[what].business} ELSE ${l[what].personal} END`;
@@ -46,7 +46,7 @@ const statusSql = () => sql<'super' | 'paid' | 'trial' | 'late' | 'ended' | 'non
   WHEN p.paid_until IS NOT NULL OR p.trial_ends_at IS NOT NULL THEN 'ended'
   ELSE 'none' END`;
 
-type Row = { status: 'super' | 'paid' | 'trial' | 'late' | 'ended' | 'none'; plan: PlanId | null; paid_until: string | null; trial_ends_at: string | null } & CardRow;
+type Row = { status: 'super' | 'paid' | 'trial' | 'late' | 'ended' | 'none'; plan: PlanId | null; paid_until: string | null; trial_ends_at: string | null; trial_plan: PlanId | null } & CardRow;
 type CardRow = { card_status: 'active' | 'unpaid' | null; card_period: Period; card_currency: PlanCurrency; card_renews: number; card_next: string };
 const cardSql = sql`c.status AS card_status, c.period AS card_period, c.currency AS card_currency, c.renews AS card_renews, c.next_at AS card_next`;
 
@@ -55,13 +55,13 @@ function toPlan(r: Row) {
   const late = r.paid_until && new Date(Date.parse(r.paid_until) + GRACE_DAYS * DAY).toISOString();
   const ends = { super: null, none: null, paid: r.paid_until, trial: r.trial_ends_at, late, ended: late ?? r.trial_ends_at }[r.status];
   return {
-    status: r.status, plan: r.status === 'super' || r.status === 'none' || r.status === 'trial' ? null : r.plan, ends_at: ends,
+    status: r.status, plan: r.status === 'super' || r.status === 'none' ? null : r.status === 'trial' ? r.trial_plan : r.plan, ends_at: ends,
     card: r.card_status && { status: r.card_status, period: r.card_period, currency: r.card_currency, renews: Boolean(r.card_renews), next_at: r.card_next },
   };
 }
 
 export async function planOf(db: Db, userId: string) {
-  const row = await db.get<Row>(sql`SELECT ${statusSql()} AS status, p.plan, p.paid_until, p.trial_ends_at, ${cardSql}
+  const row = await db.get<Row>(sql`SELECT ${statusSql()} AS status, p.plan, p.paid_until, p.trial_ends_at, p.trial_plan, ${cardSql}
     FROM (SELECT 1) LEFT JOIN user_plans p ON p.user_id = ${userId} LEFT JOIN card_plans c ON c.user_id = ${userId}`);
   return toPlan(row);
 }
@@ -80,6 +80,20 @@ export async function checkRoom(db: Db, userId: string, kind: 'personal' | 'busi
 export const startTrial = (db: Db, userId: string): Statement =>
   db.insert(t.userPlans).values({ userId, trialEndsAt: inDays(TRIAL_DAYS), updatedAt: nowIso() })
     .onConflictDoUpdate({ target: t.userPlans.userId, set: { trialEndsAt: inDays(TRIAL_DAYS) }, setWhere: sql`${t.userPlans.trialEndsAt} IS NULL AND ${t.userPlans.paidUntil} IS NULL` });
+
+/** Starts the free month with a plan, or tries another one in the time that is left. Nothing is paid. */
+export async function chooseTrial(db: Db, userId: string, plan: PlanId) {
+  const now = await planOf(db, userId);
+  if (now.status === 'super' || now.status === 'paid' || now.status === 'late') return now;
+  if (now.status === 'ended') throw new ApiError('plan_needed', 'Your free month is over');
+  const rows = await db.all<{ kind: 'personal' | 'business'; books: number }>(sql`SELECT e.kind, COUNT(*) AS books FROM entity_members m JOIN entities e ON e.id = m.entity_id
+    WHERE m.user_id = ${userId} AND m.role = 'owner' AND e.status = 'active' GROUP BY e.kind`);
+  const over = rows.find((r) => r.books > PLANS[plan].books[r.kind]);
+  if (over) throw new ApiError('plan_limit', `You have ${over.books} ${over.kind} set${over.books === 1 ? '' : 's'} of books, and ${PLANS[plan].name} has room for ${PLANS[plan].books[over.kind] || 'none'}`);
+  await db.insert(t.userPlans).values({ userId, trialPlan: plan, trialEndsAt: inDays(TRIAL_DAYS), updatedAt: nowIso() })
+    .onConflictDoUpdate({ target: t.userPlans.userId, set: { trialPlan: plan, trialEndsAt: sql`COALESCE(${t.userPlans.trialEndsAt}, ${inDays(TRIAL_DAYS)})`, updatedAt: nowIso() } });
+  return planOf(db, userId);
+}
 
 /** Part of deleting a login. Payments stay, without a name. */
 export async function forgetPlan(db: Db, userId: string): Promise<Statement[]> {
@@ -164,7 +178,7 @@ export const STATUSES = ['super', 'paid', 'trial', 'late', 'ended', 'none'] as c
 const PAGE = 50;
 
 /** Numbers about a login, never what is in its books. */
-const userSql = (where: SQL, page: SQL) => sql`SELECT u.id, u.name, u.email, u.created_at AS joined, ${statusSql()} AS status, p.plan, p.paid_until, p.trial_ends_at, ${cardSql},
+const userSql = (where: SQL, page: SQL) => sql`SELECT u.id, u.name, u.email, u.created_at AS joined, ${statusSql()} AS status, p.plan, p.paid_until, p.trial_ends_at, p.trial_plan, ${cardSql},
     (SELECT MAX(s.updated_at) FROM auth_session s WHERE s.user_id = u.id) AS seen,
     (SELECT COUNT(*) FROM entity_members m JOIN entities e ON e.id = m.entity_id WHERE m.user_id = u.id AND m.role = 'owner' AND e.status = 'active' AND e.kind = 'personal') AS personal,
     (SELECT COUNT(*) FROM entity_members m JOIN entities e ON e.id = m.entity_id WHERE m.user_id = u.id AND m.role = 'owner' AND e.status = 'active' AND e.kind = 'business') AS business
@@ -232,6 +246,7 @@ export async function decide(db: Db, adminId: string, id: string, decision: 'rec
     statements.push(db.insert(t.userPlans).select(
       db.select({
         userId: t.planPayments.userId, superUser: sql<boolean>`0`.as('super_user'), trialEndsAt: sql<string | null>`NULL`.as('trial_ends_at'),
+        trialPlan: sql<PlanId | null>`NULL`.as('trial_plan'),
         plan: t.planPayments.plan, paidUntil: sql<string>`${until}`.as('paid_until'), updatedAt: sql<string>`${now}`.as('updated_at'),
       }).from(t.planPayments).where(and(eq(t.planPayments.id, id), eq(t.planPayments.status, 'waiting'))),
     ).onConflictDoUpdate({ target: t.userPlans.userId, set: { plan: payment.plan, paidUntil: until, updatedAt: now } }));

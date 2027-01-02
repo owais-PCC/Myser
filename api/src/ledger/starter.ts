@@ -49,3 +49,8 @@ export const BUSINESS_CATEGORIES = [
   { type: 'expense', name: 'Taxes & Licences', color: '#E66767', icon: '🏛️' },
   { type: 'expense', name: 'Other', color: '#B2BEC3', icon: '📁' },
 ] as const;
+
+/** What a first budget suggests for each starter category, in percent of the monthly income. Together 80. */
+export const BUDGET_SHARES: Record<string, number> = {
+  Rent: 25, Groceries: 15, Utilities: 8, Education: 5, Transport: 4, Fuel: 4, Health: 4, 'Eating Out': 4, Household: 3, Clothes: 3, Charity: 3, Entertainment: 2,
+};

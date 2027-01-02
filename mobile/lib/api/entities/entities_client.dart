@@ -9,6 +9,7 @@ import '../me/models/entity.dart' as models show Entity;
 import '../me/models/id.dart' as models show Id;
 import 'models/entity_create.dart' as models show EntityCreate;
 import 'models/entity_update.dart' as models show EntityUpdate;
+import 'models/setup.dart' as models show Setup;
 
 class EntitiesClient {
   EntitiesClient(this._transport, {required this.baseUrl, this.prepareRequest});
@@ -244,5 +245,112 @@ class EntitiesClient {
       final Object? value = convert.jsonDecode(text);
       return models.Entity.fromJson(value as Map<String, Object?>);
     });
+  }
+
+  /// What is still to be set up in these books (admin)
+  Future<models.Setup> getSetup({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/v1"},
+      ],
+      "openapi.security": [
+        {"session": []},
+        {"bearer": []},
+      ],
+      "openapi.securitySchemes": {
+        "session": {
+          "type": "apiKey",
+          "name": "__Secure-myser.session_token",
+          "in": "cookie",
+          "description": "Web. HTTP-only cookie set by Better Auth; without the `__Secure-` prefix on local http. Changes sent with a cookie must come from the web app's own origin.\n",
+        },
+        "bearer": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "Mobile. The token Better Auth returns in the `set-auth-token` header at sign-in.",
+        },
+      },
+    },
+    Future<void>? abortTrigger,
+    HttpRequestOptions? options,
+    required models.Id entityId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent((entityId.toJson()).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _base = baseUrl.toString().replaceFirst(RegExp(r'/+$'), '');
+    var _url = Uri.parse(_base + ("/entities/" + Uri.encodeComponent((entityId.toJson()).toString()) + "/setup"));
+    final request = http.AbortableRequest("GET", _url, abortTrigger: abortTrigger);
+    request.headers.addAll(
+      <String, Object?>{
+        ...?options?.headers,
+        'Accept': "application/json",
+      }.map((key, value) => MapEntry(key, value.toString())),
+    );
+    if (options?.followRedirects case final value?) request.followRedirects = value;
+    if (options?.maxRedirects case final value?) request.maxRedirects = value;
+    prepareRequest?.call(request, extra);
+    final response = await _transport.send(request);
+    final _status = response.statusCode;
+    if (!(_status == 200)) {
+      await response.stream.listen(null).cancel();
+      throw http.ClientException('HTTP $_status', _url);
+    }
+    return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      final Object? value = convert.jsonDecode(text);
+      return models.Setup.fromJson(value as Map<String, Object?>);
+    });
+  }
+
+  /// Stop showing what is left to set up (admin)
+  Future<void> closeSetup({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/v1"},
+      ],
+      "openapi.security": [
+        {"session": []},
+        {"bearer": []},
+      ],
+      "openapi.securitySchemes": {
+        "session": {
+          "type": "apiKey",
+          "name": "__Secure-myser.session_token",
+          "in": "cookie",
+          "description": "Web. HTTP-only cookie set by Better Auth; without the `__Secure-` prefix on local http. Changes sent with a cookie must come from the web app's own origin.\n",
+        },
+        "bearer": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "Mobile. The token Better Auth returns in the `set-auth-token` header at sign-in.",
+        },
+      },
+    },
+    Future<void>? abortTrigger,
+    HttpRequestOptions? options,
+    required models.Id entityId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent((entityId.toJson()).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _base = baseUrl.toString().replaceFirst(RegExp(r'/+$'), '');
+    var _url = Uri.parse(_base + ("/entities/" + Uri.encodeComponent((entityId.toJson()).toString()) + "/setup/close"));
+    final request = http.AbortableRequest("POST", _url, abortTrigger: abortTrigger);
+    request.headers.addAll(
+      <String, Object?>{
+        ...?options?.headers,
+        'Accept': "application/json",
+      }.map((key, value) => MapEntry(key, value.toString())),
+    );
+    if (options?.followRedirects case final value?) request.followRedirects = value;
+    if (options?.maxRedirects case final value?) request.maxRedirects = value;
+    prepareRequest?.call(request, extra);
+    final response = await _transport.send(request);
+    final _status = response.statusCode;
+    if (!(_status == 204)) {
+      await response.stream.listen(null).cancel();
+      throw http.ClientException('HTTP $_status', _url);
+    }
+    await response.stream.drain<void>();
   }
 }

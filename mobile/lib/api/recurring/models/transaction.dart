@@ -38,6 +38,10 @@ class Transaction {
 
     /// Empty for a transfer or payment.
     required this.splits,
+    required this.private,
+
+    /// Someone else's private expense. What it was for is left out, and only they can change it.
+    required this.hidden,
     required this.payee,
     required this.description,
     required this.notes,
@@ -59,6 +63,8 @@ class Transaction {
 
     /// The record that corrected this one.
     required this.replacedById,
+
+    /// Who added it first, also after someone else corrected it.
     required this.createdBy,
     required this.createdAt,
     this.additionalProperties = const {},
@@ -123,6 +129,8 @@ class Transaction {
       toAccountId: json["to_account_id"] as String?,
       receivedMinor: json["received_minor"] as int?,
       splits: (json["splits"] as List<Object?>).map((item) => Split.fromJson(item as Map<String, Object?>)).toList(),
+      private: json["private"] as bool,
+      hidden: json["hidden"] as bool,
       payee: json["payee"] as String?,
       description: json["description"] as String?,
       notes: json["notes"] as String?,
@@ -180,6 +188,11 @@ class Transaction {
   /// Empty for a transfer or payment.
   final List<Split> splits;
 
+  final bool private;
+
+  /// Someone else's private expense. What it was for is left out, and only they can change it.
+  final bool hidden;
+
   final String? payee;
 
   final String? description;
@@ -207,6 +220,7 @@ class Transaction {
   /// The record that corrected this one.
   final String? replacedById;
 
+  /// Who added it first, also after someone else corrected it.
   final String createdBy;
 
   final DateTime createdAt;
@@ -224,6 +238,8 @@ class Transaction {
     "to_account_id",
     "received_minor",
     "splits",
+    "private",
+    "hidden",
     "payee",
     "description",
     "notes",
@@ -256,6 +272,8 @@ class Transaction {
     "to_account_id": this.toAccountId,
     "received_minor": this.receivedMinor,
     "splits": this.splits.map((item) => item.toJson()).toList(),
+    "private": this.private,
+    "hidden": this.hidden,
     "payee": this.payee,
     "description": this.description,
     "notes": this.notes,

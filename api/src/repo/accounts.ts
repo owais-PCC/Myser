@@ -27,6 +27,10 @@ export async function balances({ db, entity }: Scope, through: string, accountId
   return new Map(rows.map((r) => [r.id, { amount: r.amount ?? 0, base: r.base ?? 0 }]));
 }
 
+/** Someone who only sees their own entries gets no balances. */
+const visibleBalances = (scope: Scope, id?: string): ReturnType<typeof balances> =>
+  (scope.sees === 'own' ? Promise.resolve(new Map()) : balances(scope, todayIn(scope.entity.timezone), id));
+
 const toAccount = (a: AccountRow, amount: number) => ({
   id: a.id,
   type: a.type,
@@ -54,7 +58,7 @@ export async function listAccounts(scope: Scope, filter: { types?: AccountType[]
         filter.includeArchived ? undefined : isNull(accounts.archivedAt),
       ))
       .orderBy(asc(accounts.type), asc(accounts.sortOrder), asc(accounts.name)),
-    balances(scope, todayIn(scope.entity.timezone)),
+    visibleBalances(scope),
   ]);
   return rows.map((a) => toAccount(a, totals.get(a.id)?.amount ?? 0));
 }
@@ -66,7 +70,7 @@ async function getRow({ db, entity }: Scope, id: string): Promise<AccountRow> {
 }
 
 export async function getAccount(scope: Scope, id: string) {
-  const [row, totals] = await Promise.all([getRow(scope, id), balances(scope, todayIn(scope.entity.timezone), id)]);
+  const [row, totals] = await Promise.all([getRow(scope, id), visibleBalances(scope, id)]);
   return toAccount(row, totals.get(id)?.amount ?? 0);
 }
 

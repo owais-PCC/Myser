@@ -1,18 +1,21 @@
-import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
+import { and, count, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { audit, commit, insertMany, once, type Db, type Entity, type Operation, type Role, type Scope, type Statement } from '../db/client.ts';
 import * as t from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { BUSINESS_CATEGORIES, STARTER_CATEGORIES } from '../ledger/starter.ts';
-import { ApiError, notFound } from '../lib/errors.ts';
+import { ApiError, invalid, notFound } from '../lib/errors.ts';
+import { canMail, sendMail } from '../lib/mail.ts';
 import { newId, nowIso, sha256 } from '../lib/util.ts';
 import { forgetCard } from './cards.ts';
 import { checkRoom, forgetPlan, placeSql, seatsSql, startTrial } from './plans.ts';
 
 const INVITE_DAYS = 7;
+const MAX_INVITE_MAILS = 15;
 
 type ViewOnly = Scope['viewOnly'];
+type Sees = Scope['sees'];
 
-const toEntity = (e: Entity, role: Role, viewOnly: ViewOnly) => ({
+const toEntity = (e: Entity, role: Role, viewOnly: ViewOnly, sees: Sees) => ({
   id: e.id,
   kind: e.kind,
   name: e.name,
@@ -26,10 +29,11 @@ const toEntity = (e: Entity, role: Role, viewOnly: ViewOnly) => ({
   locked_through: e.lockedThrough,
   role,
   view_only: viewOnly,
+  sees,
   created_at: e.createdAt,
 });
 
-const withRights = () => ({ entity: t.entities, role: t.entityMembers.role, seats: seatsSql(), place: placeSql() });
+const withRights = () => ({ entity: t.entities, role: t.entityMembers.role, sees: t.entityMembers.sees, seats: seatsSql(), place: placeSql() });
 const viewOnly = (r: { seats: number; place: number }): ViewOnly => (r.seats === 0 ? 'plan' : r.place >= r.seats ? 'people' : null);
 
 /** The books this user may open; undefined covers both "no such entity" and "not a member". */
@@ -37,13 +41,13 @@ export async function openEntity(db: Db, userId: string, entityId: string): Prom
   const [row] = await db.select(withRights()).from(t.entities)
     .innerJoin(t.entityMembers, eq(t.entityMembers.entityId, t.entities.id))
     .where(and(eq(t.entities.id, entityId), eq(t.entityMembers.userId, userId), eq(t.entities.status, 'active')));
-  return row && { db, userId, entity: row.entity, role: row.role, seats: row.seats, viewOnly: viewOnly(row) };
+  return row && { db, userId, entity: row.entity, role: row.role, seats: row.seats, viewOnly: viewOnly(row), sees: row.sees };
 }
 
 export async function getEntity(db: Db, userId: string, entityId: string) {
   const scope = await openEntity(db, userId, entityId);
   if (!scope) throw notFound('Entity');
-  return toEntity(scope.entity, scope.role, scope.viewOnly);
+  return toEntity(scope.entity, scope.role, scope.viewOnly, scope.sees);
 }
 
 export async function listEntities(db: Db, userId: string) {
@@ -51,7 +55,7 @@ export async function listEntities(db: Db, userId: string) {
     .innerJoin(t.entities, eq(t.entityMembers.entityId, t.entities.id))
     .where(and(eq(t.entityMembers.userId, userId), eq(t.entities.status, 'active')))
     .orderBy(t.entities.createdAt, t.entities.id);
-  return rows.map((r) => toEntity(r.entity, r.role, viewOnly(r)));
+  return rows.map((r) => toEntity(r.entity, r.role, viewOnly(r), r.sees));
 }
 
 export type EntityCreate = {
@@ -120,7 +124,7 @@ export async function updateEntity(scope: Scope, input: EntityUpdate) {
   }
   const statements: Statement[] = [
     db.update(t.entities).set(set).where(and(eq(t.entities.id, entity.id), currency ? unused : undefined)),
-    audit(scope, 'entity.update', entity.id, { before: toEntity(entity, role, null), after: input }),
+    audit(scope, 'entity.update', entity.id, { before: toEntity(entity, role, null, 'all'), after: input }),
   ];
   if (currency) {
     statements.push(db.update(t.accounts).set({ currency })
@@ -137,6 +141,7 @@ const memberColumns = {
   name: t.authUser.name,
   email: t.authUser.email,
   role: t.entityMembers.role,
+  sees: t.entityMembers.sees,
   created_at: t.entityMembers.createdAt,
 };
 
@@ -163,17 +168,22 @@ const notLastOwner = (scope: Scope) =>
 
 const soleOwner = () => new ApiError('sole_owner', 'There must be at least one owner. Make someone else an owner first.');
 
-export async function updateMember(scope: Scope, userId: string, role: Role) {
+const ONLY_EDITORS = 'Only an editor can be limited to their own entries';
+
+export async function updateMember(scope: Scope, userId: string, change: { role?: Role; sees?: Sees }) {
   const member = await getMember(scope, userId);
+  const role = change.role ?? member.role;
+  const sees = change.sees ?? (role === 'bookkeeper' ? member.sees : 'all');
+  if (sees === 'own' && role !== 'bookkeeper') throw invalid('sees', ONLY_EDITORS);
   if ((member.role === 'owner' || role === 'owner') && scope.role !== 'owner') {
     throw new ApiError('forbidden', 'Only an owner can grant or remove the owner role');
   }
-  if (member.role === role) return member;
-  const changed = await scope.db.update(t.entityMembers).set({ role, updatedAt: nowIso() })
+  if (member.role === role && member.sees === sees) return member;
+  const changed = await scope.db.update(t.entityMembers).set({ role, sees, updatedAt: nowIso() })
     .where(and(isMember(scope, userId), notLastOwner(scope))).returning();
   if (!changed.length) throw soleOwner();
-  await audit(scope, 'member.update', userId, { before: { role: member.role }, after: { role } });
-  return { ...member, role };
+  await audit(scope, 'member.update', userId, { before: { role: member.role, sees: member.sees }, after: { role, sees } });
+  return { ...member, role, sees };
 }
 
 export async function removeMember(scope: Scope, userId: string): Promise<void> {
@@ -193,6 +203,7 @@ const inviteColumns = {
   id: t.entityInvites.id,
   email: t.entityInvites.email,
   role: t.entityInvites.role,
+  sees: t.entityInvites.sees,
   expires_at: t.entityInvites.expiresAt,
   created_at: t.entityInvites.createdAt,
 };
@@ -208,7 +219,8 @@ export const listInvites = ({ db, entity }: Scope) =>
     .where(and(eq(t.entityInvites.entityId, entity.id), isOpen(), gt(t.entityInvites.expiresAt, nowIso())))
     .orderBy(t.entityInvites.createdAt);
 
-export async function createInvite(scope: Scope, input: { email: string; role: 'admin' | 'bookkeeper' | 'viewer' }, webOrigin: string) {
+export async function createInvite(scope: Scope, input: { email: string; role: 'admin' | 'bookkeeper' | 'viewer'; sees: Sees }, env: Env) {
+  if (input.sees === 'own' && input.role !== 'bookkeeper') throw invalid('sees', ONLY_EDITORS);
   const email = input.email.toLowerCase();
   const members = await listMembers(scope);
   if (members.some((m) => m.email.toLowerCase() === email)) throw new ApiError('already_member', `${email} is already a member`);
@@ -220,6 +232,7 @@ export async function createInvite(scope: Scope, input: { email: string; role: '
     id: newId(),
     email,
     role: input.role,
+    sees: input.sees,
     expiresAt: new Date(now.getTime() + INVITE_DAYS * 86_400_000).toISOString(),
     createdAt: now.toISOString(),
   };
@@ -228,13 +241,36 @@ export async function createInvite(scope: Scope, input: { email: string; role: '
     scope.db.delete(t.entityInvites)
       .where(and(eq(t.entityInvites.entityId, scope.entity.id), eq(t.entityInvites.email, email), isNull(t.entityInvites.acceptedAt))),
     scope.db.insert(t.entityInvites).values({ ...invite, entityId: scope.entity.id, tokenHash: await sha256(token), invitedBy: scope.userId }),
-    audit(scope, 'invite.create', invite.id, { after: { email: invite.email, role: invite.role } }),
+    audit(scope, 'invite.create', invite.id, { after: { email: invite.email, role: invite.role, sees: invite.sees } }),
   ]);
+  // In the fragment, so the token never reaches a server log.
+  const url = `${env.WEB_ORIGIN}/invite#${token}`;
   return {
-    invite: { id: invite.id, email: invite.email, role: invite.role, expires_at: invite.expiresAt, created_at: invite.createdAt },
-    // In the fragment, so the token never reaches a server log.
-    url: `${webOrigin}/invite#${token}`,
+    invite: { id: invite.id, email: invite.email, role: invite.role, sees: invite.sees, expires_at: invite.expiresAt, created_at: invite.createdAt },
+    url,
+    emailed: await mailInvite(scope, env, invite, url),
   };
+}
+
+/** Whether the email is on its way. If not, the person inviting sends the link themselves. */
+async function mailInvite({ db, entity, userId }: Scope, env: Env, invite: { id: string; email: string; sees: Sees }, url: string): Promise<boolean> {
+  if (!canMail(env)) return false;
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const [[me], [today]] = await Promise.all([
+    db.select({ name: t.authUser.name }).from(t.authUser).where(eq(t.authUser.id, userId)),
+    db.select({ invites: count() }).from(t.auditLog).where(and(eq(t.auditLog.userId, userId), eq(t.auditLog.action, 'invite.create'), gt(t.auditLog.createdAt, since))),
+  ]);
+  // Nobody invites this many people in a day, except to send strangers email in our name.
+  if (!me || today!.invites > MAX_INVITE_MAILS) return false;
+  return sendMail(env, db, {
+    key: `invite-${invite.id}`, to: invite.email, askedBy: userId, subject: `${me.name} invited you to ${entity.name} on Myserly`,
+    lines: [
+      `${me.name} shares the books “${entity.name}” with you on Myserly, an app for keeping track of money.`,
+      invite.sees === 'own' ? 'You can add expenses and see the ones you added.' : 'You can see these books together.',
+    ],
+    button: { text: 'Join', url },
+    after: `The link works once, for ${INVITE_DAYS} days, when you sign in as ${invite.email}. If you don’t know ${me.name}, ignore this email.`,
+  });
 }
 
 export async function revokeInvite(scope: Scope, inviteId: string): Promise<void> {
@@ -267,7 +303,7 @@ export async function previewInvite(db: Db, user: Guest, token: string) {
     .innerJoin(t.authUser, eq(t.authUser.id, invite.invitedBy))
     .where(and(eq(t.entities.id, invite.entityId), eq(t.entities.status, 'active')));
   if (!found) throw notFound('Invite');
-  return { ...found, role: invite.role, expires_at: invite.expiresAt };
+  return { ...found, role: invite.role, sees: invite.sees, expires_at: invite.expiresAt };
 }
 
 export async function acceptInvite(db: Db, user: Guest, token: string) {
@@ -280,7 +316,7 @@ export async function acceptInvite(db: Db, user: Guest, token: string) {
     // Copies the role from the invite only if it is still open, in case it was revoked meanwhile.
     db.insert(t.entityMembers).select(
       db.select({
-        entityId: t.entityInvites.entityId, userId: sql<string>`${user.id}`.as('user_id'), role: t.entityInvites.role,
+        entityId: t.entityInvites.entityId, userId: sql<string>`${user.id}`.as('user_id'), role: t.entityInvites.role, sees: t.entityInvites.sees,
         createdAt: sql<string>`${now}`.as('created_at'), updatedAt: sql<string>`${now}`.as('updated_at'),
       }).from(t.entityInvites).where(and(eq(t.entityInvites.id, invite.id), isOpen())),
     ),

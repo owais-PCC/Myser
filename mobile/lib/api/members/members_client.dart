@@ -143,7 +143,7 @@ class MembersClient {
     await response.stream.drain<void>();
   }
 
-  /// Change a member's role (admin)
+  /// Change a member's role, or what they see (admin)
   ///
   /// Only an owner can grant or remove the owner role. The last owner cannot be demoted (`sole_owner`).
   Future<models.Member> updateMember({
@@ -270,7 +270,7 @@ class MembersClient {
 
   /// Invite someone (admin)
   ///
-  /// The link is returned once, for the inviter to share. The API does not send email in v0. A new invite replaces an open one for the same address. An invite stops working when the person who made it is no longer an owner or admin.
+  /// Myserly emails the link to the person. It is also returned, once, for the inviter to share: `emailed` is false when no email could be sent. A new invite replaces an open one for the same address. An invite stops working when the person who made it is no longer an owner or admin.
   Future<models.CreateInviteResponse201> createInvite({
     Map<String, Object?> extra = const {
       "openapi.servers": [

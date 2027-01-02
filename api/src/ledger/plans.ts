@@ -32,7 +32,7 @@ export const PLANS: Record<PlanId, Plan> = {
 };
 export const PLAN_IDS = ['home', 'solo', 'business'] as const satisfies PlanId[];
 
-/** The free month has everything. It starts with the first set of books. */
+/** A free month that started before people chose a plan for it has everything. Others have what their plan has (ADR-048). */
 export const TRIAL: Limits = PLANS.business;
 export const TRIAL_DAYS = 31;
 /** A late payment doesn't stop anyone's work at once. */

@@ -1,5 +1,5 @@
 // Reading and replacing journal entries; shared by transactions and the raw journal.
-import { and, asc, desc, eq, exists, gte, inArray, lt, lte, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gte, inArray, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { audit, commit, MAX_IDS, type Db, type Scope, type Statement } from '../db/client.ts';
 import * as t from '../db/schema.ts';
 import { reverse } from '../ledger/posting.ts';
@@ -46,6 +46,14 @@ export async function findEntry({ db, entity }: Scope, id: string): Promise<Entr
     .where(and(eq(t.journalEntries.entityId, entity.id), eq(t.journalEntries.id, id)));
   return (await withLines(db, rows))[0];
 }
+
+/** Someone else's private expense: this user may know the amount and the account, nothing else. */
+export const hiddenFrom = (scope: Scope, entry: Pick<EntryRow, 'private' | 'createdBy'>) => entry.private && entry.createdBy !== scope.userId;
+/** The same in SQL, for a text about an entry. */
+export const labelFor = (scope: Scope) => {
+  const e = t.journalEntries;
+  return sql<string | null>`CASE WHEN ${e.private} = 1 AND ${e.createdBy} <> ${scope.userId} THEN 'Private expense' ELSE COALESCE(${e.payee}, ${e.description}, ${e.notes}) END`;
+};
 
 export type PageQuery = { from?: string; to?: string; account_id?: string; cursor?: string; limit: number };
 

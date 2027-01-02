@@ -6,6 +6,7 @@ import * as t from '../db/schema.ts';
 import { ApiError, invalid, notFound } from '../lib/errors.ts';
 import { newId, nowIso } from '../lib/util.ts';
 import { balances, everydaySign, usable } from './accounts.ts';
+import { labelFor } from './entries.ts';
 import { KINDS } from './transactions.ts';
 
 const e = t.journalEntries;
@@ -59,7 +60,7 @@ export async function compare(scope: Scope, { account_id, date }: { account_id: 
     notExists(db.select({ id: undone.id }).from(undone).where(eq(undone.reversesEntryId, e.id))),
     notExists(db.select({ id: t.bankLines.id }).from(t.bankLines).where(and(eq(t.bankLines.entryId, e.id), eq(t.bankLines.accountId, account_id)))),
   );
-  const columns = { id: e.id, kind: e.kind, date: e.entryDate, label: sql<string | null>`COALESCE(${e.payee}, ${e.description}, ${e.notes})`, amount_minor: jl.amountMinor };
+  const columns = { id: e.id, kind: e.kind, date: e.entryDate, label: labelFor(scope), amount_minor: jl.amountMinor };
   const [fresh, older] = !lines?.from ? [[], []] : await Promise.all([
     db.select(columns).from(e).innerJoin(jl, eq(jl.entryId, e.id)).where(and(unseen, gt(e.entryDate, from))).orderBy(desc(e.entryDate), desc(e.id)).limit(MOST),
     last?.waiting.length ? db.select(columns).from(e).innerJoin(jl, eq(jl.entryId, e.id)).where(and(unseen, lte(e.entryDate, from), inArray(e.id, last.waiting))).orderBy(desc(e.entryDate)) : [],

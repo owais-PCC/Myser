@@ -20,23 +20,27 @@ function detectType(data: ArrayBuffer): string | undefined {
 
 /** The oldest other receipt in the same entity with the same content. One that was uploaded but never saved with an entry doesn't count.
  *  Written out, because Drizzle drops table names from columns in a single-table select. */
-const duplicateOf = sql<string | null>`(SELECT MIN(twin.id) FROM files twin
+const duplicateOf = (scope: Scope) => sql<string | null>`(SELECT MIN(twin.id) FROM files twin
   WHERE twin.entity_id = files.entity_id AND twin.sha256 = files.sha256 AND twin.id < files.id
-  AND EXISTS (SELECT 1 FROM attachments used WHERE used.file_id = twin.id))`;
+  AND EXISTS (SELECT 1 FROM attachments used WHERE used.file_id = twin.id) AND ${maySee(scope, 'twin')})`;
 
-const receiptColumns = {
+/** Not on someone else's private expense, and for a member who only sees their own entries, uploaded by them. */
+const maySee = ({ userId, sees }: Scope, file: 'files' | 'twin') => sql`(${sees === 'own' ? sql`${sql.raw(file)}.created_by = ${userId} AND` : sql``} NOT EXISTS (
+  SELECT 1 FROM attachments a JOIN journal_entries j ON j.id = a.entry_id WHERE a.file_id = ${sql.raw(file)}.id AND j.private = 1 AND j.created_by <> ${userId}))`;
+
+const receiptColumns = (scope: Scope) => ({
   id: files.id,
   file_name: files.fileName,
   mime_type: files.mimeType,
   size_bytes: files.sizeBytes,
-  duplicate_of_id: duplicateOf,
+  duplicate_of_id: duplicateOf(scope),
   created_at: files.createdAt,
-};
+});
 
-const isFile = ({ entity }: Scope, id: string) => and(eq(files.entityId, entity.id), eq(files.id, id));
+const isFile = (scope: Scope, id: string) => and(eq(files.entityId, scope.entity.id), eq(files.id, id), maySee(scope, 'files'));
 
 export async function getReceipt(scope: Scope, id: string) {
-  const [receipt] = await scope.db.select(receiptColumns).from(files).where(isFile(scope, id));
+  const [receipt] = await scope.db.select(receiptColumns(scope)).from(files).where(isFile(scope, id));
   if (!receipt) throw notFound('Receipt');
   return receipt;
 }
@@ -79,7 +83,7 @@ export async function openReceipt(scope: Scope, bucket: R2Bucket, id: string) {
 
 export async function checkReceipts(scope: Scope, ids: string[]): Promise<void> {
   if (!ids.length) return;
-  const found = await scope.db.select({ id: files.id }).from(files).where(and(eq(files.entityId, scope.entity.id), inArray(files.id, ids)));
+  const found = await scope.db.select({ id: files.id }).from(files).where(and(eq(files.entityId, scope.entity.id), inArray(files.id, ids), maySee(scope, 'files')));
   const known = new Set(found.map((f) => f.id));
   const missing = ids.findIndex((id) => !known.has(id));
   if (missing >= 0) throw invalid(`receipt_ids.${missing}`, 'No such receipt');
@@ -88,8 +92,8 @@ export async function checkReceipts(scope: Scope, ids: string[]): Promise<void> 
 export const attach = ({ db, entity }: Scope, entryId: string, ids: string[]): Statement[] =>
   insertMany(db, attachments, [...new Set(ids)].map((fileId) => ({ entryId, fileId, entityId: entity.id })));
 
-export const receiptsOf = (db: Db, entryIds: string[]) =>
-  forIds(entryIds, (part) => db.select({ entryId: attachments.entryId, receipt: receiptColumns }).from(attachments)
+export const receiptsOf = (scope: Scope, entryIds: string[]) =>
+  forIds(entryIds, (part) => scope.db.select({ entryId: attachments.entryId, receipt: receiptColumns(scope) }).from(attachments)
     .innerJoin(files, eq(files.id, attachments.fileId)).where(inArray(attachments.entryId, part)).orderBy(files.id));
 
 // ---------------------------------------------------------------- cleanup

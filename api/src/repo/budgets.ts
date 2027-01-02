@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull, lte, sql, sum as sqlSum } from 'drizzle-orm';
 import { audit, commit, type Scope } from '../db/client.ts';
 import { accounts, budgets, journalLines } from '../db/schema.ts';
+import { BUDGET_SHARES } from '../ledger/starter.ts';
 import { invalid } from '../lib/errors.ts';
 import { newId, nowIso } from '../lib/util.ts';
 import { usable } from './accounts.ts';
@@ -64,4 +65,20 @@ export async function setBudget(scope: Scope, input: { month: string; account_id
     audit(scope, 'budget.set', accountId ?? entity.id, { after: input }),
   ]);
   return getBudgets(scope, month);
+}
+
+/** A first budget for someone with this monthly income, to be changed by them. Four fifths of it, so that some is left. */
+export async function suggestBudget({ db, entity }: Scope, income: number) {
+  const rows = entity.kind !== 'personal' ? [] : await db.select({ id: accounts.id, name: accounts.name }).from(accounts)
+    .where(and(eq(accounts.entityId, entity.id), eq(accounts.type, 'expense'), isNull(accounts.archivedAt))).orderBy(accounts.sortOrder);
+  // Two digits that count are enough for a suggestion: 24,000 instead of 23,875.
+  const round = (amount: number) => {
+    const step = 10 ** Math.max(0, String(Math.round(amount)).length - 2);
+    return Math.floor(amount / step) * step;
+  };
+  const categories = rows.flatMap(({ id, name }) => {
+    const amount = round((income / 100) * (BUDGET_SHARES[name] ?? 0));
+    return amount > 0 ? [{ account_id: id, amount_minor: amount }] : [];
+  });
+  return { total_minor: categories.reduce((sum, c) => sum + c.amount_minor, 0), categories };
 }

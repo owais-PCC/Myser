@@ -69,9 +69,14 @@ export async function readWrite<T extends z.ZodType>(c: Ctx, schema: T): Promise
 
 const RANK: Record<Role, number> = { viewer: 0, bookkeeper: 1, admin: 2, owner: 3 };
 
-/** `withoutPlan` marks the few changes that stay possible when no plan covers the books. */
-export function scopeFor(c: Ctx, least: Role, { withoutPlan = false } = {}): Scope {
+/**
+ * `withoutPlan` marks the few changes that stay possible when no plan covers the books.
+ * `own` marks what someone who only sees their own entries may use. The function called must then leave out everyone
+ * else's. Everything without it is closed to them, so that something new never shows too much by accident.
+ */
+export function scopeFor(c: Ctx, least: Role, { withoutPlan = false, own = false } = {}): Scope {
   const scope = c.get('scope');
+  if (scope.sees === 'own' && !own) throw new ApiError('forbidden', 'You only see what you add to these books yourself');
   if (RANK[scope.role] < RANK[least]) throw new ApiError('forbidden', 'Your role does not allow this');
   if (least !== 'viewer' && !withoutPlan && scope.viewOnly) {
     throw new ApiError('plan_needed', scope.viewOnly === 'people'

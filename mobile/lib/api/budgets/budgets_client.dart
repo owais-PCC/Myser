@@ -6,7 +6,9 @@ import 'package:http/http.dart' as http;
 
 import '../http_request_options.dart';
 import '../me/models/id.dart' as models show Id;
+import '../plan/models/positive_minor.dart' as models show PositiveMinor;
 import 'models/budget_input.dart' as models show BudgetInput;
+import 'models/budget_suggestion.dart' as models show BudgetSuggestion;
 import 'models/budgets.dart' as models show Budgets;
 import 'models/month.dart' as models show Month;
 
@@ -37,6 +39,68 @@ class BudgetsClient {
 
     fields.forEach(add);
     return entries.join('&');
+  }
+
+  /// A first budget for a monthly income, for the user to change
+  Future<models.BudgetSuggestion> suggestBudget({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/v1"},
+      ],
+      "openapi.security": [
+        {"session": []},
+        {"bearer": []},
+      ],
+      "openapi.securitySchemes": {
+        "session": {
+          "type": "apiKey",
+          "name": "__Secure-myser.session_token",
+          "in": "cookie",
+          "description": "Web. HTTP-only cookie set by Better Auth; without the `__Secure-` prefix on local http. Changes sent with a cookie must come from the web app's own origin.\n",
+        },
+        "bearer": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "Mobile. The token Better Auth returns in the `set-auth-token` header at sign-in.",
+        },
+      },
+    },
+    Future<void>? abortTrigger,
+    HttpRequestOptions? options,
+    required models.Id entityId,
+    required models.PositiveMinor incomeMinor,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent((entityId.toJson()).toString()))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _base = baseUrl.toString().replaceFirst(RegExp(r'/+$'), '');
+    var _url = Uri.parse(
+      _base + ("/entities/" + Uri.encodeComponent((entityId.toJson()).toString()) + "/budgets/suggestion"),
+    );
+    final _query = _httpQuery(<String, Object?>{"income_minor": incomeMinor.toJson()});
+    if (_query.isNotEmpty) {
+      _url = _url.replace(query: [_url.query, _query].where((s) => s.isNotEmpty).join('&'));
+    }
+    final request = http.AbortableRequest("GET", _url, abortTrigger: abortTrigger);
+    request.headers.addAll(
+      <String, Object?>{
+        ...?options?.headers,
+        'Accept': "application/json",
+      }.map((key, value) => MapEntry(key, value.toString())),
+    );
+    if (options?.followRedirects case final value?) request.followRedirects = value;
+    if (options?.maxRedirects case final value?) request.maxRedirects = value;
+    prepareRequest?.call(request, extra);
+    final response = await _transport.send(request);
+    final _status = response.statusCode;
+    if (!(_status == 200)) {
+      await response.stream.listen(null).cancel();
+      throw http.ClientException('HTTP $_status', _url);
+    }
+    return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      final Object? value = convert.jsonDecode(text);
+      return models.BudgetSuggestion.fromJson(value as Map<String, Object?>);
+    });
   }
 
   /// Budgets in force in a month, and what was spent

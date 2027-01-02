@@ -6,9 +6,11 @@ import 'package:http/http.dart' as http;
 
 import '../http_request_options.dart';
 import '../me/models/id.dart' as models show Id;
+import '../me/models/my_plan.dart' as models show MyPlan;
 import 'models/card_page.dart' as models show CardPage;
 import 'models/change_card_plan_request.dart' as models show ChangeCardPlanRequest;
 import 'models/change_card_plan_response200.dart' as models show ChangeCardPlanResponse200;
+import 'models/choose_trial_plan_request.dart' as models show ChooseTrialPlanRequest;
 import 'models/pay_by_card_request.dart' as models show PayByCardRequest;
 import 'models/plan_page.dart' as models show PlanPage;
 import 'models/plan_payment.dart' as models show PlanPayment;
@@ -71,6 +73,62 @@ class PlanClient {
     return await convert.utf8.decoder.bind(response.stream).join().then((text) {
       final Object? value = convert.jsonDecode(text);
       return models.PlanPage.fromJson(value as Map<String, Object?>);
+    });
+  }
+
+  /// Start the free month with a plan, or try another one in the time that is left
+  ///
+  /// Nothing is paid. The month allows what that plan allows, and choosing again doesn't make it longer. `plan_limit` if the user has more books than that plan allows, `plan_needed` once the month is over. Changes nothing for someone who pays or needs no plan.
+  Future<models.MyPlan> chooseTrialPlan({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/v1"},
+      ],
+      "openapi.security": [
+        {"session": []},
+        {"bearer": []},
+      ],
+      "openapi.securitySchemes": {
+        "session": {
+          "type": "apiKey",
+          "name": "__Secure-myser.session_token",
+          "in": "cookie",
+          "description": "Web. HTTP-only cookie set by Better Auth; without the `__Secure-` prefix on local http. Changes sent with a cookie must come from the web app's own origin.\n",
+        },
+        "bearer": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "Mobile. The token Better Auth returns in the `set-auth-token` header at sign-in.",
+        },
+      },
+    },
+    Future<void>? abortTrigger,
+    HttpRequestOptions? options,
+    required models.ChooseTrialPlanRequest body,
+  }) async {
+    final _base = baseUrl.toString().replaceFirst(RegExp(r'/+$'), '');
+    var _url = Uri.parse(_base + ("/plan/trial"));
+    final request = http.AbortableRequest("POST", _url, abortTrigger: abortTrigger);
+    request.bodyBytes = convert.utf8.encode(convert.jsonEncode(body));
+    request.headers.addAll(
+      <String, Object?>{
+        ...?options?.headers,
+        'Accept': "application/json",
+        'Content-Type': "application/json",
+      }.map((key, value) => MapEntry(key, value.toString())),
+    );
+    if (options?.followRedirects case final value?) request.followRedirects = value;
+    if (options?.maxRedirects case final value?) request.maxRedirects = value;
+    prepareRequest?.call(request, extra);
+    final response = await _transport.send(request);
+    final _status = response.statusCode;
+    if (!(_status == 200)) {
+      await response.stream.listen(null).cancel();
+      throw http.ClientException('HTTP $_status', _url);
+    }
+    return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      final Object? value = convert.jsonDecode(text);
+      return models.MyPlan.fromJson(value as Map<String, Object?>);
     });
   }
 

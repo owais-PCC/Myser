@@ -9,7 +9,7 @@ import 'plan_payment.dart';
 
 class PlanPage {
   const PlanPage({
-    /// `super`: needs no plan. `late`: the paid time is over, but everything works for a few more days. `none`: the free month starts with the first set of books.
+    /// `super`: needs no plan. `late`: the paid time is over, but everything works for a few more days. `none`: the free month starts when a plan is chosen for it, or with the first set of books.
     required this.status,
     required this.plan,
     required this.endsAt,
@@ -53,7 +53,7 @@ class PlanPage {
     );
   }
 
-  /// `super`: needs no plan. `late`: the paid time is over, but everything works for a few more days. `none`: the free month starts with the first set of books.
+  /// `super`: needs no plan. `late`: the paid time is over, but everything works for a few more days. `none`: the free month starts when a plan is chosen for it, or with the first set of books.
   final PlanStatus status;
 
   final PlanPagePlan? plan;

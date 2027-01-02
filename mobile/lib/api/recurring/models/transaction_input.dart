@@ -22,6 +22,9 @@ class TransactionInput {
 
     /// The line of a bank statement this records. Only when creating; a correction keeps it.
     this.bankLineId,
+
+    /// Only who added it sees more than the amount, the account and the date. Only for expenses in personal books. It goes to the category "Private", whatever categories are sent, so that no total shows what it was for.
+    this.private,
     this.payee,
     this.description,
     this.notes,
@@ -46,6 +49,7 @@ class TransactionInput {
       splits: (json["splits"] as List<Object?>).map((item) => Split.fromJson(item as Map<String, Object?>)).toList(),
       baseTotalMinor: json.containsKey("base_total_minor") ? PositiveMinor.fromJson(json["base_total_minor"]) : null,
       bankLineId: json.containsKey("bank_line_id") ? Id.fromJson(json["bank_line_id"]) : null,
+      private: json.containsKey("private") ? json["private"] as bool : null,
       payee: json.containsKey("payee") ? json["payee"] as String : null,
       description: json.containsKey("description") ? json["description"] as String : null,
       notes: json.containsKey("notes") ? json["notes"] as String : null,
@@ -79,6 +83,9 @@ class TransactionInput {
   /// The line of a bank statement this records. Only when creating; a correction keeps it.
   final Id? bankLineId;
 
+  /// Only who added it sees more than the amount, the account and the date. Only for expenses in personal books. It goes to the category "Private", whatever categories are sent, so that no total shows what it was for.
+  final bool? private;
+
   final String? payee;
 
   final String? description;
@@ -100,6 +107,7 @@ class TransactionInput {
     "splits",
     "base_total_minor",
     "bank_line_id",
+    "private",
     "payee",
     "description",
     "notes",
@@ -119,6 +127,7 @@ class TransactionInput {
     "splits": this.splits.map((item) => item.toJson()).toList(),
     if (this.baseTotalMinor != null) "base_total_minor": this.baseTotalMinor?.toJson(),
     if (this.bankLineId != null) "bank_line_id": this.bankLineId?.toJson(),
+    if (this.private != null) "private": this.private,
     if (this.payee != null) "payee": this.payee,
     if (this.description != null) "description": this.description,
     if (this.notes != null) "notes": this.notes,

@@ -5,19 +5,22 @@ import { monthsBetween } from '../lib/periods.ts';
 import { todayIn } from '../lib/util.ts';
 
 /** Income, spending and net worth in the entity's currency. */
-export async function getSummary({ db, entity }: Scope, { from, to }: { from: string; to: string }) {
+export async function getSummary({ db, entity, sees, userId }: Scope, { from, to }: { from: string; to: string }) {
   const months = monthsBetween({ from, to });
   const today = todayIn(entity.timezone);
   const month = sql<string>`substr(${journalLines.entryDate}, 1, 7)`;
   const total = sqlSum(journalLines.baseMinor).mapWith(Number);
-  const lines = () => and(eq(journalLines.entityId, entity.id), eq(accounts.entityId, entity.id));
+  const mine = sees === 'own'
+    ? sql`EXISTS (SELECT 1 FROM journal_entries j LEFT JOIN journal_entries o ON o.id = j.reverses_entry_id WHERE j.id = ${journalLines.entryId} AND COALESCE(o.created_by, j.created_by) = ${userId})`
+    : undefined;
+  const lines = () => and(mine, eq(journalLines.entityId, entity.id), eq(accounts.entityId, entity.id));
 
   const [flows, worth] = await Promise.all([
     db.select({ id: accounts.id, type: accounts.type, month, total }).from(journalLines)
       .innerJoin(accounts, eq(accounts.id, journalLines.accountId))
       .where(and(lines(), inArray(accounts.type, ['income', 'expense']), gte(journalLines.entryDate, from), lte(journalLines.entryDate, to)))
       .groupBy(accounts.id, month),
-    db.select({ total }).from(journalLines)
+    mine ? [] : db.select({ total }).from(journalLines)
       .innerJoin(accounts, eq(accounts.id, journalLines.accountId))
       .where(and(lines(), inArray(accounts.type, ['asset', 'liability']), lte(journalLines.entryDate, to < today ? to : today))),
   ]);

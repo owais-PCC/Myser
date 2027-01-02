@@ -9,7 +9,7 @@ import { chunk, newId, nowIso, todayIn } from '../lib/util.ts';
 import { usable } from './accounts.ts';
 import { linkLine, type BankLineRow } from './bank-links.ts';
 import { paid } from './documents.ts';
-import { forIds } from './entries.ts';
+import { forIds, labelFor } from './entries.ts';
 import { KINDS, postDraft, voidTransaction } from './transactions.ts';
 
 export type StatementFile = { account_id: string; file_name: string; content: string; columns?: Columns };
@@ -167,7 +167,7 @@ const reversal = alias(e, 'reversal');
 const standing = ({ db }: Scope) => notExists(db.select({ id: reversal.id }).from(reversal).where(eq(reversal.reversesEntryId, e.id)));
 /** The first category of an expense or income. Written out, because Drizzle drops table names in a single-table select. */
 const category = sql<string | null>`CASE WHEN journal_entries.kind IN ('expense', 'income') THEN (SELECT c.account_id FROM journal_lines c WHERE c.entry_id = journal_entries.id AND c.line_no = 1) END`;
-const entryColumns = { id: e.id, kind: e.kind, date: e.entryDate, label: sql<string | null>`COALESCE(${e.payee}, ${e.description}, ${e.notes})`, category_id: category };
+const entryColumns = (scope: Scope) => ({ id: e.id, kind: e.kind, date: e.entryDate, label: labelFor(scope), category_id: category });
 type EntryBrief = { id: string; kind: string; date: string; label: string | null; category_id: string | null };
 
 export type BankLineQuery = { account_id?: string; state: 'open' | 'done'; cursor?: string; limit: number };
@@ -188,7 +188,7 @@ export async function listBankLines(scope: Scope, q: BankLineQuery) {
   const last = page.at(-1)?.line;
   const lines = page.map((r) => r.line);
   const [linked, suggestions] = await Promise.all([
-    forIds(lines.flatMap((x) => x.entryId ?? []), (part) => db.select(entryColumns).from(e).where(inArray(e.id, part))),
+    forIds(lines.flatMap((x) => x.entryId ?? []), (part) => db.select(entryColumns(scope)).from(e).where(inArray(e.id, part))),
     q.state === 'open' ? suggest(scope, page) : new Map<string, Suggestion>(),
   ]);
   const entryOf = new Map(linked.map((x) => [x.id, x as EntryBrief]));
@@ -231,11 +231,11 @@ async function suggest(scope: Scope, page: { line: BankLineRow; currency: string
   const keys = ids(lines.map((l) => l.payeeKey).filter(Boolean));
   const jl = t.journalLines;
   const first = alias(jl, 'first_split');
-  const usableCategory = and(eq(first.lineNo, 1), isNull(t.accounts.archivedAt));
+  const usableCategory = and(eq(e.private, false), eq(first.lineNo, 1), isNull(t.accounts.archivedAt));
   const base = page.some((p) => p.currency === entity.baseCurrency);
 
   const [entries, documents, learned, earlier] = await Promise.all([
-    db.select({ ...entryColumns, accountId: jl.accountId, amount: jl.amountMinor }).from(e).innerJoin(jl, eq(jl.entryId, e.id)).where(and(
+    db.select({ ...entryColumns(scope), accountId: jl.accountId, amount: jl.amountMinor }).from(e).innerJoin(jl, eq(jl.entryId, e.id)).where(and(
       eq(e.entityId, entity.id), eq(e.status, 'posted'), inArray(e.kind, KINDS), standing(scope),
       inArray(jl.amountMinor, amounts), exists(db.select({ id: t.bankLines.id }).from(t.bankLines).where(and(eq(t.bankLines.accountId, jl.accountId), eq(t.bankLines.entityId, entity.id)))),
       gte(e.entryDate, moved(dates[0]!, -EARLIER)), lte(e.entryDate, moved(dates.at(-1)!, LATER)),

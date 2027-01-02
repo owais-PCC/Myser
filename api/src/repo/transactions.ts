@@ -1,14 +1,14 @@
-import { asc, eq, inArray, like, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, like, notExists, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { audit, commit, insertMany, once, type Operation, type Scope, type Statement } from '../db/client.ts';
 import * as t from '../db/schema.ts';
 import { allocate, sum } from '../ledger/money.ts';
 import { post, reverse, type NewEntry } from '../ledger/posting.ts';
 import { alreadyReplaced, ApiError, invalid, notFound } from '../lib/errors.ts';
-import { newId } from '../lib/util.ts';
+import { newId, nowIso } from '../lib/util.ts';
 import { usable } from './accounts.ts';
 import { claimLine, freeLines, moveLines } from './bank-links.ts';
-import { findEntry, forIds, pageOfEntries, voidEntry, type Entry, type PageQuery } from './entries.ts';
+import { findEntry, forIds, hiddenFrom, pageOfEntries, voidEntry, type Entry, type PageQuery } from './entries.ts';
 import { attach, checkReceipts, receiptsOf } from './receipts.ts';
 
 export type TransactionKind = 'expense' | 'income' | 'transfer' | 'payment';
@@ -21,7 +21,7 @@ type Texts = { description?: string; notes?: string; receipt_ids?: string[]; /**
 export type TransactionInput = Texts & {
   kind: 'expense' | 'income'; date: string; account_id: string; payee?: string; base_total_minor?: number;
   splits: { category_id: string; amount_minor: number; description?: string | null }[];
-  receipt_tax_minor?: number; items?: Item[];
+  receipt_tax_minor?: number; items?: Item[]; private?: boolean;
 };
 export type TransferInput = Texts & {
   date: string; from_account_id: string; to_account_id: string; amount_minor: number;
@@ -35,15 +35,46 @@ export type TransferInput = Texts & {
 type Draft = Omit<NewEntry, 'id'> & { items?: Item[] };
 
 /** `foreign`: an account in it isn't in the entity's currency. */
-type Drafted = { draft: Draft; foreign: boolean };
+type Drafted = { draft: Draft; foreign: boolean; /** Run before the entry is posted. */ first?: Statement[] };
 
-async function draftTransaction(scope: Scope, input: TransactionInput): Promise<Drafted> {
+const PRIVATE = 'private';
+
+/** The category all private expenses go to, so that totals never show what they were for (ADR-049). */
+async function privateCategory({ db, entity }: Scope): Promise<{ id: string; statements: Statement[] }> {
+  const [found] = await db.select({ id: t.accounts.id }).from(t.accounts).where(and(eq(t.accounts.entityId, entity.id), eq(t.accounts.systemKey, PRIVATE)));
+  if (found) return { id: found.id, statements: [] };
+  const [id, now] = [newId(), nowIso()];
+  return { id, statements: [db.insert(t.accounts).values({
+    id, entityId: entity.id, type: 'expense', subtype: 'category', systemKey: PRIVATE, name: 'Private', currency: entity.baseCurrency,
+    color: '#8795A1', icon: '🔒', sortOrder: 1000, createdAt: now, updatedAt: now,
+  })] };
+}
+
+async function draftTransaction(scope: Scope, sent: TransactionInput): Promise<Drafted> {
   const base = scope.entity.baseCurrency;
+  let input = sent;
+  let first: Statement[] = [];
+  if (sent.private) {
+    if (sent.kind !== 'expense') throw invalid('private', 'Only an expense can be private');
+    if (scope.entity.kind !== 'personal') throw invalid('private', 'Only for personal books');
+    const category = await privateCategory(scope);
+    first = category.statements;
+    input = {
+      ...sent,
+      splits: [{ category_id: category.id, amount_minor: sum(sent.splits.map((s) => s.amount_minor), 'splits') }],
+      items: sent.items?.map((i) => ({ ...i, category_id: category.id })),
+    };
+  }
   const found = await usable(scope, [
     { id: input.account_id, path: 'account_id', types: ['asset', 'liability'] },
-    ...input.splits.map((s, i) => ({ id: s.category_id, path: `splits.${i}.category_id`, types: [input.kind] })),
-    ...(input.items ?? []).map((s, i) => ({ id: s.category_id, path: `items.${i}.category_id`, types: [input.kind] })),
+    // A category made in this very write can't be found yet.
+    ...(first.length ? [] : [
+      ...input.splits.map((s, i) => ({ id: s.category_id, path: `splits.${i}.category_id`, types: [input.kind] })),
+      ...(input.items ?? []).map((s, i) => ({ id: s.category_id, path: `items.${i}.category_id`, types: [input.kind] })),
+    ]),
   ]);
+  const wrong = input.private ? -1 : input.splits.findIndex((s) => found.get(s.category_id)!.systemKey === PRIVATE);
+  if (wrong >= 0) throw invalid(`splits.${wrong}.category_id`, 'Choose a category');
   const amounts = input.splits.map((s) => s.amount_minor);
   const total = sum(amounts, 'splits');
   const foreign = found.get(input.account_id)!.currency !== base;
@@ -59,8 +90,10 @@ async function draftTransaction(scope: Scope, input: TransactionInput): Promise<
   const direction = input.kind === 'expense' ? 1 : -1;
   return {
     foreign,
+    first,
     draft: {
       kind: input.kind,
+      private: input.private ?? false,
       entryDate: input.date,
       payee: input.payee,
       description: input.description,
@@ -133,12 +166,12 @@ export function postDraft(scope: Scope, id: string, { items, ...entry }: Draft, 
 
 async function create(scope: Scope, op: Operation, { receipt_ids: receiptIds, bank_line_id: lineId }: Texts, draft: () => Promise<Drafted>) {
   const id = await once(scope, op, async () => {
-    const [{ draft: entry }] = await Promise.all([draft(), checkReceipts(scope, receiptIds ?? [])]);
+    const [{ draft: entry, first = [] }] = await Promise.all([draft(), checkReceipts(scope, receiptIds ?? [])]);
     const id = newId();
     return {
       id,
       entityId: scope.entity.id,
-      statements: [...postDraft(scope, id, entry, receiptIds ?? []), ...(await claimLine(scope, lineId, id, entry.lines)), audit(scope, 'entry.post', id)],
+      statements: [...first, ...postDraft(scope, id, entry, receiptIds ?? []), ...(await claimLine(scope, lineId, id, entry.lines)), audit(scope, 'entry.post', id)],
     };
   });
   return getTransaction(scope, id);
@@ -146,20 +179,25 @@ async function create(scope: Scope, op: Operation, { receipt_ids: receiptIds, ba
 
 async function replace(scope: Scope, oldId: string, kinds: TransactionKind[], op: Operation, receiptIds: string[] | undefined, draft: () => Promise<Drafted>) {
   const id = await once(scope, op, async () => {
-    const old = await getEntry(scope, oldId);
+    const old = await getMine(scope, oldId);
     if (!kinds.includes(old.kind)) throw new ApiError('wrong_kind', `This record is a ${old.kind}`);
     if (old.reversedById) throw alreadyReplaced();
-    const [{ draft: entry }] = await Promise.all([draft(), checkReceipts(scope, receiptIds ?? [])]);
-    const receipts = receiptIds ?? (await receiptsOf(scope.db, [oldId])).map((r) => r.receipt.id);
+    const [{ draft: entry, first = [] }] = await Promise.all([draft(), checkReceipts(scope, receiptIds ?? [])]);
+    // It stays the expense of who added it, whoever corrects it. Nobody else can hide it, or find it gone.
+    if (entry.private && old.createdBy !== scope.userId) throw invalid('private', 'Only who added it can make it private');
+    const receipts = receiptIds ?? (await receiptsOf(scope, [oldId])).map((r) => r.receipt.id);
     const id = newId();
     return {
       id,
       entityId: scope.entity.id,
       statements: [
-        ...reverse(scope, newId(), old, old.lines),
+        ...first,
+        // What it said before is then private too.
+        ...(entry.private && !old.private ? [scope.db.update(t.journalEntries).set({ private: true }).where(eq(t.journalEntries.id, oldId))] : []),
+        ...reverse(scope, newId(), { ...old, private: old.private || (entry.private ?? false) }, old.lines),
         // Receipts follow the correction.
         scope.db.delete(t.attachments).where(eq(t.attachments.entryId, oldId)),
-        ...postDraft(scope, id, { ...entry, replacesEntryId: oldId }, receipts),
+        ...postDraft(scope, id, { ...entry, replacesEntryId: oldId, createdBy: old.createdBy }, receipts),
         scope.db.update(t.recurringOccurrences).set({ entryId: id }).where(eq(t.recurringOccurrences.entryId, oldId)),
         ...(await moveLines(scope, oldId, id, entry.lines)),
         audit(scope, 'entry.replace', oldId, { after: { replaced_by_id: id } }),
@@ -180,16 +218,24 @@ export const replaceTransfer = (scope: Scope, id: string, input: TransferInput, 
 
 async function getEntry(scope: Scope, id: string) {
   const entry = await findEntry(scope, id);
-  if (!entry || !isTransaction(entry)) throw notFound('Transaction');
+  if (!entry || !isTransaction(entry) || (scope.sees === 'own' && entry.createdBy !== scope.userId)) throw notFound('Transaction');
   return entry;
 }
 
-async function toTransactions({ db }: Scope, entries: Entry[]) {
+/** For a change. What is private changes only by who added it. */
+async function getMine(scope: Scope, id: string) {
+  const entry = await getEntry(scope, id);
+  if (hiddenFrom(scope, entry)) throw new ApiError('forbidden', 'Only who added a private expense can change it');
+  return entry;
+}
+
+async function toTransactions(scope: Scope, entries: Entry[]) {
+  const { db } = scope;
   const ids = entries.map((e) => e.id);
   const currencyIds = [...new Set(entries.map((e) => e.lines[0]!.accountId))];
   const [items, receipts, currencies, repeats, settled] = await Promise.all([
     forIds(ids, (part) => db.select().from(t.entryItems).where(inArray(t.entryItems.entryId, part)).orderBy(asc(t.entryItems.position))),
-    receiptsOf(db, ids),
+    receiptsOf(scope, entries.filter((e) => !hiddenFrom(scope, e)).map((e) => e.id)),
     forIds(currencyIds, (part) => db.select({ id: t.accounts.id, currency: t.accounts.currency }).from(t.accounts).where(inArray(t.accounts.id, part))),
     forIds(ids, (part) => db.select({ entryId: t.recurringOccurrences.entryId, ruleId: t.recurringOccurrences.ruleId }).from(t.recurringOccurrences)
       .where(inArray(t.recurringOccurrences.entryId, part))),
@@ -204,6 +250,7 @@ async function toTransactions({ db }: Scope, entries: Entry[]) {
     const [first, ...rest] = e.lines as [Entry['lines'][number], ...Entry['lines']];
     const transfer = e.kind === 'transfer';
     const split = e.kind === 'income' || e.kind === 'expense';
+    const hidden = hiddenFrom(scope, e);
     return {
       id: e.id,
       kind: e.kind,
@@ -217,13 +264,15 @@ async function toTransactions({ db }: Scope, entries: Entry[]) {
       to_account_id: transfer ? rest[0]!.accountId : null,
       received_minor: transfer ? rest[0]!.amountMinor : null,
       splits: !split ? [] : rest.map((l) => ({
-        category_id: l.accountId, amount_minor: l.enteredMinor ?? Math.abs(l.amountMinor), description: l.description,
+        category_id: l.accountId, amount_minor: l.enteredMinor ?? Math.abs(l.amountMinor), description: hidden ? null : l.description,
       })),
-      payee: e.payee,
-      description: e.description,
-      notes: e.notes,
-      receipt_tax_minor: e.notedTaxMinor,
-      items: items.filter((i) => i.entryId === e.id).map((i) => ({
+      private: e.private,
+      hidden,
+      payee: hidden ? null : e.payee,
+      description: hidden ? null : e.description,
+      notes: hidden ? null : e.notes,
+      receipt_tax_minor: hidden ? null : e.notedTaxMinor,
+      items: items.filter((i) => i.entryId === e.id && !hidden).map((i) => ({
         name: i.name, category_id: i.accountId, quantity: i.quantity, unit_price: i.unitPrice, total_minor: i.totalMinor,
       })),
       receipts: receipts.filter((r) => r.entryId === e.id).map((r) => r.receipt),
@@ -252,7 +301,8 @@ export async function listTransactions(scope: Scope, q: PageQuery & { kind?: Tra
     scope, q,
     inArray(e.kind, q.kind?.length ? q.kind : KINDS),
     notExists(db.select({ id: reversal.id }).from(reversal).where(eq(reversal.reversesEntryId, e.id))),
-    pattern ? or(matches(e.payee), matches(e.description), matches(e.notes)) : undefined,
+    scope.sees === 'own' ? eq(e.createdBy, scope.userId) : undefined,
+    pattern ? and(or(eq(e.private, false), eq(e.createdBy, scope.userId)), or(matches(e.payee), matches(e.description), matches(e.notes))) : undefined,
   );
   return { data: await toTransactions(scope, entries), next_cursor };
 }
@@ -261,7 +311,7 @@ export type DetailsInput = { payee?: string | null; description?: string | null;
 
 export async function updateDetails(scope: Scope, id: string, input: DetailsInput) {
   const { db } = scope;
-  const [entry] = await Promise.all([getEntry(scope, id), checkReceipts(scope, input.receipt_ids ?? [])]);
+  const [entry] = await Promise.all([getMine(scope, id), checkReceipts(scope, input.receipt_ids ?? [])]);
   if (entry.reversedById) throw alreadyReplaced();
   const { receipt_ids: receiptIds, ...texts } = input;
   const statements: Statement[] = [audit(scope, 'entry.update_details', id, {
@@ -279,6 +329,12 @@ export async function updateDetails(scope: Scope, id: string, input: DetailsInpu
 
 export async function voidTransaction(scope: Scope, id: string) {
   const entry = await getEntry(scope, id);
+  if (hiddenFrom(scope, entry)) {
+    // Without this, nobody could take back the private expenses of someone who left.
+    const [still] = await scope.db.select({ id: t.entityMembers.userId }).from(t.entityMembers)
+      .where(and(eq(t.entityMembers.entityId, scope.entity.id), eq(t.entityMembers.userId, entry.createdBy)));
+    if (still) throw new ApiError('forbidden', 'Only who added a private expense can void it');
+  }
   await voidEntry(scope, entry, [
     freeLines(scope, id),
     // Without the payment, what it settled is due again.

@@ -14,7 +14,7 @@ export type NewLine = Pick<LineRow, 'accountId' | 'amountMinor' | 'baseMinor'> &
   Partial<Pick<LineRow, 'enteredMinor' | 'contactId' | 'taxRateId' | 'taxRole' | 'description'>>;
 
 export type NewEntry = Pick<EntryRow, 'kind' | 'entryDate'> &
-  Partial<Pick<EntryRow, 'payee' | 'contactId' | 'description' | 'notes' | 'notedTaxMinor' | 'reversesEntryId' | 'replacesEntryId'>> & {
+  Partial<Pick<EntryRow, 'payee' | 'contactId' | 'description' | 'notes' | 'notedTaxMinor' | 'private' | 'createdBy' | 'reversesEntryId' | 'replacesEntryId'>> & {
     id: string;
     lines: NewLine[];
   };
@@ -31,11 +31,11 @@ export function post(scope: Scope, { lines, ...entry }: NewEntry): Statement[] {
   const now = nowIso();
   return [
     db.insert(journalEntries).values({
+      createdBy: userId,
       ...entry,
       entityId: entity.id,
       entryNo: sql`(SELECT COALESCE(MAX(entry_no), 0) + 1 FROM journal_entries WHERE entity_id = ${entity.id})`,
       status: 'pending',
-      createdBy: userId,
       createdAt: now,
     }),
     ...insertMany(db, journalLines, lines.map((line, lineNo) => ({
@@ -53,6 +53,7 @@ export function reverse(scope: Scope, id: string, original: EntryRow, lines: Lin
     kind: 'reversal',
     entryDate: original.entryDate,
     reversesEntryId: original.id,
+    private: original.private,
     lines: lines.map((l) => ({
       accountId: l.accountId,
       amountMinor: -l.amountMinor,

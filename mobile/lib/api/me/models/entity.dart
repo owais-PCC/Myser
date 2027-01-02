@@ -5,6 +5,7 @@ import 'entity_kind.dart';
 import 'entity_view_only.dart';
 import 'id.dart';
 import 'role.dart';
+import 'sees.dart';
 
 class Entity {
   const Entity({
@@ -27,6 +28,9 @@ class Entity {
     /// Nothing can be posted on or before this date.
     required this.lockedThrough,
     required this.role,
+
+    /// `own`, only for the bookkeeper role: the person adds expenses and income, and sees those they added and the shared budgets. No balances, and nothing of the others. Left out, it is `all`.
+    required this.sees,
 
     /// Set while the user can look at and download everything but add nothing. `plan`: no owner has a plan that covers these books. `people`: the plan has room for fewer people.
     required this.viewOnly,
@@ -66,6 +70,7 @@ class Entity {
       invoiceDetails: json["invoice_details"] as String?,
       lockedThrough: json["locked_through"] as String?,
       role: Role.fromJson(json["role"]),
+      sees: Sees.fromJson(json["sees"]),
       viewOnly: json["view_only"] == null ? null : EntityViewOnly.fromJson(json["view_only"]),
       createdAt: DateTime.parse(json["created_at"] as String).toUtc(),
       additionalProperties: {
@@ -103,6 +108,9 @@ class Entity {
 
   final Role role;
 
+  /// `own`, only for the bookkeeper role: the person adds expenses and income, and sees those they added and the shared budgets. No balances, and nothing of the others. Left out, it is `all`.
+  final Sees sees;
+
   /// Set while the user can look at and download everything but add nothing. `plan`: no owner has a plan that covers these books. `people`: the plan has room for fewer people.
   final EntityViewOnly? viewOnly;
 
@@ -121,6 +129,7 @@ class Entity {
     "invoice_details",
     "locked_through",
     "role",
+    "sees",
     "view_only",
     "created_at",
   };
@@ -142,6 +151,7 @@ class Entity {
     "invoice_details": this.invoiceDetails,
     "locked_through": this.lockedThrough,
     "role": this.role.toJson(),
+    "sees": this.sees.toJson(),
     "view_only": this.viewOnly?.toJson(),
     "created_at": this.createdAt.toUtc().toIso8601String(),
   };

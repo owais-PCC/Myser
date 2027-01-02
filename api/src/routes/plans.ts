@@ -30,6 +30,7 @@ const cursor = z.coerce.number().int().min(0).max(1_000_000).default(0);
 /** The user's own plan. */
 export const plan = new Hono<AppEnv>()
   .get('/', async (c) => c.json(await repo.planPage(c.get('db'), c.get('user').id, cardMode(c.env))))
+  .post('/trial', async (c) => c.json(await repo.chooseTrial(c.get('db'), c.get('user').id, (await readBody(c, z.strictObject({ plan: planId }))).plan)))
   .post('/payments', async (c) => {
     const [input, op] = await readWrite(c, payment);
     return c.json(await repo.askForPlan(c.get('db'), c.get('user').id, input, op), 201);

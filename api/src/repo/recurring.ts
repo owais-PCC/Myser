@@ -194,7 +194,7 @@ export async function runRecurring(db: Db): Promise<void> {
   const errors: unknown[] = [];
   for (const { id, createdBy, entity } of due) {
     // One broken rule must not hold up the others.
-    await catchUp({ db, entity, userId: createdBy, role: 'bookkeeper', seats: 1, viewOnly: null }, id).catch((error) => errors.push(error));
+    await catchUp({ db, entity, userId: createdBy, role: 'bookkeeper', seats: 1, viewOnly: null, sees: 'all' }, id).catch((error) => errors.push(error));
   }
   if (errors.length) throw new AggregateError(errors, `${errors.length} recurring rule(s) failed: ${errors.join('; ')}`);
 }

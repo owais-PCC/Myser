@@ -20,6 +20,8 @@ export type Scope = {
   seats: number;
   /** Why this user can only look: no plan covers the books, or the plan has room for fewer people. */
   viewOnly: 'plan' | 'people' | null;
+  /** `own`: this user may only see what they added. */
+  sees: 'all' | 'own';
 };
 
 export type Operation = { key: string; hash: string };

@@ -42,6 +42,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plan/trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the free month with a plan, or try another one in the time that is left
+         * @description Nothing is paid. The month allows what that plan allows, and choosing again doesn't make it longer. `plan_limit` if the user has more books than that plan allows, `plan_needed` once the month is over. Changes nothing for someone who pays or needs no plan.
+         */
+        post: operations["chooseTrialPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plan/payments": {
         parameters: {
             query?: never;
@@ -347,6 +367,44 @@ export interface paths {
         patch: operations["updateEntity"];
         trace?: never;
     };
+    "/entities/{entityId}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** What is still to be set up in these books (admin) */
+        get: operations["getSetup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/setup/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop showing what is left to set up (admin) */
+        post: operations["closeSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/entities/{entityId}/members": {
         parameters: {
             query?: never;
@@ -384,7 +442,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change a member's role (admin)
+         * Change a member's role, or what they see (admin)
          * @description Only an owner can grant or remove the owner role. The last owner cannot be demoted (`sole_owner`).
          */
         patch: operations["updateMember"];
@@ -404,7 +462,7 @@ export interface paths {
         put?: never;
         /**
          * Invite someone (admin)
-         * @description The link is returned once, for the inviter to share. The API does not send email in v0. A new invite replaces an open one for the same address. An invite stops working when the person who made it is no longer an owner or admin.
+         * @description Myserly emails the link to the person. It is also returned, once, for the inviter to share: `emailed` is false when no email could be sent. A new invite replaces an open one for the same address. An invite stops working when the person who made it is no longer an owner or admin.
          */
         post: operations["createInvite"];
         delete?: never;
@@ -557,6 +615,25 @@ export interface paths {
          * @description Covers up to 60 calendar months. All amounts are in the entity's currency.
          */
         get: operations["getSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityId}/budgets/suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        /** A first budget for a monthly income, for the user to change */
+        get: operations["suggestBudget"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1580,13 +1657,16 @@ export interface components {
         /** @enum {string} */
         PlanId: "home" | "solo" | "business";
         /**
-         * @description `super`: needs no plan. `late`: the paid time is over, but everything works for a few more days. `none`: the free month starts with the first set of books.
+         * @description `super`: needs no plan. `late`: the paid time is over, but everything works for a few more days. `none`: the free month starts when a plan is chosen for it, or with the first set of books.
          * @enum {string}
          */
         PlanStatus: "super" | "paid" | "trial" | "late" | "ended" | "none";
         MyPlan: {
             status: components["schemas"]["PlanStatus"];
-            /** @enum {string|null} */
+            /**
+             * @description During the free month, the plan being tried. Null for a month from before plans were chosen, which has everything.
+             * @enum {string|null}
+             */
             plan: "home" | "solo" | "business" | null;
             /**
              * Format: date-time
@@ -1842,6 +1922,7 @@ export interface components {
              */
             locked_through: string | null;
             role: components["schemas"]["Role"];
+            sees: components["schemas"]["Sees"];
             /**
              * @description Set while the user can look at and download everything but add nothing. `plan`: no owner has a plan that covers these books. `people`: the plan has room for fewer people.
              * @enum {string|null}
@@ -1850,12 +1931,37 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /**
+         * @description `own`, only for the bookkeeper role: the person adds expenses and income, and sees those they added and the shared budgets. No balances, and nothing of the others. Left out, it is `all`.
+         * @enum {string}
+         */
+        Sees: "all" | "own";
+        /** @enum {string} */
+        SetupStepId: "accounts" | "balances" | "invoice_details" | "budget" | "people" | "recurring" | "first_entry";
+        Setup: {
+            /** @description Nobody wants to see this list any more. */
+            closed: boolean;
+            /** @description In the order to do them. Worked out from what is in the books. */
+            steps: {
+                id: components["schemas"]["SetupStepId"];
+                done: boolean;
+            }[];
+        };
+        BudgetSuggestion: {
+            total_minor: components["schemas"]["SignedMinor"];
+            /** @description Only for categories that exist. Empty for business books. */
+            categories: {
+                account_id: components["schemas"]["Id"];
+                amount_minor: components["schemas"]["PositiveMinor"];
+            }[];
+        };
         Member: {
             user_id: string;
             name: string;
             /** Format: email */
             email: string;
             role: components["schemas"]["Role"];
+            sees: components["schemas"]["Sees"];
             /** Format: date-time */
             created_at: string;
         };
@@ -1863,6 +1969,7 @@ export interface components {
             entity_name: string;
             invited_by: string;
             role: components["schemas"]["InviteRole"];
+            sees: components["schemas"]["Sees"];
             /** Format: date-time */
             expires_at: string;
         };
@@ -1871,6 +1978,7 @@ export interface components {
             /** Format: email */
             email: string;
             role: components["schemas"]["InviteRole"];
+            sees: components["schemas"]["Sees"];
             /** Format: date-time */
             expires_at: string;
             /** Format: date-time */
@@ -1918,7 +2026,7 @@ export interface components {
             /** @description An expense category marked as tax-deductible. */
             deductible: boolean;
             archived: boolean;
-            /** @description Current balance in the account's currency, positive in the everyday sense: money held, debt owed, income earned, amount spent. For categories this is the all-time total. */
+            /** @description Current balance in the account's currency, positive in the everyday sense: money held, debt owed, income earned, amount spent. For categories this is the all-time total. Always 0 for someone who only sees their own entries. */
             balance_minor: components["schemas"]["SignedMinor"];
             /**
              * Format: date-time
@@ -2080,6 +2188,8 @@ export interface components {
             base_total_minor?: components["schemas"]["PositiveMinor"];
             /** @description The line of a bank statement this records. Only when creating; a correction keeps it. */
             bank_line_id?: components["schemas"]["Id"];
+            /** @description Only who added it sees more than the amount, the account and the date. Only for expenses in personal books. It goes to the category "Private", whatever categories are sent, so that no total shows what it was for. */
+            private?: boolean;
             payee?: string;
             description?: string;
             notes?: string;
@@ -2450,6 +2560,9 @@ export interface components {
             received_minor: number | null;
             /** @description Empty for a transfer or payment. */
             splits: components["schemas"]["Split"][];
+            private: boolean;
+            /** @description Someone else's private expense. What it was for is left out, and only they can change it. */
+            hidden: boolean;
             payee: string | null;
             description: string | null;
             notes: string | null;
@@ -2472,6 +2585,7 @@ export interface components {
             replaces_id: string | null;
             /** @description The record that corrected this one. */
             replaced_by_id: string | null;
+            /** @description Who added it first, also after someone else corrected it. */
             created_by: string;
             /** Format: date-time */
             created_at: string;
@@ -3032,6 +3146,36 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    chooseTrialPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    plan: components["schemas"]["PlanId"];
+                };
+            };
+        };
+        responses: {
+            /** @description The plan now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPlan"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
     askForPlan: {
         parameters: {
             query?: never;
@@ -3559,6 +3703,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -3616,6 +3761,54 @@ export interface operations {
             422: components["responses"]["Invalid"];
         };
     };
+    getSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setup"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    closeSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Closed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     listMembers: {
         parameters: {
             query?: never;
@@ -3639,6 +3832,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -3680,7 +3874,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    role: components["schemas"]["Role"];
+                    role?: components["schemas"]["Role"];
+                    sees?: components["schemas"]["Sees"];
                 };
             };
         };
@@ -3743,6 +3938,7 @@ export interface operations {
                     /** Format: email */
                     email: string;
                     role: components["schemas"]["InviteRole"];
+                    sees?: components["schemas"]["Sees"];
                 };
             };
         };
@@ -3757,6 +3953,7 @@ export interface operations {
                         invite: components["schemas"]["Invite"];
                         /** Format: uri */
                         url: string;
+                        emailed: boolean;
                     };
                 };
             };
@@ -3876,6 +4073,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -3935,6 +4133,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -4037,6 +4236,35 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    suggestBudget: {
+        parameters: {
+            query: {
+                income_minor: components["schemas"]["PositiveMinor"];
+            };
+            header?: never;
+            path: {
+                entityId: components["parameters"]["EntityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetSuggestion"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -4064,6 +4292,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -4125,6 +4354,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -4155,6 +4385,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -4183,6 +4414,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -4211,6 +4443,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -4241,6 +4474,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -4271,6 +4505,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -4298,6 +4533,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -4357,6 +4593,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -4516,6 +4753,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -4576,6 +4814,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -4763,6 +5002,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -4853,6 +5093,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -4957,6 +5198,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -5017,6 +5259,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -5329,6 +5572,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -5414,6 +5658,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -5475,6 +5720,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Invalid"];
@@ -5511,6 +5757,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -5657,6 +5904,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -5682,6 +5930,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -5718,6 +5967,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
@@ -5778,6 +6028,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };

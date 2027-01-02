@@ -3,11 +3,17 @@
 import 'invite.dart';
 
 class CreateInviteResponse201 {
-  const CreateInviteResponse201({required this.invite, required this.url, this.additionalProperties = const {}});
+  const CreateInviteResponse201({
+    required this.invite,
+    required this.url,
+    required this.emailed,
+    this.additionalProperties = const {},
+  });
 
   factory CreateInviteResponse201.fromJson(Map<String, Object?> json) => CreateInviteResponse201(
     invite: Invite.fromJson(json["invite"] as Map<String, Object?>),
     url: json["url"] as String,
+    emailed: json["emailed"] as bool,
     additionalProperties: {
       for (final entry in json.entries)
         if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -18,7 +24,9 @@ class CreateInviteResponse201 {
 
   final String url;
 
-  static const _knownKeys = <String>{"invite", "url"};
+  final bool emailed;
+
+  static const _knownKeys = <String>{"invite", "url", "emailed"};
 
   final Map<String, Object?> additionalProperties;
 
@@ -27,5 +35,6 @@ class CreateInviteResponse201 {
       if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
     "invite": this.invite.toJson(),
     "url": this.url,
+    "emailed": this.emailed,
   };
 }

@@ -93,6 +93,32 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/PlanPage' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /plan/trial:
+    post:
+      tags: [Plan]
+      operationId: chooseTrialPlan
+      summary: Start the free month with a plan, or try another one in the time that is left
+      description: >
+        Nothing is paid. The month allows what that plan allows, and choosing again doesn't make it longer.
+        `plan_limit` if the user has more books than that plan allows, `plan_needed` once the month is over.
+        Changes nothing for someone who pays or needs no plan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan]
+              properties:
+                plan: { $ref: '#/components/schemas/PlanId' }
+      responses:
+        '200':
+          description: The plan now
+          content: { application/json: { schema: { $ref: '#/components/schemas/MyPlan' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /plan/payments:
     post:
       tags: [Plan]
@@ -406,6 +432,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/Entity' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Entities]
@@ -434,6 +461,31 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /entities/{entityId}/setup:
+    parameters: [{ $ref: '#/components/parameters/EntityId' }]
+    get:
+      tags: [Entities]
+      operationId: getSetup
+      summary: What is still to be set up in these books (admin)
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Setup' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /entities/{entityId}/setup/close:
+    parameters: [{ $ref: '#/components/parameters/EntityId' }]
+    post:
+      tags: [Entities]
+      operationId: closeSetup
+      summary: Stop showing what is left to set up (admin)
+      responses:
+        '204': { description: Closed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /entities/{entityId}/members:
     parameters: [{ $ref: '#/components/parameters/EntityId' }]
     get:
@@ -451,6 +503,7 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/Member' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /entities/{entityId}/members/{userId}:
@@ -460,7 +513,7 @@ paths:
     patch:
       tags: [Members]
       operationId: updateMember
-      summary: Change a member's role (admin)
+      summary: Change a member's role, or what they see (admin)
       description: Only an owner can grant or remove the owner role. The last owner cannot be demoted (`sole_owner`).
       requestBody:
         required: true
@@ -468,9 +521,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [role]
+              minProperties: 1
               properties:
                 role: { $ref: '#/components/schemas/Role' }
+                sees: { $ref: '#/components/schemas/Sees' }
       responses:
         '200':
           description: OK
@@ -515,7 +569,8 @@ paths:
       operationId: createInvite
       summary: Invite someone (admin)
       description: >
-        The link is returned once, for the inviter to share. The API does not send email in v0.
+        Myserly emails the link to the person. It is also returned, once, for the inviter to share: `emailed` is
+        false when no email could be sent.
         A new invite replaces an open one for the same address. An invite stops working when
         the person who made it is no longer an owner or admin.
       requestBody:
@@ -528,6 +583,7 @@ paths:
               properties:
                 email: { type: string, format: email }
                 role: { $ref: '#/components/schemas/InviteRole' }
+                sees: { $ref: '#/components/schemas/Sees' }
       responses:
         '201':
           description: Created
@@ -535,10 +591,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [invite, url]
+                required: [invite, url, emailed]
                 properties:
                   invite: { $ref: '#/components/schemas/Invite' }
                   url: { type: string, format: uri }
+                  emailed: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -629,6 +686,7 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/Account' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Accounts]
@@ -661,6 +719,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Accounts]
@@ -732,9 +791,26 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/Summary' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
 
+  /entities/{entityId}/budgets/suggestion:
+    parameters: [{ $ref: '#/components/parameters/EntityId' }]
+    get:
+      tags: [Budgets]
+      operationId: suggestBudget
+      summary: A first budget for a monthly income, for the user to change
+      parameters:
+        - { name: income_minor, in: query, required: true, schema: { $ref: '#/components/schemas/PositiveMinor' } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/BudgetSuggestion' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /entities/{entityId}/budgets:
     parameters: [{ $ref: '#/components/parameters/EntityId' }]
     get:
@@ -748,6 +824,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/Budgets' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
     put:
@@ -788,6 +865,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/IncomeAndSpending' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
 
@@ -808,6 +886,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/NetWorth' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
 
@@ -824,6 +903,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/BalanceSheet' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
 
@@ -842,6 +922,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/TrialBalance' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
 
@@ -861,6 +942,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/TaxReport' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
 
@@ -878,6 +960,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/AgedReport' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
 
@@ -898,6 +981,7 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/RecurringRule' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Recurring]
@@ -933,6 +1017,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/RecurringRule' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Recurring]
@@ -1044,6 +1129,7 @@ paths:
                   data: { type: array, items: { $ref: '#/components/schemas/Transaction' } }
                   next_cursor: { $ref: '#/components/schemas/NextCursor' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
     post:
@@ -1078,6 +1164,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/Transaction' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Transactions]
@@ -1189,6 +1276,7 @@ paths:
           description: OK
           content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/Contact' } } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Contacts]
@@ -1241,6 +1329,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/TaxRates' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Tax]
@@ -1305,6 +1394,7 @@ paths:
           description: OK
           content: { application/json: { schema: { type: object, required: [data, next_cursor], properties: { data: { type: array, items: { $ref: '#/components/schemas/DocumentSummary' } }, next_cursor: { $ref: '#/components/schemas/NextCursor' } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
     post:
@@ -1339,6 +1429,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Documents]
@@ -1541,6 +1632,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/BankImports' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Bank]
@@ -1591,6 +1683,7 @@ paths:
           description: OK
           content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/BankCheck' } } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Bank]
@@ -1628,6 +1721,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/BankComparison' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Invalid' }
@@ -1655,6 +1749,7 @@ paths:
                   data: { type: array, items: { $ref: '#/components/schemas/BankLine' } }
                   next_cursor: { $ref: '#/components/schemas/NextCursor' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
 
@@ -1756,6 +1851,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/Receipt' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /entities/{entityId}/receipts/{receiptId}/content:
@@ -1771,6 +1867,7 @@ paths:
           description: The file, with its original content type
           content: { application/octet-stream: { schema: { type: string, format: binary } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /entities/{entityId}/journal-entries:
@@ -1800,6 +1897,7 @@ paths:
                   data: { type: array, items: { $ref: '#/components/schemas/JournalEntry' } }
                   next_cursor: { $ref: '#/components/schemas/NextCursor' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
     post:
@@ -1834,6 +1932,7 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: '#/components/schemas/JournalEntry' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /entities/{entityId}/journal-entries/{entryId}/reverse:
@@ -1944,13 +2043,13 @@ components:
       enum: [super, paid, trial, late, ended, none]
       description: >
         `super`: needs no plan. `late`: the paid time is over, but everything works for a few more days.
-        `none`: the free month starts with the first set of books.
+        `none`: the free month starts when a plan is chosen for it, or with the first set of books.
     MyPlan:
       type: object
       required: [status, plan, ends_at, card]
       properties:
         status: { $ref: '#/components/schemas/PlanStatus' }
-        plan: { type: string, nullable: true, enum: [home, solo, business, null] }
+        plan: { type: string, nullable: true, enum: [home, solo, business, null], description: 'During the free month, the plan being tried. Null for a month from before plans were chosen, which has everything.' }
         ends_at: { type: string, format: date-time, nullable: true, description: 'When adding stops, or stopped.' }
         card:
           type: object
@@ -2172,7 +2271,7 @@ components:
         locked_through: { type: string, format: date, nullable: true, description: Null unlocks the books. }
     Entity:
       type: object
-      required: [id, kind, name, country, base_currency, timezone, fiscal_year_start_month, tax_registered, tax_number, invoice_details, locked_through, role, view_only, created_at]
+      required: [id, kind, name, country, base_currency, timezone, fiscal_year_start_month, tax_registered, tax_number, invoice_details, locked_through, role, sees, view_only, created_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         kind: { type: string, enum: [personal, business] }
@@ -2186,6 +2285,7 @@ components:
         invoice_details: { type: string, nullable: true, description: 'Printed on invoices: address, phone, how to pay.' }
         locked_through: { type: string, format: date, nullable: true, description: Nothing can be posted on or before this date. }
         role: { $ref: '#/components/schemas/Role' }
+        sees: { $ref: '#/components/schemas/Sees' }
         view_only:
           type: string
           nullable: true
@@ -2195,30 +2295,68 @@ components:
             that covers these books. `people`: the plan has room for fewer people.
         created_at: { type: string, format: date-time }
 
+    Sees:
+      type: string
+      enum: [all, own]
+      description: >
+        `own`, only for the bookkeeper role: the person adds expenses and income, and sees those they added and the
+        shared budgets. No balances, and nothing of the others. Left out, it is `all`.
+    SetupStepId: { type: string, enum: [accounts, balances, invoice_details, budget, people, recurring, first_entry] }
+    Setup:
+      type: object
+      required: [closed, steps]
+      properties:
+        closed: { type: boolean, description: Nobody wants to see this list any more. }
+        steps:
+          type: array
+          description: In the order to do them. Worked out from what is in the books.
+          items:
+            type: object
+            required: [id, done]
+            properties:
+              id: { $ref: '#/components/schemas/SetupStepId' }
+              done: { type: boolean }
+    BudgetSuggestion:
+      type: object
+      required: [total_minor, categories]
+      properties:
+        total_minor: { $ref: '#/components/schemas/SignedMinor' }
+        categories:
+          type: array
+          description: Only for categories that exist. Empty for business books.
+          items:
+            type: object
+            required: [account_id, amount_minor]
+            properties:
+              account_id: { $ref: '#/components/schemas/Id' }
+              amount_minor: { $ref: '#/components/schemas/PositiveMinor' }
     Member:
       type: object
-      required: [user_id, name, email, role, created_at]
+      required: [user_id, name, email, role, sees, created_at]
       properties:
         user_id: { type: string }
         name: { type: string }
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
+        sees: { $ref: '#/components/schemas/Sees' }
         created_at: { type: string, format: date-time }
     InvitePreview:
       type: object
-      required: [entity_name, invited_by, role, expires_at]
+      required: [entity_name, invited_by, role, sees, expires_at]
       properties:
         entity_name: { type: string }
         invited_by: { type: string }
         role: { $ref: '#/components/schemas/InviteRole' }
+        sees: { $ref: '#/components/schemas/Sees' }
         expires_at: { type: string, format: date-time }
     Invite:
       type: object
-      required: [id, email, role, expires_at, created_at]
+      required: [id, email, role, sees, expires_at, created_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/InviteRole' }
+        sees: { $ref: '#/components/schemas/Sees' }
         expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
 
@@ -2271,6 +2409,7 @@ components:
           description: >
             Current balance in the account's currency, positive in the everyday sense: money held,
             debt owed, income earned, amount spent. For categories this is the all-time total.
+            Always 0 for someone who only sees their own entries.
         balance_confirmed_at: { type: string, format: date-time, nullable: true, description: Null until the user has stated the real balance. }
 
     Summary:
@@ -2471,6 +2610,11 @@ components:
             The total in the entity's currency. Required when the account uses another currency.
             The server divides it across the splits.
         bank_line_id: { allOf: [{ $ref: '#/components/schemas/Id' }], description: The line of a bank statement this records. Only when creating; a correction keeps it. }
+        private:
+          type: boolean
+          description: >
+            Only who added it sees more than the amount, the account and the date. Only for expenses in personal books.
+            It goes to the category "Private", whatever categories are sent, so that no total shows what it was for.
         payee: { type: string, maxLength: 200 }
         description: { type: string, maxLength: 500 }
         notes: { type: string, maxLength: 2000 }
@@ -2807,7 +2951,7 @@ components:
         receipt_ids: { type: array, maxItems: 20, description: The full new list., items: { $ref: '#/components/schemas/Id' } }
     Transaction:
       type: object
-      required: [id, kind, direction, state, date, account_id, currency, total_minor, base_total_minor, to_account_id, received_minor, splits, payee, description, notes, receipt_tax_minor, items, receipts, contact_id, documents, recurring_id, replaces_id, replaced_by_id, created_by, created_at]
+      required: [id, kind, direction, state, date, account_id, currency, total_minor, base_total_minor, to_account_id, received_minor, splits, private, hidden, payee, description, notes, receipt_tax_minor, items, receipts, contact_id, documents, recurring_id, replaces_id, replaced_by_id, created_by, created_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         kind: { $ref: '#/components/schemas/TransactionKind' }
@@ -2826,6 +2970,8 @@ components:
           type: array
           description: Empty for a transfer or payment.
           items: { $ref: '#/components/schemas/Split' }
+        private: { type: boolean }
+        hidden: { type: boolean, description: 'Someone else''s private expense. What it was for is left out, and only they can change it.' }
         payee: { type: string, nullable: true }
         description: { type: string, nullable: true }
         notes: { type: string, nullable: true }
@@ -2847,7 +2993,7 @@ components:
         recurring_id: { type: string, nullable: true, description: The recurring entry that made this. }
         replaces_id: { type: string, nullable: true, description: The record this one corrected. }
         replaced_by_id: { type: string, nullable: true, description: The record that corrected this one. }
-        created_by: { type: string }
+        created_by: { type: string, description: 'Who added it first, also after someone else corrected it.' }
         created_at: { type: string, format: date-time }
 
     Receipt:

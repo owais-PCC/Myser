@@ -5,18 +5,18 @@ import { post, reverse } from '../ledger/posting.ts';
 import { alreadyReplaced, ApiError, invalid, notFound } from '../lib/errors.ts';
 import { newId } from '../lib/util.ts';
 import { usable } from './accounts.ts';
-import { findEntry, pageOfEntries, type Entry, type PageQuery } from './entries.ts';
+import { findEntry, hiddenFrom, pageOfEntries, type Entry, type PageQuery } from './entries.ts';
 
-const toJournalEntry = (e: Entry) => ({
+const toJournalEntry = (scope: Scope, e: Entry) => ({
   id: e.id,
   entry_no: e.entryNo,
   date: e.entryDate,
   kind: e.kind,
-  payee: e.payee,
-  description: e.description,
-  notes: e.notes,
+  payee: hiddenFrom(scope, e) ? null : e.payee,
+  description: hiddenFrom(scope, e) ? 'Private expense' : e.description,
+  notes: hiddenFrom(scope, e) ? null : e.notes,
   lines: e.lines.map((l) => ({
-    account_id: l.accountId, amount_minor: l.amountMinor, base_minor: l.baseMinor, description: l.description,
+    account_id: l.accountId, amount_minor: l.amountMinor, base_minor: l.baseMinor, description: hiddenFrom(scope, e) ? null : l.description,
   })),
   reverses_id: e.reversesEntryId,
   reversed_by_id: e.reversedById,
@@ -31,11 +31,11 @@ async function getEntry(scope: Scope, id: string): Promise<Entry> {
   return entry;
 }
 
-export const getJournalEntry = async (scope: Scope, id: string) => toJournalEntry(await getEntry(scope, id));
+export const getJournalEntry = async (scope: Scope, id: string) => toJournalEntry(scope, await getEntry(scope, id));
 
 export async function listJournalEntries(scope: Scope, q: PageQuery) {
   const { entries, next_cursor } = await pageOfEntries(scope, q);
-  return { data: entries.map(toJournalEntry), next_cursor };
+  return { data: entries.map((e) => toJournalEntry(scope, e)), next_cursor };
 }
 
 export type JournalEntryInput = {

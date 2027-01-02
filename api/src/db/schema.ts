@@ -70,6 +70,8 @@ export const entities = sqliteTable('entities', {
   // Printed on invoices: address, phone, how to pay.
   invoiceDetails: text('invoice_details'),
   lockedThrough: text('locked_through'),
+  /** The owner doesn't want to see the list of things left to set up (ADR-048). */
+  setupClosed: bool('setup_closed').notNull().default(false),
   status: text('status', { enum: ['active', 'purging'] }).notNull().default('active'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
@@ -83,6 +85,8 @@ export const entityMembers = sqliteTable('entity_members', {
   entityId: text('entity_id').notNull().references(() => entities.id),
   userId: text('user_id').notNull(), // no foreign key: see the data model doc
   role: text('role', { enum: ['owner', 'admin', 'bookkeeper', 'viewer'] }).notNull(),
+  /** `own`: only what they added themselves (ADR-049). Only for the bookkeeper role. */
+  sees: text('sees', { enum: ['all', 'own'] }).notNull().default('all'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 }, (t) => [
@@ -96,6 +100,7 @@ export const entityInvites = sqliteTable('entity_invites', {
   entityId: text('entity_id').notNull().references(() => entities.id),
   email: text('email').notNull(),
   role: text('role', { enum: ['admin', 'bookkeeper', 'viewer'] }).notNull(),
+  sees: text('sees', { enum: ['all', 'own'] }).notNull().default('all'),
   tokenHash: text('token_hash').notNull().unique(),
   invitedBy: text('invited_by').notNull(),
   expiresAt: text('expires_at').notNull(),
@@ -105,6 +110,12 @@ export const entityInvites = sqliteTable('entity_invites', {
   index('entity_invites_entity').on(t.entityId),
   check('entity_invites_role', sql`${t.role} IN ('admin', 'bookkeeper', 'viewer')`),
 ]);
+
+/** When someone first got an email from us. Consent is dated from then, so a later opt-out always counts (ADR-050). */
+export const mailRecipients = sqliteTable('mail_recipients', {
+  addressHash: text('address_hash').primaryKey(),
+  firstAt: text('first_at').notNull(),
+});
 
 // ---------------------------------------------------------------- accounts and contacts
 
@@ -185,6 +196,8 @@ export const journalEntries = sqliteTable('journal_entries', {
   description: text('description'),
   notes: text('notes'),
   notedTaxMinor: integer('noted_tax_minor'),
+  /** Only who added it sees more than the amount (ADR-049). */
+  private: bool('private').notNull().default(false),
   reversesEntryId: text('reverses_entry_id').unique('journal_entries_reverses'),
   replacesEntryId: text('replaces_entry_id').unique('journal_entries_replaces'),
   createdBy: text('created_by').notNull(),
@@ -554,6 +567,8 @@ export const userPlans = sqliteTable('user_plans', {
   userId: text('user_id').primaryKey(),
   superUser: bool('super_user').notNull().default(false),
   trialEndsAt: text('trial_ends_at'),
+  /** The plan the free month tries. Null, from before people chose one: everything (ADR-048). */
+  trialPlan: text('trial_plan', { enum: ['home', 'solo', 'business'] }),
   plan: text('plan', { enum: ['home', 'solo', 'business'] }),
   paidUntil: text('paid_until'),
   updatedAt: text('updated_at').notNull(),

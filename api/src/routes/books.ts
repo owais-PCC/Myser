@@ -6,7 +6,7 @@ import { isCurrency, sha256 } from '../lib/util.ts';
 import * as accounts from '../repo/accounts.ts';
 import * as bank from '../repo/bank.ts';
 import * as checks from '../repo/bank-checks.ts';
-import { getBudgets, setBudget } from '../repo/budgets.ts';
+import { getBudgets, setBudget, suggestBudget } from '../repo/budgets.ts';
 import * as journal from '../repo/journal.ts';
 import * as receipts from '../repo/receipts.ts';
 import * as recurring from '../repo/recurring.ts';
@@ -69,6 +69,7 @@ const transactionInput = z.strictObject({
   })).min(1).max(50),
   base_total_minor: field.minor.optional(),
   payee: field.text(200).optional(),
+  private: z.boolean().optional(),
   receipt_tax_minor: field.signedMinor.min(0).optional(),
   items: z.array(z.strictObject({
     name: z.string().trim().min(1).max(200),
@@ -91,7 +92,7 @@ const transferInput = z.strictObject({
 });
 
 const recurringInput = z.strictObject({
-  transaction: transactionInput.omit({ date: true, receipt_ids: true, items: true, receipt_tax_minor: true }).optional(),
+  transaction: transactionInput.omit({ date: true, receipt_ids: true, items: true, receipt_tax_minor: true, private: true }).optional(),
   transfer: transferInput.omit({ date: true, receipt_ids: true }).optional(),
   frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
   interval: z.int().min(1).max(99).default(1),
@@ -158,13 +159,13 @@ export const books = new Hono<AppEnv>()
   // accounts
   .get('/accounts', async (c) => {
     const q = readQuery(c, accountQuery, ['type']);
-    return c.json({ data: await accounts.listAccounts(scopeFor(c, 'viewer'), { types: q.type, includeArchived: q.include_archived === 'true' }) });
+    return c.json({ data: await accounts.listAccounts(scopeFor(c, 'viewer', { own: true }), { types: q.type, includeArchived: q.include_archived === 'true' }) });
   })
   .post('/accounts', async (c) => {
     const s = scopeFor(c, 'admin');
     return c.json(await accounts.createAccount(s, ...(await readWrite(c, accountCreate))), 201);
   })
-  .get('/accounts/:id', async (c) => c.json(await accounts.getAccount(scopeFor(c, 'viewer'), c.req.param('id'))))
+  .get('/accounts/:id', async (c) => c.json(await accounts.getAccount(scopeFor(c, 'viewer', { own: true }), c.req.param('id'))))
   .patch('/accounts/:id', async (c) => {
     const s = scopeFor(c, 'admin');
     return c.json(await accounts.updateAccount(s, c.req.param('id'), await readBody(c, accountUpdate)));
@@ -175,16 +176,17 @@ export const books = new Hono<AppEnv>()
   })
 
   .get('/summary', async (c) =>
-    c.json(await getSummary(scopeFor(c, 'viewer'), readQuery(c, period))))
+    c.json(await getSummary(scopeFor(c, 'viewer', { own: true }), readQuery(c, period))))
   .get('/reports/income-and-spending', async (c) => c.json(await incomeAndSpending(scopeFor(c, 'viewer'), readQuery(c, period))))
   .get('/reports/net-worth', async (c) => c.json(await netWorth(scopeFor(c, 'viewer'), readQuery(c, period))))
 
   // budgets
-  .get('/budgets', async (c) => c.json(await getBudgets(scopeFor(c, 'viewer'), readQuery(c, z.object({ month })).month)))
+  .get('/budgets', async (c) => c.json(await getBudgets(scopeFor(c, 'viewer', { own: true }), readQuery(c, z.object({ month })).month)))
   .put('/budgets', async (c) => {
     const s = scopeFor(c, 'bookkeeper');
     return c.json(await setBudget(s, await readBody(c, budget)));
   })
+  .get('/budgets/suggestion', async (c) => c.json(await suggestBudget(scopeFor(c, 'viewer'), readQuery(c, z.object({ income_minor: z.coerce.number().pipe(field.minor) })).income_minor)))
 
   // recurring
   .get('/recurring', async (c) => c.json({ data: await recurring.listRecurring(scopeFor(c, 'viewer')) }))
@@ -213,22 +215,22 @@ export const books = new Hono<AppEnv>()
 
   // transactions and transfers
   .get('/transactions', async (c) =>
-    c.json(await transactions.listTransactions(scopeFor(c, 'viewer'), readQuery(c, transactionQuery, ['kind']))))
+    c.json(await transactions.listTransactions(scopeFor(c, 'viewer', { own: true }), readQuery(c, transactionQuery, ['kind']))))
   .post('/transactions', async (c) => {
-    const s = scopeFor(c, 'bookkeeper');
+    const s = scopeFor(c, 'bookkeeper', { own: true });
     return c.json(await transactions.createTransaction(s, ...(await readWrite(c, transactionInput.extend(fromBank)))), 201);
   })
-  .get('/transactions/:id', async (c) => c.json(await transactions.getTransaction(scopeFor(c, 'viewer'), c.req.param('id'))))
+  .get('/transactions/:id', async (c) => c.json(await transactions.getTransaction(scopeFor(c, 'viewer', { own: true }), c.req.param('id'))))
   .patch('/transactions/:id', async (c) => {
-    const s = scopeFor(c, 'bookkeeper');
+    const s = scopeFor(c, 'bookkeeper', { own: true });
     return c.json(await transactions.updateDetails(s, c.req.param('id'), await readBody(c, details)));
   })
   .delete('/transactions/:id', async (c) => {
-    await transactions.voidTransaction(scopeFor(c, 'bookkeeper'), c.req.param('id'));
+    await transactions.voidTransaction(scopeFor(c, 'bookkeeper', { own: true }), c.req.param('id'));
     return c.body(null, 204);
   })
   .post('/transactions/:id/replace', async (c) => {
-    const s = scopeFor(c, 'bookkeeper');
+    const s = scopeFor(c, 'bookkeeper', { own: true });
     return c.json(await transactions.replaceTransaction(s, c.req.param('id'), ...(await readWrite(c, transactionInput))), 201);
   })
   .post('/transfers', async (c) => {
@@ -278,7 +280,7 @@ export const books = new Hono<AppEnv>()
 
   // receipts
   .post('/receipts', async (c) => {
-    const s = scopeFor(c, 'bookkeeper');
+    const s = scopeFor(c, 'bookkeeper', { own: true });
     // Refuse early what is clearly too big; the exact limit is checked on the file itself.
     if (Number(c.req.header('content-length') ?? 0) > receipts.MAX_FILE_BYTES + 100_000) {
       throw new ApiError('too_large', 'The file is over 10 MB');
@@ -292,9 +294,9 @@ export const books = new Hono<AppEnv>()
     const op = await readOperation(c, [name, digest]);
     return c.json(await receipts.uploadReceipt(s, c.env.FILES, { name, data, sha256: digest }, op), 201);
   })
-  .get('/receipts/:id', async (c) => c.json(await receipts.getReceipt(scopeFor(c, 'viewer'), c.req.param('id'))))
+  .get('/receipts/:id', async (c) => c.json(await receipts.getReceipt(scopeFor(c, 'viewer', { own: true }), c.req.param('id'))))
   .get('/receipts/:id/content', async (c) => {
-    const file = await receipts.openReceipt(scopeFor(c, 'viewer'), c.env.FILES, c.req.param('id'));
+    const file = await receipts.openReceipt(scopeFor(c, 'viewer', { own: true }), c.env.FILES, c.req.param('id'));
     return new Response(file.body, {
       headers: {
         'content-type': file.mimeType,

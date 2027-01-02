@@ -53,6 +53,27 @@ describe('the free month', () => {
     expect((await me.ok('GET', '/me')).plan.status).toBe('ended');
   });
 
+  test('tries the chosen plan, and can change to another', async () => {
+    const me = await w.signUp();
+    const choose = (plan: string) => code(me, 'POST', '/plan/trial', { plan });
+    expect(await me.ok('POST', '/plan/trial', { plan: 'home' })).toMatchObject({ status: 'trial', plan: 'home' });
+    const { ends_at } = (await me.ok('GET', '/me')).plan;
+    expect(Math.round((Date.parse(ends_at) - Date.now()) / DAY)).toBe(31);
+    await openBooks(me);
+    expect(await code(me, 'POST', '/entities', { kind: 'business', name: 'Shop', country: 'PK', base_currency: 'PKR', timezone: 'Asia/Karachi' })).toBe('plan_limit');
+    expect(await choose('solo')).toBe(200);
+    await shop(me, 'Shop');
+    expect((await me.ok('GET', '/me')).plan).toMatchObject({ plan: 'solo', ends_at });
+    expect(await choose('home')).toBe('plan_limit');
+    expect(await choose('gold')).toBe('invalid');
+    await endTrial(me);
+    expect(await choose('business')).toBe('plan_needed');
+    expect((await me.ok('GET', '/me')).plan).toMatchObject({ status: 'ended', plan: null });
+    // Nothing changes for someone who pays.
+    await give(me, 'solo');
+    expect(await me.ok('POST', '/plan/trial', { plan: 'home' })).toMatchObject({ status: 'paid', plan: 'solo' });
+  });
+
   test('recurring entries wait while there is no plan, and are added later', async () => {
     const me = await w.signUp();
     const b = await openBooks(me);
