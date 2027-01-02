@@ -186,7 +186,13 @@ export const books = new Hono<AppEnv>()
     const s = scopeFor(c, 'bookkeeper');
     return c.json(await setBudget(s, await readBody(c, budget)));
   })
-  .get('/budgets/suggestion', async (c) => c.json(await suggestBudget(scopeFor(c, 'viewer'), readQuery(c, z.object({ income_minor: z.coerce.number().pipe(field.minor) })).income_minor)))
+  .get('/budgets/suggestion', async (c) => {
+    const s = scopeFor(c, 'viewer');
+    const q = readQuery(c, z.object({ amount_minor: z.coerce.number().pipe(field.minor).optional(), income_minor: z.coerce.number().pipe(field.minor).optional(), without: z.string().max(10_000).optional() })
+      .refine((q) => (q.amount_minor === undefined) !== (q.income_minor === undefined), { path: ['amount_minor'], message: 'Enter an amount' }));
+    // The first phone apps send an income. Four fifths of it, so that some is left.
+    return c.json(await suggestBudget(s, { amount: q.amount_minor ?? Math.floor(q.income_minor! * 0.8), without: q.without?.split(',') ?? [] }));
+  })
 
   // recurring
   .get('/recurring', async (c) => c.json({ data: await recurring.listRecurring(scopeFor(c, 'viewer')) }))

@@ -632,7 +632,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** A first budget for a monthly income, for the user to change */
+        /**
+         * Shares an amount out among the categories, for the user to change
+         * @description Goes by the spending in the three full months before this one, or by common shares while there is none. Exactly one of the two amounts is needed.
+         */
         get: operations["suggestBudget"];
         put?: never;
         post?: never;
@@ -1959,6 +1962,11 @@ export interface components {
         };
         BudgetSuggestion: {
             total_minor: components["schemas"]["SignedMinor"];
+            /**
+             * @description What the amounts go by: what was spent, or common shares
+             * @enum {string}
+             */
+            based_on: "spending" | "common";
             /** @description Only for categories that exist. Empty for business books. */
             categories: {
                 account_id: components["schemas"]["Id"];
@@ -4253,8 +4261,13 @@ export interface operations {
     };
     suggestBudget: {
         parameters: {
-            query: {
-                income_minor: components["schemas"]["PositiveMinor"];
+            query?: {
+                /** @description What is to be shared out */
+                amount_minor?: components["schemas"]["PositiveMinor"];
+                /** @description Categories that are decided already, as ids with commas between them */
+                without?: string;
+                /** @description Only for the first phone apps. Four fifths of it are shared out. */
+                income_minor?: components["schemas"]["PositiveMinor"];
             };
             header?: never;
             path: {

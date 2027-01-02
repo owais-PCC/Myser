@@ -25,6 +25,14 @@ async function signedInAtGoogle() {
 }
 const begin = async () => get(`sign-in?provider=google&challenge=${await challenge()}`);
 
+test('a sign-in that can’t be finished leads back to where it began', async () => {
+  const late = await app.fetch(new Request('http://localhost:8787/auth/callback/google?code=x&state=used'), env);
+  const to = new URL(late.headers.get('location')!);
+  expect(to.pathname + to.search).toBe('/auth/app/trouble?error=state_mismatch');
+  expect((await get('trouble?error=state_mismatch', 'myserly.from=app')).headers.get('location')).toBe('http://localhost:5173/app/?error=state_mismatch');
+  expect((await get('trouble?error=state_mismatch')).headers.get('location')).toBe('http://localhost:5173/open?error=state_mismatch');
+});
+
 test('the app gets its own session for a sign-in made in the browser', async () => {
   const started = await begin();
   expect(started.status).toBe(302);

@@ -3,7 +3,7 @@ import { audit, commit, type Scope } from '../db/client.ts';
 import { accounts, budgets, journalLines } from '../db/schema.ts';
 import { BUDGET_SHARES } from '../ledger/starter.ts';
 import { invalid } from '../lib/errors.ts';
-import { newId, nowIso } from '../lib/util.ts';
+import { newId, nowIso, todayIn } from '../lib/util.ts';
 import { usable } from './accounts.ts';
 
 /** Each budget in force in the month, with what was spent against it. */
@@ -67,18 +67,34 @@ export async function setBudget(scope: Scope, input: { month: string; account_id
   return getBudgets(scope, month);
 }
 
-/** A first budget for someone with this monthly income, to be changed by them. Four fifths of it, so that some is left. */
-export async function suggestBudget({ db, entity }: Scope, income: number) {
-  const rows = entity.kind !== 'personal' ? [] : await db.select({ id: accounts.id, name: accounts.name }).from(accounts)
-    .where(and(eq(accounts.entityId, entity.id), eq(accounts.type, 'expense'), isNull(accounts.archivedAt))).orderBy(accounts.sortOrder);
+/**
+ * Shares an amount out among the categories someone hasn't decided on yet, for them to change. Goes by what they spent in
+ * the three full months before this one, and by common shares while there is nothing to go by. See ADR-052.
+ */
+export async function suggestBudget({ db, entity }: Scope, input: { amount: number; without: string[] }) {
+  if (entity.kind !== 'personal') return { total_minor: 0, based_on: 'common' as const, categories: [] };
+  const first = `${todayIn(entity.timezone).slice(0, 7)}-01`;
+  const [rows, spent] = await Promise.all([
+    db.select({ id: accounts.id, name: accounts.name }).from(accounts)
+      .where(and(eq(accounts.entityId, entity.id), eq(accounts.type, 'expense'), isNull(accounts.systemKey), isNull(accounts.archivedAt))).orderBy(accounts.sortOrder),
+    db.select({ id: journalLines.accountId, total: sqlSum(journalLines.baseMinor).mapWith(Number) }).from(journalLines)
+      .innerJoin(accounts, eq(accounts.id, journalLines.accountId))
+      .where(and(eq(journalLines.entityId, entity.id), eq(accounts.type, 'expense'), sql`${journalLines.entryDate} >= date(${first}, '-3 months') AND ${journalLines.entryDate} < ${first}`))
+      .groupBy(journalLines.accountId),
+  ]);
+  const open = rows.filter((r) => !input.without.includes(r.id));
+  const real = new Map(spent.map((s) => [s.id, Math.max(0, s.total ?? 0)]));
+  const known = open.some((r) => real.get(r.id));
+  const weight = (r: (typeof rows)[number]) => (known ? real.get(r.id) : BUDGET_SHARES[r.name]) ?? 0;
+  const all = open.reduce((sum, r) => sum + weight(r), 0);
   // Two digits that count are enough for a suggestion: 24,000 instead of 23,875.
   const round = (amount: number) => {
     const step = 10 ** Math.max(0, String(Math.round(amount)).length - 2);
     return Math.floor(amount / step) * step;
   };
-  const categories = rows.flatMap(({ id, name }) => {
-    const amount = round((income / 100) * (BUDGET_SHARES[name] ?? 0));
-    return amount > 0 ? [{ account_id: id, amount_minor: amount }] : [];
+  const categories = open.flatMap((r) => {
+    const amount = all ? round((input.amount * weight(r)) / all) : 0;
+    return amount > 0 ? [{ account_id: r.id, amount_minor: amount }] : [];
   });
-  return { total_minor: categories.reduce((sum, c) => sum + c.amount_minor, 0), categories };
+  return { total_minor: categories.reduce((sum, c) => sum + c.amount_minor, 0), based_on: known ? 'spending' as const : 'common' as const, categories };
 }

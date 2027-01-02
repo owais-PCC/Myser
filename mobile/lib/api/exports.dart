@@ -71,6 +71,7 @@ export 'bank/models/list_bank_lines_state.dart';
 export 'budgets/budgets_client.dart';
 export 'budgets/models/budget_input.dart';
 export 'budgets/models/budget_suggestion.dart';
+export 'budgets/models/budget_suggestion_based_on.dart';
 export 'budgets/models/budget_suggestion_categories_item.dart';
 export 'budgets/models/budgets.dart';
 export 'budgets/models/budgets_categories_item.dart';

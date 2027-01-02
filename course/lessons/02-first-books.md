@@ -44,29 +44,44 @@ Were you invited to someone's books? Then you need no plan. Open the link in you
 
 You now have an account called Cash and a list of common categories.
 
-## The setup, step by step
+## Where you keep your money
 
-Myserly now asks one thing at a time. Every step has a button **Skip for now**. What you skip waits under **Finish your setup** on the overview, until you do it or choose **Hide**.
+Myserly asks only one thing before it opens your books: where you keep your money. You can choose **Skip for now**.
 
-**1. Where you keep your money.** Add every bank account, mobile wallet and credit card. Choose its name or type it. The name is enough: Myserly isn't connected to your bank. With each expense you later choose where the money came from, so you always know how much is where.
+1. Choose **Bank account**, **Mobile wallet**, **Credit card** or **More cash**.
+2. Choose its name or type it. Myserly isn't connected to your bank.
+3. Type **how much is in it now**. For a credit card, type what you owe. You can leave this empty and add it later.
+4. Choose **Add**. The place is now in the list under **Added**.
+5. Do you have another one? Choose **Add another place**. If not, choose **That's all**.
 
-{{shot web-setup-places | Cash, a bank and a mobile wallet are added.}}
+{{shot web-setup-places | Cash, a bank and a mobile wallet are added. Cash has no amount yet.}}
 
-**2. How much is in each right now.** Type the amount you currently have in each place. For a credit card, type what you owe. You can skip this, but your balances and reports are only accurate once Myserly knows where you start.
+With each expense you later choose where the money came from, so you always know how much is where. Your balances and reports are only accurate once Myserly knows what is in each place. Choose a place in the list to add or change its amount.
 
-{{shot web-setup-balances | What is in each place today.}}
+Now choose **Open my books**. Look around and try things out: everything you enter can be changed.
 
-**3. Business details.** Only in business books: the address and bank account your invoices show, and whether you charge sales tax.
+## The rest, when you want it
 
-**4. A budget.** Type what comes in each month and choose **Suggest a budget**. Myserly fills in a limit for the month and for each category. Change any of them, or leave them empty.
+The other steps wait under **Finish your setup** on the overview, until you do them or choose **Hide**. Each opens on its own. To do them all at once, choose **Set up the rest now** before you open your books.
 
-{{shot web-setup-budget | A suggested budget. Every amount can be changed.}}
+**Business details.** Only in business books: the address and bank account your invoices show, and whether you charge sales tax.
 
-**5. Another person.** Invite your partner, an employee or your accountant. You choose whether they see everything or only what they add themselves. See [lesson 18](18-sharing.html).
+**A budget.** Type the most you want to spend in a month. That is enough to start with. For limits by category:
 
-**6. What repeats every month.** Salary, rent, school fees: enter them once, and Myserly records them on their date. See [lesson 8](08-repeat-budget.html).
+1. Choose **Also set limits by category**.
+2. Fill in what you know, such as your rent.
+3. Choose **Share out**. Myserly divides what is left among the categories you didn't fill in.
+4. Change or empty anything.
 
-**7. Your first expense.** See [lesson 5](05-expenses.html).
+At first this is only a rough guess. Once you have recorded a full month, it goes by what you really spent.
+
+{{shot web-setup-budget | The rent was typed in. Myserly shared out the rest.}}
+
+**Another person.** Invite your partner, an employee or your accountant. You choose whether they see everything or only what they add themselves. See [lesson 18](18-sharing.html).
+
+**What repeats every month.** Salary, rent, school fees: enter them once, and Myserly records them on their date. See [lesson 8](08-repeat-budget.html).
+
+**Your first expense.** See [lesson 5](05-expenses.html).
 
 On the phone the steps are the same. You can begin on one and go on with the other.
 

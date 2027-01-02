@@ -9,7 +9,16 @@ external bool? get _onHomeScreen;
 
 bool get installed => (_onHomeScreen ?? false) || window.matchMedia('(display-mode: standalone)').matches;
 
-void leaveFor(String url) => window.location.assign(url);
+void leaveFor(String url) {
+  // Where to return if it can't be finished (see the API's app-sign-in.ts).
+  document.cookie = 'myserly.from=app; path=/auth; max-age=86400; samesite=lax';
+  window.location.assign(url);
+}
+
+void showInstall() {
+  window.localStorage.removeItem('myserly.app.here');
+  window.location.reload();
+}
 
 String? takeSignInError() {
   final error = URL(window.location.href).searchParams.get('error');

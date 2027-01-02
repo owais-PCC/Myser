@@ -41,7 +41,9 @@ class BudgetsClient {
     return entries.join('&');
   }
 
-  /// A first budget for a monthly income, for the user to change
+  /// Shares an amount out among the categories, for the user to change
+  ///
+  /// Goes by the spending in the three full months before this one, or by common shares while there is none. Exactly one of the two amounts is needed.
   Future<models.BudgetSuggestion> suggestBudget({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -68,7 +70,15 @@ class BudgetsClient {
     Future<void>? abortTrigger,
     HttpRequestOptions? options,
     required models.Id entityId,
-    required models.PositiveMinor incomeMinor,
+
+    /// What is to be shared out
+    models.PositiveMinor? amountMinor,
+
+    /// Categories that are decided already, as ids with commas between them
+    String? without,
+
+    /// Only for the first phone apps. Four fifths of it are shared out.
+    models.PositiveMinor? incomeMinor,
   }) async {
     if (const {'', '.', '..'}.contains(Uri.encodeComponent((entityId.toJson()).toString()))) {
       throw ArgumentError('Invalid path segment.');
@@ -77,7 +87,11 @@ class BudgetsClient {
     var _url = Uri.parse(
       _base + ("/entities/" + Uri.encodeComponent((entityId.toJson()).toString()) + "/budgets/suggestion"),
     );
-    final _query = _httpQuery(<String, Object?>{"income_minor": incomeMinor.toJson()});
+    final _query = _httpQuery(<String, Object?>{
+      if (amountMinor != null) "amount_minor": amountMinor.toJson(),
+      if (without != null) "without": without,
+      if (incomeMinor != null) "income_minor": incomeMinor.toJson(),
+    });
     if (_query.isNotEmpty) {
       _url = _url.replace(query: [_url.query, _query].where((s) => s.isNotEmpty).join('&'));
     }

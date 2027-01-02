@@ -84,11 +84,14 @@ const parts = {
   'web-setup': () => web('web-setup', async ({ p, shot, btn, label }) => {
     await p.goto(`${WEB}/signin`); await label('Email').fill(`sara${Date.now()}@example.com`); await label('Password').fill('password1'); await btn('Create account').click(); await p.waitForURL(/start/);
     await shot('start-plan', ['Home', 'Solo', 'Business'].map((name) => [p.getByRole('heading', { name }), 'right']));
-    await btn('Start free month with Home').click(); await p.waitForURL(/new/); await label('Name').fill('Our home'); await btn('Continue').click(); await p.waitForURL(/accounts/);
-    for (const [kind, name] of [[/^Bank account/, 'Meezan Bank'], [/^Mobile wallet/, 'JazzCash']]) { await btn(kind).click(); await btn(name).click(); await btn(`Edit ${name}`).waitFor(); }
-    await p.locator('[data-sonner-toast]').first().waitFor({ state: 'detached' }).catch(() => undefined); await shot('setup-places');
-    await btn('Continue').click(); await p.waitForURL(/balances/); await label(/^Cash/).fill('5,000'); await label(/^Meezan/).fill('120,000'); await label(/^JazzCash/).fill('2,500'); await shot('setup-balances');
-    await btn('Save and continue').click(); await p.waitForURL(/budget/); await label(/comes in/).fill('200,000'); await btn('Suggest a budget').click(); await p.getByText('By category').waitFor(); await shot('setup-budget');
+    await btn('Start free month with Home').click(); await p.waitForURL(/new/); await label('Name').fill('Our home'); await btn('Continue').click(); await p.waitForURL(/setup/);
+    for (const [kind, name, amount] of [[/^Bank account/, 'Meezan Bank', '120,000'], [/^Mobile wallet/, 'JazzCash', '2,500']]) {
+      if (name === 'JazzCash') await btn('Add another place').click();
+      await btn(kind).click(); await btn(name).click(); await label(/How much/).fill(amount); await btn(/^Add$/).click(); await p.locator('li').getByText(name).waitFor();
+    }
+    await shot('setup-places');
+    await btn('That’s all').click(); await p.getByRole('link', { name: 'Set up the rest now' }).click(); await p.waitForURL(/budget/);
+    await label(/most you want/).fill('160,000'); await btn('Also set limits by category').click(); await label(/Rent/).fill('50,000'); await btn(/Share out/).click(); await p.getByText('rough guess').waitFor(); await shot('setup-budget');
   }, { signedIn: false, height: 860 }),
   'web-start': () => web('web-start', async ({ p, shot, btn, label, pick, go, esc, dialog }) => {
     await go(home); await p.goto(`${WEB}/new`); await p.getByText('Kind of books').waitFor();

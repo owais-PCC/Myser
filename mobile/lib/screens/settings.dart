@@ -437,14 +437,14 @@ class _InviteFormState extends ConsumerState<InviteForm> with Working {
             await Clipboard.setData(ClipboardData(text: made.url));
             if (context.mounted) done('Link copied');
           })),
-          Expanded(child: FilledButton(child: const Text('Share'), onPressed: () => SharePlus.instance.share(ShareParams(text: made.url, subject: 'Join ${entity.name} on Myserly')))),
+          Expanded(child: FilledButton(child: const Text('Share'), onPressed: () => SharePlus.instance.share(ShareParams(text: 'Join “${entity.name}” on Myserly, and we keep track of our money together: ${made.url}', subject: 'Join ${entity.name} on Myserly')))),
         ]),
       ]);
     }
     final bad = !_email.hasMatch(_address.text.trim());
     return Sheet(title: widget.again == null ? 'Invite someone' : 'New invite link', children: [
       TextBox('Email', _address, max: 254, type: TextInputType.emailAddress, enabled: widget.again == null, focus: widget.again == null, onChanged: (_) => setState(() {}), error: _checked && bad ? 'Enter an email address' : null,
-          help: widget.again == null ? 'They get an email with a link to join. Use the address of the Google account they sign in with.' : 'The earlier link will stop working.'),
+          help: widget.again == null ? 'Use the address of the Google account they sign in with. Next, you get a link to send them.' : 'The earlier link will stop working.'),
       _roles(const ['admin', 'bookkeeper', 'own', 'viewer'], _role, self: false, onChanged: (r) => setState(() => _role = r)),
       Failure(error),
       BusyButton(busy: busy, child: Text(widget.again == null ? 'Invite' : 'Make a new link'), onPressed: () {

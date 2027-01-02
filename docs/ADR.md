@@ -61,6 +61,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [049](#adr-049) | Members who see only their own entries, and private expenses | 2027-01-02 | Accepted |
 | [050](#adr-050) | Emails go through the Tezz Messaging Hub | 2027-01-02 | Accepted |
 | [051](#adr-051) | The phone app also runs in the browser, as an app for the home screen | 2027-01-02 | Accepted |
+| [052](#adr-052) | New books ask one question, and the rest waits | 2027-01-02 | Accepted |
 
 ---
 
@@ -629,7 +630,7 @@ Correction, 2027-01-01: the Stripe account is that of the owner's partner in Aus
 <a id="adr-048"></a>
 ## ADR-048: A plan is chosen for the free month, then a guided setup
 
-2027-01-02 · Accepted · Changes the free month in [ADR-042](#adr-042)
+2027-01-02 · Accepted · Changes the free month in [ADR-042](#adr-042) · The setup is changed by [ADR-052](#adr-052)
 
 **Decision.**
 - After signing up, someone chooses Home, Solo or Business and starts the free month with it. No card, nothing to pay. The month allows what that plan allows. It can be changed to another plan as often as they like while it runs, which doesn't make it longer. Free months that started before this have everything until they end, unless a plan is chosen.
@@ -682,3 +683,19 @@ Correction, 2027-01-01: the Stripe account is that of the owner's partner in Aus
 **Why.** The owner wants people on iPhone and Android to use Myserly while the stores review the app, looking exactly like the Android app. Shaping the website's pages into a phone app would mean building and keeping every phone screen twice, and they would still differ. The same code can't differ.
 
 **Consequences.** The first opening downloads about 5 MB. Google's reader of receipts exists only for phones, so here a receipt is attached but not read, and other apps can't share receipts to it. An iPhone always writes the clock in white over an installed app, so light pages get a dark strip behind it there. Deploying needs Flutter on the computer that does it. A page that stays open during an update may have to be opened again before it can show a PDF.
+
+<a id="adr-052"></a>
+## ADR-052: New books ask one question, and the rest waits
+
+2027-01-02 · Accepted · Changes the setup in [ADR-048](#adr-048)
+
+**Decision.**
+- New books ask only where the money is kept. Each place is added together with what is in it, which can be left empty. Then the books open. "Set up the rest now" goes on with everything else, for those who want it.
+- The other steps wait on the overview. Opening one shows that step alone and leads back.
+- Where several things can be added, the page lists what was added first, under "Added". Tiles that were used make way: places are hidden behind "Add another place", and a salary or rent that is already recorded isn't offered again. The button to go on says "That's all".
+- The budget step no longer asks for an income. It asks for the most someone wants to spend in a month. They fill in the categories they know, such as the rent, and the server shares out only the rest (`GET /entities/{id}/budgets/suggestion`). It goes by what was spent in the three full months before, and by common shares while there is nothing to go by. The app says which of the two it was, and calls the second a rough guess.
+- A sign-in that can't be finished leads back to the app or website it began in, not to a page of the sign-in library. In a browser, the phone app only closes when Back is used twice.
+
+**Why.** The first person outside the team to try the app gave up half-way through the setup. They entered made-up amounts, because they first wanted to see whether they trust the app. After adding a bank they read "Bank account" as a request to add the one they had just added. They were asked for their income twice, and the shares left out snacks. Going back from the app led to Google's page, which used the same code a second time and ended on an error.
+
+**Consequences.** Most books start without balances, a budget or regular payments, and the overview has to win people over to add them. The common shares are still a guess. They only help until there is a month of real spending.

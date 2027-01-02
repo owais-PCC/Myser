@@ -2,7 +2,7 @@
 // signs in with Google or Apple as on the web, and the browser hands the app a code that works once.
 // The app proves with a secret only it knows (PKCE) that the code was meant for it.
 import { Hono } from 'hono';
-import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
+import { deleteCookie, getCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { authFor } from './auth.ts';
 import type { Env } from './env.ts';
@@ -43,6 +43,10 @@ export const appSignIn = new Hono<{ Bindings: Env }>()
     await setSignedCookie(c, COOKIE, `${challenge}.${Date.now()}`, c.env.BETTER_AUTH_SECRET!, { path: '/auth/app', httpOnly: true, secure: c.env.API_ORIGIN.startsWith('https'), sameSite: 'Lax', maxAge: MINUTES * 60 });
     return c.redirect(response.url);
   })
+
+  // Where a sign-in ends that can't be finished. Mostly someone went back to Google's page, which sends a code that was
+  // used before. They are often signed in already, so they go on to the app or website they came from, which knows.
+  .get('/trouble', (c) => c.redirect(`${c.env.WEB_ORIGIN}${getCookie(c, 'myserly.from') === 'app' ? '/app/' : '/open'}?error=${encodeURIComponent(c.req.query('error') ?? 'unknown')}`))
 
   .get('/done', async (c) => {
     const [challenge, started] = ((await getSignedCookie(c, c.env.BETTER_AUTH_SECRET!, COOKIE)) || '').split('.');

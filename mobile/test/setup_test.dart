@@ -44,30 +44,50 @@ void main() {
     expect(find.text('Business'), findsNothing);
     await tap(tester, find.text('Continue'));
 
+    // New books only ask this one thing.
     expect(find.text('Where do you keep your money?'), findsOneWidget);
     expect(find.text('Skip for now'), findsOneWidget);
     await tap(tester, find.text('Bank account'));
     await tap(tester, find.text('Meezan Bank'));
+    await tester.enterText(field('How much is in it now?'), '120000');
+    await tap(tester, find.text('Add'));
     expect(sent(fake, 'POST', '/accounts').single, {'type': 'asset', 'subtype': 'bank', 'name': 'Meezan Bank', 'currency': 'PKR'});
+    expect(fake.confirmed, {'Meezan Bank': 12000000});
+
+    // It says that the bank is added, and no longer looks as if one were missing.
+    expect(find.text('Added (2)'), findsOneWidget);
+    expect(find.text('Rs 120,000'), findsOneWidget);
+    expect(find.text('Choose your bank or type its name'), findsNothing);
+    expect(find.text('Skip for now'), findsNothing);
+    await tap(tester, find.text('Add another place'));
+    expect(find.text('Another bank account'), findsOneWidget);
     await tap(tester, find.text('Mobile wallet'));
     await tester.enterText(field('Or type a name'), 'UPaisa');
     await tap(tester, find.text('Add'));
-    expect(find.text('UPaisa'), findsOneWidget);
-    await tap(tester, find.text('Continue'));
+    expect(find.text('Added (3)'), findsOneWidget);
+    expect(fake.confirmed, hasLength(1));
+    await tap(tester, find.text('Cash'));
+    await tester.enterText(field('How much is in it now?'), '5000');
+    await tap(tester, find.text('Save'));
+    expect(fake.confirmed['Cash'], 500000);
+    await tap(tester, find.text('That’s all'));
 
-    expect(find.textContaining('the amount you currently have'), findsOneWidget);
-    await tester.enterText(field('Cash'), '5000');
-    await tester.pump();
-    expect(find.text('Rs 5,000'), findsOneWidget);
-    await tap(tester, find.text('Save and continue'));
-    expect(sent(fake, 'POST', '/accounts/Cash/balance').single['balance_minor'], 500000);
+    expect(find.text('You’re ready'), findsOneWidget);
+    await tap(tester, find.text('Set up the rest now'));
 
-    await tester.enterText(field('What comes in each month?'), '100000');
+    await tester.enterText(field('The most you want to spend in a month'), '80000');
     await tester.pump();
-    await tap(tester, find.text('Suggest a budget'));
-    expect(tester.widget<TextField>(field('Limit for the whole month')).controller!.text, '80000');
+    await tap(tester, find.text('Also set limits by category'));
     expect(field('Private'), findsNothing);
+    await tap(tester, find.text('Share out Rs 80,000'));
+    expect(tester.widget<TextField>(field('Food')).controller!.text, '15000');
+    expect(find.textContaining('only a rough guess'), findsOneWidget);
     await tester.ensureVisible(field('Food'));
+    await tester.enterText(field('Food'), '20000');
+    await tester.pump();
+    // What the person decided is left alone.
+    await tap(tester, find.text('Share out Rs 60,000'));
+    expect(fake.requests.lastWhere((r) => r.url.path.endsWith('/suggestion')).url.queryParameters, {'amount_minor': '6000000', 'without': 'Food'});
     await tester.enterText(field('Food'), '20000');
     await tap(tester, find.text('Save and continue'));
     final budgets = sent(fake, 'PUT', '/budgets');
@@ -88,21 +108,51 @@ void main() {
     await tap(tester, find.text('Skip for now'));
 
     expect(find.text('Record your first expense'), findsOneWidget);
+    expect(find.text('Add income'), findsNothing);
     await tap(tester, find.text('Skip for now'));
+    expect(find.text('Set up the rest now'), findsNothing);
     await tap(tester, find.text('Open my books'));
     expect(find.text('Finish your setup'), findsOneWidget);
   });
 
-  testWidgets('what was skipped stays on the overview, and can be opened or hidden', (tester) async {
-    final fake = Fake(setup: _steps)..finished.addAll(['accounts', 'balances']);
+  testWidgets('new books open after one question', (tester) async {
+    final fake = Fake(books: false, setup: _steps);
     await open(tester, fake);
+    await tap(tester, find.text('Continue'));
+    await tap(tester, find.text('Skip for now'));
+    await tap(tester, find.text('Open my books'));
+    expect(find.text('Finish your setup'), findsOneWidget);
     expect(find.text('Say how much is in each'), findsNothing);
+  });
+
+  testWidgets('what repeats already isn’t asked for again', (tester) async {
+    final fake = Fake(setup: _steps)
+      ..finished.addAll(['accounts', 'balances', 'budget', 'people'])
+      ..rules.add({
+        'id': 'R', 'frequency': 'monthly', 'interval': 1, 'start_date': '2026-10-01', 'end_date': null, 'auto_post': true, 'paused': false, 'next_date': '2026-11-01', 'waiting': <Object?>[],
+        'transaction': {'kind': 'income', 'account_id': 'Cash', 'payee': 'My job', 'splits': [{'category_id': 'Salary', 'amount_minor': 9000000}]},
+      });
+    await open(tester, fake);
+    await tap(tester, find.text('Add regular payments'));
+    expect(find.text('Added (1)'), findsOneWidget);
+    expect(find.text('My job'), findsOneWidget);
+    expect(find.text('What you are paid'), findsNothing);
+    expect(find.text('Another payment that repeats?'), findsOneWidget);
+    await tap(tester, find.text('That’s all'));
+    expect(find.text('Finish your setup'), findsOneWidget);
+  });
+
+  testWidgets('what was skipped stays on the overview, and is opened one at a time or hidden', (tester) async {
+    final fake = Fake(setup: _steps)..finished.add('accounts');
+    await open(tester, fake);
+    await tap(tester, find.text('Say how much is in each'));
+    expect(find.text('Where do you keep your money?'), findsOneWidget);
+    await tap(tester, find.byTooltip('Do this later'));
     await tap(tester, find.text('Set a budget'));
     expect(find.text('Do you want to set a budget?'), findsOneWidget);
-    // Back first goes to the step before.
-    await tap(tester, find.byTooltip('Back'));
-    expect(find.text('How much is in each right now?'), findsOneWidget);
-    await tap(tester, find.byTooltip('Do this later'));
+    // Nothing follows.
+    await tap(tester, find.text('Skip for now'));
+    expect(find.text('Finish your setup'), findsOneWidget);
     await tap(tester, find.text('Hide'));
     expect(fake.requests.any((r) => r.method == 'POST' && r.url.path.endsWith('/setup/close')), isTrue);
   });
@@ -188,8 +238,10 @@ void main() {
       await tap(tester, find.text('Credit card', skipOffstage: false));
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      for (var i = 0; i < 7; i++) {
-        final more = find.text('Set amounts by category', skipOffstage: false);
+      await tap(tester, find.text('Skip for now'));
+      await tap(tester, find.text('Set up the rest now', skipOffstage: false));
+      for (var i = 0; i < 5; i++) {
+        final more = find.text('Also set limits by category', skipOffstage: false);
         if (more.evaluate().isNotEmpty) await tap(tester, more);
         await tap(tester, find.text('Skip for now'));
       }

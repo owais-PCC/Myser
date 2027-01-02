@@ -109,7 +109,7 @@ export function InviteDialog({ again, choice = 'bookkeeper', onClose }: { /** So
   const made = create.data;
 
   if (made) {
-    const share = { title: `Join ${entity.name} on Myserly`, url: made.url };
+    const share = { title: `Join ${entity.name} on Myserly`, text: `Join “${entity.name}” on Myserly, and we keep track of our money together:`, url: made.url };
     return (
       <Dialog title={made.emailed ? 'Invitation sent' : 'Send this link'} onClose={onClose} className="sm:max-w-md">
         <div className="grid gap-4 text-sm">
@@ -129,7 +129,7 @@ export function InviteDialog({ again, choice = 'bookkeeper', onClose }: { /** So
     <Dialog title={oldEmail ? 'New invite link' : 'Invite someone'} onClose={onClose} className="sm:max-w-md">
       <form noValidate className="grid gap-4" onSubmit={(e) => { e.preventDefault(); setChecked(true); if (!bad) create.mutate(undefined); }}>
         <Input label="Email" type="email" value={email} maxLength={254} autoComplete="off" autoFocus={!oldEmail} readOnly={oldEmail !== ''} onChange={(e) => setEmail(e.target.value)}
-          error={checked && bad ? 'Enter an email address' : null} hint={oldEmail ? 'The earlier link will stop working.' : 'They get an email with a link to join. Use the address of the Google account they sign in with.'} />
+          error={checked && bad ? 'Enter an email address' : null} hint={oldEmail ? 'The earlier link will stop working.' : 'Use the address of the Google account they sign in with. Next, you get a link to send them.'} />
         <RoleSelect value={role} roles={['admin', 'bookkeeper', 'own', 'viewer']} onChange={setRole} />
         <FormError error={create.error} />
         <Button type="submit" busy={create.isPending} className="justify-self-end">{oldEmail ? 'Make a new link' : 'Invite'}</Button>

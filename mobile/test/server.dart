@@ -45,6 +45,10 @@ class Fake {
   int? fail;
   bool offline = false, emails = true;
   final finished = <String>{};
+  final rules = <Map<String, Object?>>[];
+
+  /// What was said to be in each account.
+  final confirmed = <String, int>{};
   int? budget;
 
   /// What another test's server answers instead.
@@ -67,17 +71,17 @@ class Fake {
       ('POST', '/entities') => () { books = true; return entity; }(),
       ('GET', '/setup') => {'closed': false, 'steps': [for (final s in setup) {'id': s, 'done': finished.contains(s)}]},
       ('POST', '/setup/close') => '',
-      ('GET', '/budgets/suggestion') => {'total_minor': int.parse(r.url.queryParameters['income_minor']!) * 8 ~/ 10, 'categories': [{'account_id': 'Food', 'amount_minor': 1500000}]},
+      ('GET', '/budgets/suggestion') => {'total_minor': int.parse(r.url.queryParameters['amount_minor']!), 'based_on': 'common', 'categories': [{'account_id': 'Food', 'amount_minor': 1500000}]},
       ('GET', '/invites') => {'data': <Object?>[]},
       ('POST', '/invites') => {'invite': {'id': id, 'email': sent('email'), 'role': sent('role'), 'sees': sent('sees') ?? 'all', 'expires_at': '2099-01-01T00:00:00Z', 'created_at': '2026-10-01T00:00:00Z'}, 'url': 'https://example.com/invite#x', 'emailed': emails},
-      ('POST', '/accounts/Cash/balance') => account('Cash', 'asset'),
-      ('GET', '/accounts') => {'data': [account('Cash', 'asset', balance: 500000), if (setup.isEmpty) account('Dollars', 'asset', currency: 'USD'), account('Food', 'expense'), account('Salary', 'income'), account('Private', 'expense', system: true), ...added]},
+      ('POST', final p) when p.startsWith('/accounts/') && p.endsWith('/balance') => () { confirmed[Uri.decodeComponent(p.split('/')[2])] = sent('balance_minor')! as int; return account('Cash', 'asset'); }(),
+      ('GET', '/accounts') => {'data': [for (final a in [account('Cash', 'asset', balance: 500000), if (setup.isEmpty) account('Dollars', 'asset', currency: 'USD'), account('Food', 'expense'), account('Salary', 'income'), account('Private', 'expense', system: true), ...added]) {...a, if (confirmed[a['name']] case final minor?) ...{'balance_minor': minor, 'balance_confirmed_at': '2026-10-01T00:00:00Z'}}]},
       ('POST', '/accounts') => () { added.add(account(sent('name')! as String, sent('type')! as String, subtype: sent('subtype') as String?)); return added.last; }(),
       ('GET', '/summary') => {'from': '2026-10-01', 'to': '2026-10-31', 'income_minor': 9000000, 'spending_minor': 45000, 'saved_minor': 8955000, 'net_worth_minor': 500000, 'categories': [{'account_id': 'Food', 'type': 'expense', 'amount_minor': 45000}], 'months': <Object?>[]},
       ('GET', '/budgets') => {'month': '2026-10', 'spending_minor': 45000, 'overall': budget == null ? null : {'from_month': '2026-10', 'budget_minor': budget, 'spent_minor': 45000, 'remaining_minor': budget! - 45000}, 'categories': <Object?>[], 'categories_budget_minor': 0, 'unbudgeted_spending_minor': 45000},
       ('PUT', '/budgets') => () { budget = (jsonDecode(r.body) as Map)['amount_minor'] as int?; return {'month': '2026-10', 'spending_minor': 45000, 'overall': null, 'categories': <Object?>[], 'categories_budget_minor': 0, 'unbudgeted_spending_minor': 45000}; }(),
       ('GET', '/members') => {'data': [for (final name in members) {'user_id': name == members.first ? 'u' : name, 'name': name, 'email': 'a@example.com', 'role': 'owner', 'sees': 'all', 'created_at': '2026-10-01T00:00:00Z'}]},
-      ('GET', '/recurring') => {'data': <Object?>[]},
+      ('GET', '/recurring') => {'data': rules},
       ('GET', '/reports/income-and-spending') => (jsonDecode(File('test/recorded.json').readAsStringSync()) as Map).entries.firstWhere((e) => (e.key as String).endsWith('income-and-spending')).value as Object,
       ('POST', '/receipts') => {'id': 'R${requests.length}', 'sha256': 'a' * 64, 'size_bytes': 9, 'mime_type': 'image/jpeg', 'file_name': 'receipt.jpg', 'duplicate_of_id': null, 'created_at': '2026-10-01T00:00:00Z'},
       ('POST', '/transfers') => transaction('Moved', kind: 'transfer', direction: 'none'),

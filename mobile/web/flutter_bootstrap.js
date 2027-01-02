@@ -56,7 +56,7 @@
   if ((iphone || android) && !installed && !remembered()) {
     // WhatsApp, Facebook and others open links inside themselves.
     const inside = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/.test(agent) || (iphone && !/Safari\//.test(agent));
-    install.querySelector(`[data-for=${inside ? 'inside' : iphone ? 'iphone' : 'android'}]`).hidden = false;
+    for (const part of install.querySelectorAll(`[data-for=${inside ? 'inside' : iphone ? 'iphone' : 'android'}]`)) part.hidden = false;
     install.querySelector('[data-browser]').textContent = iphone ? 'Safari' : 'Chrome';
     install.hidden = false;
   } else open();

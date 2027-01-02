@@ -179,7 +179,8 @@ export const api = {
   /** Repeating this changes nothing, so it needs no key. */
   setBudget: (id: string, body: BudgetInput): Promise<Budgets> => write('PUT', `/entities/${id}/budgets`, body),
 
-  suggestBudget: (id: string, income: number, signal?: AbortSignal): Promise<S['BudgetSuggestion']> => get(`/entities/${id}/budgets/suggestion${query({ income_minor: income })}`, signal),
+  /** Shares an amount out among the categories that aren't decided yet. */
+  suggestBudget: (id: string, amount: number, without: string[]): Promise<S['BudgetSuggestion']> => get(`/entities/${id}/budgets/suggestion${query({ amount_minor: amount, without: without.join(',') || undefined })}`),
 
   recurring: async (id: string, signal?: AbortSignal): Promise<RecurringRule[]> => (await get(`/entities/${id}/recurring`, signal)).data,
   createRecurring: (id: string, body: RecurringInput, key: string): Promise<RecurringRule> => write('POST', `/entities/${id}/recurring`, body, key),
@@ -257,6 +258,8 @@ export const session = {
   /** Sends the browser to Google or Apple, which returns to `/open`. */
   async signInWith(provider: string) {
     const { url } = await auth('/sign-in/social', { provider, callbackURL: `${location.origin}/open`, errorCallbackURL: `${location.origin}/signin` });
+    // Where to return if it can't be finished (see the API's app-sign-in.ts).
+    document.cookie = 'myserly.from=web; path=/auth; max-age=86400; samesite=lax';
     location.assign(url);
   },
   signIn: (email: string, password: string) => auth('/sign-in/email', { email, password }),

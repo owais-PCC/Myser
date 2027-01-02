@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../browser.dart';
 import '../connection.dart';
 import '../data.dart';
 import '../forms.dart';
@@ -60,6 +61,7 @@ class MoreTab extends ConsumerWidget {
               ListTile(leading: const Icon(Icons.add), title: const Text('New books'), onTap: () => openPage<void>(context, const NewBooksScreen(first: false))),
             ]),
             Section(title: me?.email ?? 'You', order: 4, children: [
+              if (canInstall) const ListTile(leading: Icon(Icons.add_to_home_screen_rounded), title: Text('Put Myserly on your home screen'), onTap: showInstall),
               ListTile(leading: const Icon(Icons.logout), title: const Text('Sign out'), onTap: ref.read(sessionProvider.notifier).signOut),
             ]),
           ]),

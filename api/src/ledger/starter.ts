@@ -50,7 +50,7 @@ export const BUSINESS_CATEGORIES = [
   { type: 'expense', name: 'Other', color: '#B2BEC3', icon: '📁' },
 ] as const;
 
-/** What a first budget suggests for each starter category, in percent of the monthly income. Together 80. */
+/** How a budget is shared out while there is no spending to go by. Together 100. */
 export const BUDGET_SHARES: Record<string, number> = {
-  Rent: 25, Groceries: 15, Utilities: 8, Education: 5, Transport: 4, Fuel: 4, Health: 4, 'Eating Out': 4, Household: 3, Clothes: 3, Charity: 3, Entertainment: 2,
+  Rent: 27, Groceries: 18, Food: 4, 'Eating Out': 5, Snacks: 3, Utilities: 9, Education: 6, Fuel: 4, Transport: 4, Health: 4, Household: 3, Clothes: 3, 'Self Care': 2, Entertainment: 2, Subscriptions: 2, Charity: 2, Gifts: 1, Other: 1,
 };

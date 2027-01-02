@@ -23,7 +23,7 @@ Open **Settings** and find **Members**.
 
 {{shot web-invite-link | The link to join.}}
 
-They get an email with a link to join. If Myserly couldn't send it, the window is called **Send this link**: then copy the link and send it yourself, by WhatsApp for example. The link works once, only for that email address, and for seven days. If it runs out, choose **New link**.
+You now see a link for them. Copy it, or choose **Share**, and send it to them, by WhatsApp for example. If the window is called **Invitation sent**, Myserly has emailed it to them as well. The link works once, only for that email address, and for seven days. If it runs out, choose **New link**.
 
 They open the link, sign in with Google, and join.
 

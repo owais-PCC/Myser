@@ -18,7 +18,9 @@ export const STEPS: Record<SetupStep, { label: string; icon: typeof Store }> = {
 export function SetupList({ setup }: { setup: Setup }) {
   const { entity } = useBooks();
   const hide = useWrite(entity.id, () => api.closeSetup(entity.id), () => toast.success('Hidden. You can still do all of it from the menu.'));
-  const left = setup.steps.filter((s) => !s.done);
+  // Places and what is in them are on the same page.
+  const open = setup.steps.filter((s) => !s.done);
+  const left = open.filter((s) => s.id !== 'balances' || !open.some((o) => o.id === 'accounts'));
   if (setup.closed || !left.length) return null;
   const items = left.slice(0, 3).map((s) => ({ ...STEPS[s.id], to: s.id }));
   if (left.length > 3) items.push({ label: `And ${left.length - 3} more`, icon: Ellipsis, to: left[3]!.id });

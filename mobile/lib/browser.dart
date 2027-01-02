@@ -16,6 +16,12 @@ void leaveFor(String url) => browser.leaveFor(url);
 /// Why Google or the server sent the person back without signing them in. Only the first time it's asked.
 String? takeSignInError() => browser.takeSignInError();
 
+/// Whether someone uses a phone's browser and could have the app on the home screen instead.
+bool get canInstall => kIsWeb && !browser.installed && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
+
+/// Shows again how to put the app on the home screen.
+void showInstall() => browser.showInstall();
+
 /// An iPhone writes the time over the top of an installed app, always in white.
 bool get _whiteClock => browser.installed && defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -28,7 +34,7 @@ class BrowserBar extends StatefulWidget {
   State<BrowserBar> createState() => _BrowserBarState();
 }
 
-class _BrowserBarState extends State<BrowserBar> {
+class _BrowserBarState extends State<BrowserBar> with WidgetsBindingObserver {
   static const _forest = Color(0xff0b4a38);
   bool? _onLight;
   Color? _painted;
@@ -37,6 +43,27 @@ class _BrowserBarState extends State<BrowserBar> {
   void initState() {
     super.initState();
     SchedulerBinding.instance.addPersistentFrameCallback(_look);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  DateTime? _asked;
+
+  /// Only asked when no page used the Back button itself. In a browser it is easily touched and would close the app, so once isn't enough.
+  @override
+  Future<bool> didPopRoute() async {
+    final now = DateTime.now();
+    if (_asked != null && now.difference(_asked!) < const Duration(seconds: 4)) return false;
+    _asked = now;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Go back once more to leave Myserly'), duration: Duration(seconds: 4)));
+    return true;
   }
 
   /// Pages already say whether dark or light signs suit them. Flutter passes that on just after a frame.

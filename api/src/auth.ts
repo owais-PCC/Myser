@@ -34,6 +34,7 @@ function createAuth(env: Env) {
     disabledPaths: ['/one-time-token/generate', '/one-time-token/verify'],
     advanced: { cookiePrefix: 'myser', ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
     telemetry: { enabled: false },
+    onAPIError: { errorURL: `${env.API_ORIGIN}/auth/app/trouble` },
   });
 }
 

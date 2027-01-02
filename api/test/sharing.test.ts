@@ -61,7 +61,7 @@ describe('someone who only sees their own entries', () => {
     const b = await openBooks(me, { kind: 'business' , name: 'Shop' }).catch(() => null);
     const { id } = b?.entity ?? (await me.ok('GET', '/me')).entities[0];
     await join(me, `/entities/${id}`, kid, { sees: 'own' });
-    const open = ['getEntity', 'listMembers', 'removeMember', 'listAccounts', 'getAccount', 'getSummary', 'getBudgets', 'suggestBudget', 'listTransactions', 'createTransaction', 'getTransaction',
+    const open = ['getEntity', 'listMembers', 'removeMember', 'listAccounts', 'getAccount', 'getSummary', 'getBudgets', 'listTransactions', 'createTransaction', 'getTransaction',
       'updateTransactionDetails', 'voidTransaction', 'replaceTransaction', 'uploadReceipt', 'getReceipt', 'getReceiptContent', 'downloadReceipt'];
     const inside = operations.filter((o) => o.path.startsWith('/entities/{entityId}') && !open.includes(o.id));
     expect(inside.length).toBeGreaterThan(50);
@@ -173,18 +173,39 @@ describe('setting up', () => {
     expect((await me.ok('GET', `${b.at}/setup`)).closed).toBe(true);
     const shop = await me.ok('POST', '/entities', { kind: 'business', name: 'Shop', country: 'PK', base_currency: 'PKR', timezone: 'Asia/Karachi' });
     expect(await steps(me, `/entities/${shop.id}`)).toHaveProperty('invoice_details', false);
-    expect(await me.ok('GET', `/entities/${shop.id}/budgets/suggestion?income_minor=100000`)).toEqual({ total_minor: 0, categories: [] });
+    expect(await me.ok('GET', `/entities/${shop.id}/budgets/suggestion?income_minor=100000`)).toEqual({ total_minor: 0, based_on: 'common', categories: [] });
   });
 
-  test('a first budget leaves a fifth, in round amounts', async () => {
+  test('a first budget goes by common shares, and later by what was spent', async () => {
     const me = await w.signUp();
     const b = await openBooks(me);
-    const s = await me.ok('GET', `${b.at}/budgets/suggestion?income_minor=10000000`);
-    expect(s.total_minor).toBe(8_000_000);
-    expect(s.categories.find((c: any) => c.account_id === b.id('Rent')).amount_minor).toBe(2_500_000);
-    const odd = await me.ok('GET', `${b.at}/budgets/suggestion?income_minor=9876543`);
-    expect(odd.categories.find((c: any) => c.account_id === b.id('Rent')).amount_minor).toBe(2_400_000);
-    expect(await code(me, 'GET', `${b.at}/budgets/suggestion?income_minor=0`)).toBe('invalid');
+    const ask = (q: string) => me.ok('GET', `${b.at}/budgets/suggestion?${q}`);
+    const of = (s: any, name: string) => s.categories.find((c: any) => c.account_id === b.id(name))?.amount_minor;
+    const first = await ask('amount_minor=8000000');
+    expect(first).toMatchObject({ based_on: 'common' });
+    expect(first.total_minor).toBeGreaterThan(7_500_000);
+    expect(first.total_minor).toBeLessThanOrEqual(8_000_000);
+    // Everything people eat has a share.
+    for (const name of ['Food', 'Groceries', 'Eating Out', 'Snacks']) expect(of(first, name), name).toBeGreaterThan(0);
+    expect(of(first, 'Rent')).toBe(2_100_000);
+    expect((await ask('amount_minor=7654321')).total_minor).toBeLessThanOrEqual(7_654_321);
+    // What is decided gets nothing, and the others share everything.
+    const rest = await ask(`amount_minor=5000000&without=${b.id('Rent')},${b.id('Snacks')}`);
+    expect([of(rest, 'Rent'), of(rest, 'Snacks')]).toEqual([undefined, undefined]);
+    expect(rest.total_minor).toBeGreaterThan(4_500_000);
+    // The first phone apps send what comes in.
+    expect((await ask('income_minor=10000000')).total_minor).toBe(first.total_minor);
+    for (const q of ['amount_minor=0', '', 'amount_minor=5&income_minor=5']) expect(await code(me, 'GET', `${b.at}/budgets/suggestion?${q}`), q).toBe('invalid');
+
+    const today = new Date();
+    const before = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 15)).toISOString().slice(0, 10);
+    const buy = (name: string, amount: number, date = before) => me.ok('POST', `${b.at}/transactions`, { kind: 'expense', date, account_id: b.cash, splits: [{ category_id: b.id(name), amount_minor: amount }] });
+    await buy('Snacks', 300_000);
+    await buy('Fuel', 100_000);
+    await buy('Travel', 900_000, '2020-01-15');
+    const real = await ask('amount_minor=1000000');
+    expect(real).toMatchObject({ based_on: 'spending', total_minor: 1_000_000 });
+    expect([of(real, 'Snacks'), of(real, 'Fuel'), of(real, 'Travel'), of(real, 'Rent')]).toEqual([750_000, 250_000, undefined, undefined]);
   });
 });
 
