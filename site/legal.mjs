@@ -21,6 +21,7 @@ export const LEGAL = [
 )}
 <h2>What stays on your phone or computer</h2>${list(
   'The Android app reads the text on a receipt on the phone itself. The picture is only sent to us when you attach it. The part that reads the text comes from Google and may send Google technical information about how it runs, but not the picture or its text.',
+  'A receipt you share to the Android app from another app waits on the phone until you record it or remove it. Signing out leaves it there. Deleting your login in the app, or the app itself, removes it.',
   'Your browser reads Excel, CSV and PDF statements. We store the lines, not the file.',
   'We use one cookie, which keeps you signed in. Your browser also remembers small choices, such as the books you opened last.',
 )}

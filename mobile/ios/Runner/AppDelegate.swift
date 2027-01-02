@@ -17,7 +17,8 @@ import Vision
     channel.setMethodCallHandler { call, result in
       switch call.method {
       // Sharing to the app needs an extension of its own on iPhone, which isn't made yet.
-      case "shared": result(nil)
+      case "shared": result([String]())
+      case "forget": result(nil)
       case "read": self.read(call.arguments as? String ?? "", result)
       default: result(FlutterMethodNotImplemented)
       }

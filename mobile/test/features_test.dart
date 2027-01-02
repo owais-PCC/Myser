@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart' hide Fake;
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:myserly/screens/document.dart';
 import 'package:myserly/api/myser_api.dart' hide Problem;
+import 'package:myserly/dates.dart';
 import 'package:myserly/main.dart';
 import 'package:myserly/paper.dart';
 import 'package:myserly/screens/add.dart';
@@ -26,6 +28,21 @@ Future<void> edit(WidgetTester tester, Fake fake) async {
   await tester.pumpAndSettle();
   await tap(tester, find.text('Bakery').last);
   await tap(tester, find.text('Edit'));
+}
+
+/// Counts the income saved, in the month it is for.
+class Live extends Fake {
+  int income = 0;
+
+  @override
+  http.Response? instead(http.Request r) {
+    if (r.method == 'POST' && r.url.path.endsWith('/transactions')) {
+      income += (((jsonDecode(r.body) as Map)['splits'] as List).first as Map)['amount_minor'] as int;
+    }
+    if (!r.url.path.endsWith('/summary')) return null;
+    final now = r.url.queryParameters['from']!.startsWith(today().substring(0, 7));
+    return http.Response(jsonEncode({'from': r.url.queryParameters['from'], 'to': r.url.queryParameters['to'], 'income_minor': now ? income : 0, 'spending_minor': 0, 'saved_minor': 0, 'net_worth_minor': 0, 'categories': <Object?>[], 'months': <Object?>[]}), 200);
+  }
 }
 
 const receipt = [
@@ -104,12 +121,68 @@ void main() {
     expect(body['receipt_ids'], hasLength(1));
   });
 
-  testWidgets('a receipt shared from another app opens a new expense', (tester) async {
+  testWidgets('shared receipts are asked about one after the other, with what paid for them', (tester) async {
     final fake = Fake();
-    await open(tester, fake, phone: const FakePhone(share: true));
+    final phone = FakePhone(words: receipt, waiting: ['1', '2']);
+    await open(tester, fake, phone: phone);
     expect(find.byType(AddScreen), findsOneWidget);
-    expect(find.text('receipt.jpg'), findsOneWidget);
-    expect(fake.requests.where((r) => r.url.path.endsWith('/receipts')), hasLength(1));
+    await tap(tester, find.text('Food'));
+    await tap(tester, find.text('Save'));
+    expect(find.text('Choose what it was paid from'), findsOneWidget);
+    expect(phone.waiting, ['1', '2']);
+    await tap(tester, find.widgetWithText(ChoiceChip, 'Cash'));
+    await tap(tester, find.text('Save'));
+    final body = jsonDecode(fake.requests.lastWhere((r) => r.url.path.endsWith('/transactions') && r.method == 'POST').body) as Map<String, Object?>;
+    expect(body, containsPair('account_id', 'Cash'));
+    expect(body['receipt_ids'], hasLength(1));
+    expect(phone.waiting, ['2']);
+
+    // The next one is closed without saving, and stays.
+    expect(find.byType(AddScreen), findsOneWidget);
+    await tap(tester, find.byType(CloseButton));
+    expect(find.byType(AddScreen), findsNothing);
+    await tap(tester, find.text('1 receipt to check'));
+    await tap(tester, find.text('Tap to check and save'));
+    expect(find.byType(AddScreen), findsOneWidget);
+    await tap(tester, find.byType(CloseButton));
+    await tap(tester, find.byTooltip('Remove receipt 1'));
+    await tap(tester, find.text('Remove'));
+    expect(phone.waiting, isEmpty);
+    expect(find.text('All checked'), findsOneWidget);
+  });
+
+  testWidgets('income shows on the overview as soon as it is saved, also after looking at another month', (tester) async {
+    final fake = Live();
+    await open(tester, fake, motion: true);
+    expect(find.text('Nothing came in yet'), findsOneWidget);
+    await tester.tap(dock('Add'));
+    await wait(tester);
+    await tester.tap(find.text('Income'));
+    await wait(tester);
+    await tester.tap(find.text('Salary'));
+    await type(tester, '5000');
+    await tester.tap(find.text('Save'));
+    await wait(tester, 3000);
+    expect(find.text('of Rs 5,000 that came in'), findsOneWidget);
+    await tester.tap(find.byTooltip('Previous month'));
+    await wait(tester);
+    expect(find.textContaining('Nothing came in during '), findsOneWidget);
+    await tester.tap(find.byTooltip('Next month'));
+    await wait(tester);
+    expect(find.text('of Rs 5,000 that came in'), findsOneWidget);
+  });
+
+  testWidgets('a bank is added while adding an expense, and then used', (tester) async {
+    final fake = Fake();
+    await open(tester, fake);
+    await tap(tester, dock('Add'));
+    final add = find.widgetWithText(ActionChip, 'Add account');
+    await tester.ensureVisible(add);
+    await tap(tester, add);
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Corner Bank');
+    await tap(tester, find.text('Save').last);
+    expect(sent(fake, 'POST'), containsPair('subtype', 'bank'));
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Corner Bank')).selected, isTrue);
   });
 
   testWidgets('a monthly limit shows what is left', (tester) async {

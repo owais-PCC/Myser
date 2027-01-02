@@ -60,12 +60,13 @@ const SYSTEM_KINDS: Record<string, string> = { receivable: 'Unpaid invoices', pa
 export const kindLabel = (a: Account) => SYSTEM_KINDS[a.subtype] ?? MONEY_KINDS.find((k) => k.value === `${a.type}/${a.subtype}`)?.label ?? 'Account';
 
 /** Adds or edits an account, or a category when `category` is given. */
-export function AccountDialog({ account, category, onClose }: { account?: Account; category?: 'expense' | 'income'; onClose: () => void }) {
+export function AccountDialog({ account, category, currency: wanted, onAdded, onClose }:
+  { account?: Account; category?: 'expense' | 'income'; currency?: string; onAdded?: (account: Account) => void; onClose: () => void }) {
   const { entity } = useBooks();
   const [name, setName] = useState(account?.name ?? '');
   const [icon, setIcon] = useState(account?.icon ?? '');
   const [kind, setKind] = useState('asset/bank');
-  const [currency, setCurrency] = useState(entity.base_currency);
+  const [currency, setCurrency] = useState(wanted ?? entity.base_currency);
   const [deductible, setDeductible] = useState(account?.deductible ?? false);
   const [missing, setMissing] = useState(false);
   const [key] = useState(newKey);
@@ -78,7 +79,10 @@ export function AccountDialog({ account, category, onClose }: { account?: Accoun
     if (account) return api.updateAccount(entity.id, account.id, category ? { name, icon: icon.trim() || null, ...tax } : { name });
     const [type, subtype] = (category ? [category, 'category'] : kind.split('/')) as [AccountCreate['type'], AccountCreate['subtype']];
     return api.createAccount(entity.id, category ? { type, subtype, name, icon: icon.trim() || undefined, ...tax } : { type, subtype, name, currency }, key);
-  }, done('Saved'));
+  }, (saved) => {
+    if (!account) onAdded?.(saved);
+    done('Saved')();
+  });
   const archive = useWrite(entity.id, () => api.updateAccount(entity.id, account!.id, { archived: !account!.archived }), done(account?.archived ? 'Restored' : 'Archived'));
   return (
     <Dialog title={`${account ? 'Edit' : 'Add'} ${category ? 'category' : 'account'}`} onClose={onClose} className="sm:max-w-md">

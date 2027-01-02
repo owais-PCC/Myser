@@ -21,7 +21,9 @@ Choose **Add account**, and fill in the form.
 2. Choose the **kind**: bank account, cash, mobile wallet, credit card, money I lent, money I borrowed, or something else you own or owe.
 3. Choose **Save**.
 
-On the phone: **More**, **Accounts**, **Add account**.
+On the phone: **Add a bank, card or wallet** on the overview, or **More**, **Accounts**, **Add account**.
+
+You can also add one while you record an expense, an income or a payment, right where you choose the account.
 
 ## Say how much is in it
 

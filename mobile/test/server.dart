@@ -37,6 +37,7 @@ class Fake {
   final bool books;
   final requests = <http.Request>[];
   final saved = [transaction('Bakery')];
+  final added = <Map<String, Object?>>[];
   int? fail;
   bool offline = false;
   int? budget;
@@ -56,7 +57,8 @@ class Fake {
     final entity = {'id': id, 'kind': 'personal', 'name': 'Home', 'country': 'PK', 'base_currency': 'PKR', 'timezone': 'Asia/Karachi', 'fiscal_year_start_month': 7, 'tax_registered': false, 'tax_number': null, 'invoice_details': null, 'locked_through': null, 'role': role, 'view_only': viewOnly, 'created_at': '2026-10-01T00:00:00Z'};
     final Object body = switch ((r.method, path)) {
       ('GET', '/me') => {'id': 'u', 'email': 'a@example.com', 'name': 'Ali Khan', 'plan': plan, 'entities': [if (books) entity]},
-      ('GET', '/accounts') => {'data': [account('Cash', 'asset', balance: 500000), account('Dollars', 'asset', currency: 'USD'), account('Food', 'expense'), account('Salary', 'income')]},
+      ('GET', '/accounts') => {'data': [account('Cash', 'asset', balance: 500000), account('Dollars', 'asset', currency: 'USD'), account('Food', 'expense'), account('Salary', 'income'), ...added]},
+      ('POST', '/accounts') => () { added.add(account((jsonDecode(r.body) as Map)['name'] as String, 'asset')); return added.last; }(),
       ('GET', '/summary') => {'from': '2026-10-01', 'to': '2026-10-31', 'income_minor': 9000000, 'spending_minor': 45000, 'saved_minor': 8955000, 'net_worth_minor': 500000, 'categories': [{'account_id': 'Food', 'type': 'expense', 'amount_minor': 45000}], 'months': <Object?>[]},
       ('GET', '/budgets') => {'month': '2026-10', 'spending_minor': 45000, 'overall': budget == null ? null : {'from_month': '2026-10', 'budget_minor': budget, 'spent_minor': 45000, 'remaining_minor': budget! - 45000}, 'categories': <Object?>[], 'categories_budget_minor': 0, 'unbudgeted_spending_minor': 45000},
       ('PUT', '/budgets') => () { budget = (jsonDecode(r.body) as Map)['amount_minor'] as int?; return {'month': '2026-10', 'spending_minor': 45000, 'overall': null, 'categories': <Object?>[], 'categories_budget_minor': 0, 'unbudgeted_spending_minor': 45000}; }(),
@@ -78,10 +80,12 @@ class Fake {
 
 /// A phone with a receipt to choose, and the text on it.
 class FakePhone extends Phone {
-  const FakePhone({this.words = const [], this.share = false, this.file = 'Date,Description,Amount'});
+  const FakePhone({this.words = const [], this.waiting = const [], this.file = 'Date,Description,Amount'});
   final String file;
   final List<Word> words;
-  final bool share;
+
+  /// Receipts shared from other apps.
+  final List<String> waiting;
   static final jpeg = Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0]);
   @override
   Future<XFile?> pick(ReceiptFrom from) async => XFile.fromData(jpeg, name: 'receipt.jpg', path: 'receipt.jpg');
@@ -90,7 +94,9 @@ class FakePhone extends Phone {
   @override
   Future<String> pdfWords(Uint8List pdf, String? password) async => password == 'secret' ? '{"pages":[]}' : throw const PasswordNeeded();
   @override
-  Future<XFile?> shared() async => share ? pick(ReceiptFrom.files) : null;
+  Future<List<XFile>> shared() async => [for (final name in waiting) XFile.fromData(jpeg, name: '$name.jpg', path: name)];
+  @override
+  Future<void> forget(XFile receipt) async => waiting.remove(receipt.path);
   @override
   Future<List<Word>> read(String path) async => words;
 }

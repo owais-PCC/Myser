@@ -18,10 +18,11 @@ function detectType(data: ArrayBuffer): string | undefined {
   return undefined;
 }
 
-/** The oldest other file in the same entity with the same content.
+/** The oldest other receipt in the same entity with the same content. One that was uploaded but never saved with an entry doesn't count.
  *  Written out, because Drizzle drops table names from columns in a single-table select. */
 const duplicateOf = sql<string | null>`(SELECT MIN(twin.id) FROM files twin
-  WHERE twin.entity_id = files.entity_id AND twin.sha256 = files.sha256 AND twin.id < files.id)`;
+  WHERE twin.entity_id = files.entity_id AND twin.sha256 = files.sha256 AND twin.id < files.id
+  AND EXISTS (SELECT 1 FROM attachments used WHERE used.file_id = twin.id))`;
 
 const receiptColumns = {
   id: files.id,

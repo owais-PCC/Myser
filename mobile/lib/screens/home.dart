@@ -35,6 +35,8 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   int _tab = 0;
+  /// Waiting receipts this has asked about since the app was opened. The overview still shows them.
+  final _asked = <String>{};
   late final _change = AnimationController(vsync: this, duration: const Duration(milliseconds: 380), value: 1);
   late final _shown = CurvedAnimation(parent: _change, curve: settle);
 
@@ -61,11 +63,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     unawaited(_shared());
   }
 
-  /// A receipt shared from another app starts a new expense.
+  /// Asks about the receipts shared from other apps, one after the other. Closing one leaves it for later.
   Future<void> _shared() async {
-    final receipt = await ref.read(phoneProvider).shared();
-    if (receipt == null || !mounted || !ref.read(entityProvider).canPost) return;
-    unawaited(Navigator.push(context, MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => AddScreen(receipt: receipt))));
+    ref.invalidate(waitingProvider);
+    while (mounted) {
+      final next = (await ref.read(waitingProvider.future)).where((r) => !_asked.contains(r.path)).firstOrNull;
+      // Never on top of something the person is in the middle of.
+      if (next == null || !mounted || !ref.read(entityProvider).canPost || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      _asked.add(next.path);
+      final saved = await checkReceipt(context, next);
+      if (!saved) return;
+    }
   }
 
   void _open(int tab) {

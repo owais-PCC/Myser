@@ -2858,7 +2858,7 @@ components:
         file_name: { type: string }
         mime_type: { type: string }
         size_bytes: { type: integer, format: int64 }
-        duplicate_of_id: { type: string, nullable: true, description: An earlier receipt with identical content. A warning only. }
+        duplicate_of_id: { type: string, nullable: true, description: An earlier receipt with identical content that was saved with an entry. A warning only. }
         created_at: { type: string, format: date-time }
 
     JournalLineInput:

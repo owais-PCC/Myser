@@ -15,9 +15,10 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "myserly/phone").setMethodCallHandler { call, result ->
             when (call.method) {
-                "shared" -> {
-                    result.success(ShareActivity.received)
-                    ShareActivity.received = null
+                "shared" -> result.success(ShareActivity.waiting(this))
+                "forget" -> {
+                    ShareActivity.forget(this, call.arguments as String)
+                    result.success(null)
                 }
                 "read" -> read(call.arguments as String, result)
                 else -> result.notImplemented()

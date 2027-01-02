@@ -80,7 +80,7 @@ void main() {
     await tester.tap(find.text('Income'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Salary'));
-    await tester.tap(find.widgetWithText(ActionChip, 'Cash'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Cash'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dollars'));
     await tester.pumpAndSettle();
@@ -112,6 +112,8 @@ void main() {
   testWidgets('a viewer cannot add or delete', (tester) async {
     await open(tester, Fake(role: 'viewer'));
     expect(dock('Add'), findsNothing);
+    await tester.ensureVisible(find.text('Bakery').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Bakery').first);
     await tester.pumpAndSettle();
     expect(find.text('Delete'), findsNothing);

@@ -44,15 +44,17 @@ class Phone {
   /// The words of a PDF, as the server takes them.
   Future<String> pdfWords(Uint8List pdf, String? password) => wordsOfPdf(pdf, password);
 
-  /// What was shared to the app from another one, once.
-  Future<XFile?> shared() async {
+  /// What was shared to the app from other ones and waits to be checked, oldest first.
+  Future<List<XFile>> shared() async {
     try {
-      final path = await _channel.invokeMethod<String>('shared');
-      return path == null ? null : XFile(path);
+      return [for (final path in await _channel.invokeListMethod<String>('shared') ?? <String>[]) XFile(path)];
     } on MissingPluginException {
-      return null;
+      return [];
     }
   }
+
+  /// Deletes one of those from the phone.
+  Future<void> forget(XFile receipt) => _channel.invokeMethod('forget', receipt.path);
 
   /// The text on a photo, read on the phone. Empty when this phone can't.
   Future<List<Word>> read(String path) async {
@@ -66,6 +68,14 @@ class Phone {
       return [];
     }
   }
+}
+
+/// The receipts shared from other apps that wait on this phone (ADR-047).
+final waitingProvider = FutureProvider<List<XFile>>((ref) => ref.watch(phoneProvider).shared());
+
+Future<void> forgetShared(WidgetRef ref, XFile receipt) async {
+  await ref.read(phoneProvider).forget(receipt);
+  ref.invalidate(waitingProvider);
 }
 
 /// By its first bytes: a file's name can be anything.

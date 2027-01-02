@@ -24,12 +24,13 @@ Tap **+**. In a business, choose **Expense**.
 
 {{phones phone-expense | Type the amount on the number pad, then choose the rest above it.}}
 
-1. Tap a **category**. Tap **More** to see all of them.
-2. Type who you **paid to**, if you want.
-3. Tap **Receipt** to take a photo of the receipt, or to choose one. Myserly reads the shop, the date and the total from it and fills them in. Always check that they are right.
-4. Tap **Save**.
+1. Under the amount, choose the account you **paid from**, such as cash or your bank. **Add account** at the end of the row adds one that is missing.
+2. Tap a **category**. Swipe sideways to see all of them.
+3. Type who you **paid to**, if you want.
+4. Tap **Receipt** to take a photo of the receipt, or to choose one. Myserly reads the shop, the date and the total from it and fills them in. Always check that they are right.
+5. Tap **Save**.
 
-The small buttons above the name change the account, the date, whether it repeats, and whether it is split.
+The small buttons above the name change the date, whether it repeats, and whether it is split.
 
 ## One payment, several categories
 
@@ -42,6 +43,16 @@ Choose **Split between categories**, then:
 1. Type the first part: 1,700 for groceries.
 2. Type the second part: 650 for health.
 3. Check that the **total** is what you paid.
+
+## Share a receipt now, check it later
+
+On an Android phone you can send a receipt to Myserly from another app, such as your photos or WhatsApp.
+
+1. In the other app, open the picture or PDF, tap **Share**, and choose **Myserly**. You can share up to 20 at once.
+2. Carry on with what you were doing. The receipt waits on your phone.
+3. The next time you open Myserly, it reads the receipt and asks about it. Correct what it read wrongly, choose what it was **paid from**, and tap **Save**.
+
+If you have no time, close it. **Receipts to check** on the overview keeps it until you record or remove it. Nothing counts in your books before you save it.
 
 ## Keep the receipt
 

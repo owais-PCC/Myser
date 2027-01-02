@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
@@ -6,6 +7,7 @@ import { useBooks, useDocuments, useWrite } from '@/api/queries';
 import { showDate, today } from '@/lib/dates';
 import { paysIn, WORDS } from '@/lib/documents';
 import { money, toMinor, toText } from '@/lib/money';
+import { AccountDialog } from './AccountDialogs';
 import { accountOptions, isWallet } from './accountOptions';
 import { Button } from './ui/button';
 import { Confirm, Dialog } from './ui/dialog';
@@ -28,6 +30,7 @@ export function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void 
   const [amounts, setAmounts] = useState<Record<string, string>>({ [doc.id]: toText(doc.due_minor, currency) });
   const [notes, setNotes] = useState('');
   const [problems, setProblems] = useState<Record<string, string>>({});
+  const [adding, setAdding] = useState(false);
   const [key] = useState(newKey);
   const total = docs.reduce((n, d) => n + (toMinor(amounts[d.id] ?? '', currency) ?? 0), 0);
   const save = useWrite(entity.id, (documents: { document_id: string; amount_minor: number }[]) =>
@@ -69,6 +72,7 @@ export function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void 
             {accountOptions({ accounts: wallets, type: 'money' })}
           </Select>
         </div>
+        <Button variant="link" size="link" className="justify-self-start" onClick={() => setAdding(true)}><Plus /> Add a bank, card or wallet</Button>
         <Textarea label="Notes" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
         <FormError error={save.error} />
         <div className="flex items-center justify-between gap-2 text-sm">
@@ -76,6 +80,7 @@ export function PaymentDialog({ doc, onClose }: { doc: Doc; onClose: () => void 
           <Button type="submit" busy={save.isPending}>Save</Button>
         </div>
       </form>
+      {adding && <AccountDialog currency={currency} onAdded={(a) => { if (a.currency === currency) setAccount(a.id); }} onClose={() => setAdding(false)} />}
     </Dialog>
   );
 }

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../plan.dart';
+import '../receipts.dart';
 import '../api/myser_api.dart' hide Problem;
 import '../charts.dart';
 import '../data.dart';
@@ -18,6 +19,7 @@ import 'accounts.dart';
 import 'recurring.dart';
 import 'reports.dart';
 import 'transactions.dart';
+import 'waiting.dart';
 
 /// The month: its light, what was spent, where it went and what was last recorded.
 class OverviewTab extends ConsumerStatefulWidget {
@@ -78,8 +80,10 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                 opacity: loaded.hasValue ? 1 : 0.45, duration: still(context) ? Duration.zero : const Duration(milliseconds: 200),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const _Plan(),
+                  if (now) const _Receipts(),
                   if (now) const _ForYou(),
                   Enter(child: _Figures(summary, now: now)),
+                  if (now) const _Accounts(),
                   Enter(order: 2, child: _Categories(summary)),
                   _Months(month),
                   const _Heading('Latest this month'),
@@ -178,7 +182,7 @@ class _Hero extends ConsumerWidget {
         Row(spacing: 8, children: [
           Expanded(child: Text(
             limit != null ? '${money(left.abs(), entity.currency)} ${left < 0 ? 'over' : 'left of'} your limit' : business && income > 0 ? 'Expenses took ${money(spent, entity.currency)} of ${money(income, entity.currency)}'
-                : income > 0 ? 'of ${money(income, entity.currency)} that came in' : 'Nothing came in yet',
+                : income > 0 ? 'of ${money(income, entity.currency)} that came in' : now ? 'Nothing came in yet' : 'Nothing came in during ${showMonth(month)}',
             style: text.bodyMedium,
           )),
           arrow(Icons.chevron_left_rounded, 'Previous month', () => move(-1)),
@@ -265,22 +269,71 @@ class _ForYou extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final waiting = ref.watch(recurringProvider).value?.fold<int>(0, (n, r) => n + r.waiting.length) ?? 0;
     if (waiting == 0 || !ref.watch(entityProvider).canPost) return const SizedBox.shrink();
+    return _Waits(Icons.event_repeat_rounded, waiting == 1 ? '1 recurring entry is waiting for you' : '$waiting recurring entries are waiting for you', const RecurringPage());
+  }
+}
+
+/// Receipts shared from other apps that haven't been recorded yet.
+class _Receipts extends ConsumerWidget {
+  const _Receipts();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final waiting = ref.watch(waitingProvider).value?.length ?? 0;
+    if (waiting == 0 || !ref.watch(entityProvider).canPost) return const SizedBox.shrink();
+    return _Waits(Icons.receipt_long_rounded, waiting == 1 ? '1 receipt to check' : '$waiting receipts to check', const WaitingPage());
+  }
+}
+
+/// Something that waits for the person, and the page to deal with it.
+class _Waits extends StatelessWidget {
+  const _Waits(this.icon, this.text, this.page);
+  final IconData icon;
+  final String text;
+  final Widget page;
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Enter(
         child: Springy(
-          depth: 0.97, onTap: () => openPage<void>(context, const RecurringPage()),
+          depth: 0.97, onTap: () => openPage<void>(context, page),
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 14, 12, 14), decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(22)),
             child: Row(spacing: 12, children: [
-              Icon(Icons.event_repeat_rounded, color: scheme.onPrimaryContainer),
-              Expanded(child: Text(waiting == 1 ? '1 recurring entry is waiting for you' : '$waiting recurring entries are waiting for you', style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600))),
+              Icon(icon, color: scheme.onPrimaryContainer),
+              Expanded(child: Text(text, style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600))),
               Icon(Icons.chevron_right_rounded, color: scheme.onPrimaryContainer),
             ]),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Where the money is right now, and a way to add another place.
+class _Accounts extends ConsumerWidget {
+  const _Accounts();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final all = (ref.watch(accountsProvider).value ?? const <Account>[]).where((a) => a.isWallet && a.subtype != 'tax_payable' && !a.archived).toList();
+    if (all.isEmpty) return const SizedBox.shrink();
+    final can = ref.watch(entityProvider).canPost;
+    void open() => openPage<void>(context, const AccountsPage());
+    return Section(
+      title: 'Your accounts', order: 1, action: TextButton(onPressed: open, child: const Text('See all')),
+      children: [
+        for (final a in all.take(4))
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16), leading: CategoryIcon(a.icon, a.color, fallback: walletIcon(a)), title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: AtEnd(child: Text(money(a.balanceMinor.value, a.currency.value), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]))), onTap: open,
+          ),
+        if (can) ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 16), leading: const CategoryIcon(null, null, fallback: Icons.add_rounded), title: const Text('Add a bank, card or wallet'), onTap: () => openSheet<void>(context, (_) => const AccountForm())),
+      ],
     );
   }
 }

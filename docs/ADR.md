@@ -605,3 +605,18 @@ Correction, 2027-01-01: the Stripe account is that of the owner's partner in Aus
 **Why.** People took the earlier letter M for a copy of Gmail's. The owner chose the ring out of six drawings. Google requires its own look for that button, and people trust what they know.
 
 **Consequences.** The sign has no letter, so the name stands next to it wherever there is room. Nobody has checked whether another company owns a similar sign.
+
+<a id="adr-047"></a>
+## ADR-047: Shared receipts wait on the phone, and the account is always in sight
+
+2027-01-02 · Accepted · Changes sharing in [ADR-032](#adr-032)
+
+**Decision.**
+- A receipt shared from another app no longer opens Myserly. It is copied into the app's own files and waits. The next time the app opens, it asks about each one: what it read, and what it was paid from. Nobody knows that yet, so no account is chosen beforehand, and nothing is recorded until the person saves. Closing one keeps it under "Receipts to check" on the overview. Up to 20 can be shared at once.
+- A waiting receipt is not an entry. It isn't sent to the server before it is opened, and it isn't on the website or another phone.
+- The accounts stand in a row under the amount, with a way to add one there. The overview lists them. The website offers adding one where an account is chosen.
+- "You added this receipt before" only counts receipts that were saved with an entry.
+
+**Why.** The owner tested the app and found neither the choice of account nor a way to add a bank, and wanted to share a receipt in passing and deal with it later. Recording a guess at once would put wrong figures in the books.
+
+**Consequences.** This is no offline mode ([ADR-014](#adr-014)): saving still needs a connection, and there is nothing to merge. Deleting the app loses what waits. Receipts belong to the phone, not to a login, so somebody else who signs in on the same phone sees them too. The iPhone still needs a share extension.

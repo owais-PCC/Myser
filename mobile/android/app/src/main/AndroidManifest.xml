@@ -36,6 +36,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter android:label="Add receipt">
                 <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="image/*"/>
                 <data android:mimeType="application/pdf"/>

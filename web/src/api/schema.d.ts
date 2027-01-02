@@ -2482,7 +2482,7 @@ export interface components {
             mime_type: string;
             /** Format: int64 */
             size_bytes: number;
-            /** @description An earlier receipt with identical content. A warning only. */
+            /** @description An earlier receipt with identical content that was saved with an entry. A warning only. */
             duplicate_of_id: string | null;
             /** Format: date-time */
             created_at: string;

@@ -13,6 +13,7 @@ import '../data.dart';
 import '../dates.dart';
 import '../documents.dart';
 import '../forms.dart';
+import '../receipts.dart';
 import '../widgets.dart';
 
 /// Names that fit a household as well as a business. `can` follows "You can" or "They can". Same as web/src/lib/roles.ts.
@@ -98,8 +99,13 @@ class _DeletePage extends ConsumerWidget {
                 if (gone) onLeft('${entity.name} was deleted');
               }, 0),
             item('Your login', login, 'Delete my login', () async {
-              final session = ref.read(sessionProvider.notifier);
-              if (await confirm(context, title: 'Delete your login?', text: login, action: 'Delete permanently', word: 'delete', run: ref.read(apiProvider).me.deleteMe)) await session.signOut();
+              final (session, phone) = (ref.read(sessionProvider.notifier), ref.read(phoneProvider));
+              if (await confirm(context, title: 'Delete your login?', text: login, action: 'Delete permanently', word: 'delete', run: ref.read(apiProvider).me.deleteMe)) {
+                for (final r in await phone.shared()) {
+                  await phone.forget(r);
+                }
+                await session.signOut();
+              }
             }, 1),
           ]),
         ),

@@ -10,7 +10,7 @@ class Receipt {
     required this.mimeType,
     required this.sizeBytes,
 
-    /// An earlier receipt with identical content. A warning only.
+    /// An earlier receipt with identical content that was saved with an entry. A warning only.
     required this.duplicateOfId,
     required this.createdAt,
     this.additionalProperties = const {},
@@ -46,7 +46,7 @@ class Receipt {
 
   final int sizeBytes;
 
-  /// An earlier receipt with identical content. A warning only.
+  /// An earlier receipt with identical content that was saved with an entry. A warning only.
   final String? duplicateOfId;
 
   final DateTime createdAt;

@@ -142,10 +142,24 @@ class BalanceFormState extends ConsumerState<BalanceForm> with Working {
 /// The colours offered for categories.
 const _colors = ['#FF6B6B', '#F0932B', '#FDCB6E', '#6AB04C', '#22A6B3', '#74B9FF', '#4834D4', '#A29BFE', '#E056FD', '#FD79A8', '#B2BEC3'];
 
+/// Adds an account from where one is being chosen. Returns its id once it is among the others.
+Future<String?> addWallet(BuildContext context, WidgetRef ref, {String? currency}) async {
+  final id = await openSheet<String>(context, (_) => AccountForm(currency: currency));
+  if (id == null || !context.mounted) return null;
+  try {
+    return (await ref.read(accountsProvider.future)).any((a) => a.id.value == id && (currency == null || a.currency.value == currency)) ? id : null;
+  } on Problem {
+    return null; // Loading again fails: the screen says so itself.
+  }
+}
+
 /// Adds or changes an account, or a category when [category] is given.
 class AccountForm extends ConsumerStatefulWidget {
-  const AccountForm({super.key, this.account, this.category});
+  const AccountForm({super.key, this.account, this.category, this.currency});
   final Account? account;
+
+  /// What to begin with for a new one. Else that of the books.
+  final String? currency;
   final AccountType? category;
 
   @override
@@ -159,7 +173,7 @@ class _AccountFormState extends ConsumerState<AccountForm> with Working {
   late String? _color = widget.account?.color ?? (widget.category == null ? null : _colors[5]);
   late bool _deductible = widget.account?.deductible ?? false;
   String _kind = 'asset/bank';
-  late String _currency = ref.read(entityProvider).currency;
+  late String _currency = widget.currency ?? ref.read(entityProvider).currency;
   bool _checked = false;
 
   @override
@@ -178,17 +192,19 @@ class _AccountFormState extends ConsumerState<AccountForm> with Working {
     final books = ref.read(entityProvider).id;
     final category = widget.category;
     final deductible = category == AccountType.expense ? _deductible : null;
+    String? made;
     final ok = await work(() async {
       if (widget.account case final a?) {
         await api.updateAccount(entityId: books, accountId: a.id, body: AccountPatch({'name': name, if (category != null) ...{'icon': icon, 'color': _color, 'deductible': ?deductible}}));
       } else {
         final [type, subtype] = category == null ? _kind.split('/') : [category.toJson(), 'category'];
-        await api.createAccount(entityId: books, idempotencyKey: _key, body: AccountCreate(
+        final account = await api.createAccount(entityId: books, idempotencyKey: _key, body: AccountCreate(
           type: AccountType.fromJson(type), subtype: AccountCreateSubtype.fromJson(subtype), name: name, deductible: deductible, icon: category == null ? null : icon, color: category == null ? null : _color, currency: category == null ? Currency(_currency) : null,
         ));
+        made = account.id.value;
       }
     });
-    if (ok && mounted) done('Saved');
+    if (ok && mounted) done('Saved', made);
   }
 
   @override
@@ -199,7 +215,7 @@ class _AccountFormState extends ConsumerState<AccountForm> with Working {
     return Sheet(title: '${a == null ? 'Add' : 'Edit'} ${category ? 'category' : 'account'}', children: [
       Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
         if (category) SizedBox(width: 84, child: TextBox('Icon', _icon, max: 8, hint: '🍎')),
-        Expanded(child: TextBox('Name', _name, max: 100, focus: a == null, onChanged: (_) => setState(() {}), error: _checked && _name.text.trim().isEmpty ? 'Enter a name' : null)),
+        Expanded(child: TextBox('Name', _name, max: 100, focus: a == null, hint: category ? null : 'The name of your bank, for example', onChanged: (_) => setState(() {}), error: _checked && _name.text.trim().isEmpty ? 'Enter a name' : null)),
       ]),
       if (category)
         Wrap(spacing: 10, runSpacing: 10, children: [

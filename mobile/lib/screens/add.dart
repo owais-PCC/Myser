@@ -17,6 +17,11 @@ import '../receipts.dart';
 import '../recurring.dart';
 import '../scan.dart';
 import '../widgets.dart';
+import 'accounts.dart';
+
+/// Asks about a receipt that was shared from another app. Returns whether it was recorded.
+Future<bool> checkReceipt(BuildContext context, XFile receipt) async =>
+    await Navigator.push(context, MaterialPageRoute<bool>(fullscreenDialog: true, builder: (_) => AddScreen(receipt: receipt))) ?? false;
 
 enum EntryKind { expense, income, transfer }
 
@@ -44,7 +49,7 @@ class AddScreen extends ConsumerStatefulWidget {
   /// What to start with when adding something.
   final EntryKind kind;
 
-  /// A receipt to read and attach, for example shared from another app.
+  /// A receipt shared from another app, to read and attach. It waits on the phone until this is saved.
   final XFile? receipt;
 
   /// The line of a bank statement this records. Its account and amount are given.
@@ -66,6 +71,8 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
   int _at = 0;
   String _sent = '';
   String? _account, _to;
+  /// The account that stands first in the row, so that tapping another doesn't move them around.
+  String? _first;
   String _date = today();
   bool _dated = false;
   Repeat? _repeat;
@@ -81,6 +88,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
   Transaction? get _old => widget.transaction;
   BankLine? get _line => widget.line;
   bool get _into => _line != null && _line!.amountMinor.value > 0;
+  bool get _unasked => widget.receipt != null && _account == null && !_transfer;
   bool get _editingRule => widget.rule != null && widget.due == null;
   bool get _transfer => _kind == EntryKind.transfer;
   String get _typed => _transfer ? _sent : _parts[_at].typed;
@@ -129,7 +137,13 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
     } else {
       // Most people pay from the same account every time.
       unawaited(ref.read(storageProvider).read(key: _accountKey).then((last) {
-        if (mounted && _account == null) setState(() => _account = last);
+        if (mounted && _account == null) {
+          setState(() {
+            _first = last;
+            // Nobody knows yet what a shared receipt was paid with.
+            if (widget.receipt == null) _account = last;
+          });
+        }
       }, onError: (_) {}));
     }
     if (_editingRule) _repeat = Repeat.of(widget.rule!);
@@ -165,6 +179,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
 
   /// What keeps this from being saved, about the amount or a category. The fields say their own.
   String? _problem(Account account, Account? to) {
+    if (_unasked) return _kind == EntryKind.expense ? 'Choose what it was paid from' : 'Choose where it was paid into';
     if (_transfer) {
       if (toMinor(_sent, account.currency.value) == null) return 'Enter an amount';
       if (to == null) return 'Choose where it goes';
@@ -266,13 +281,15 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
     });
     if (!ok || !mounted) return;
     if (_line == null) unawaited(ref.read(storageProvider).write(key: _accountKey, value: account.id.value));
+    if (widget.receipt case final receipt?) await forgetShared(ref, receipt);
+    if (!mounted) return;
     if (!still(context)) {
       setState(() => _saved = true);
       await Future<void>.delayed(SavedTick.time);
       // Closed meanwhile, for example because the session ended.
       if (!mounted) return;
     }
-    done(message);
+    done(message, widget.receipt == null ? null : true);
   }
 
   Future<void> _change(Transaction old, Map<String, Object?> values) => ref.read(apiProvider).transactions.updateTransactionDetails(entityId: ref.read(entityProvider).id, transactionId: old.id, body: DetailsPatch(values));
@@ -373,8 +390,16 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
     }
   }
 
-  Future<String?> _pickWallet(String title, List<Account> wallets, String? selected) async =>
-      (await choose(context, title, accountOptions(wallets, selected: selected, balances: true), selected: selected))?.value;
+  Future<String?> _pickWallet(String title, List<Account> wallets, String? selected) async {
+    final chosen = (await choose(context, title, [...accountOptions(wallets, selected: selected, balances: true), option('', 'Add account', leading: const Icon(Icons.add_rounded))], selected: selected))?.value;
+    return chosen != '' || !mounted ? chosen : addWallet(context, ref);
+  }
+
+  Future<void> _addWallet() async {
+    FocusScope.of(context).unfocus();
+    final id = await addWallet(context, ref);
+    if (id != null && mounted) setState(() => _useAccount(id, [...ref.read(accountByIdProvider).values]));
+  }
 
   void _useAccount(String id, List<Account> wallets) {
     _account = id;
@@ -513,6 +538,15 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
           ),
           if (problem != null)
             Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(problem, textAlign: TextAlign.center, style: TextStyle(color: scheme.error, fontWeight: FontWeight.w600))),
+          if (!_transfer && _line == null)
+            _Wallets(
+              _kind == EntryKind.expense ? 'Paid from' : 'Paid into', [...wallets.where((a) => a.id.value == _first), ...wallets.where((a) => a.id.value != _first)],
+              selected: _unasked ? null : account.id.value, wrong: _checked && _unasked, onAdd: _addWallet,
+              onChanged: (id) {
+                unawaited(HapticFeedback.selectionClick());
+                setState(() => _useAccount(id, wallets));
+              },
+            ),
           if (_transfer)
             _Between(
               from: account, to: to,
@@ -520,7 +554,7 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
                 final id = await _pickWallet('From', [for (final a in wallets) if (!_into || a.id.value != _to) a], account.id.value);
                 if (id == null || !mounted) return;
                 setState(() {
-                  _useAccount(id, wallets);
+                  _useAccount(id, [...ref.read(accountByIdProvider).values]);
                   if (_line != null) _startLine();
                 });
               },
@@ -533,7 +567,6 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
                 _useAccount(to.id.value, wallets);
                 _to = from;
               }),
-              alone: wallets.length < 2,
             )
           else ...[
             if (_parts.length > 1) _splits(context, currency),
@@ -571,11 +604,6 @@ class _AddScreenState extends ConsumerState<AddScreen> with Working {
               if (_filled) Enter(child: _Notice(Icons.auto_awesome_rounded, 'Filled in from the receipt. Check that it’s right.', onClose: () => setState(() => _filled = false))),
               if (_again) _Notice(Icons.warning_amber_rounded, 'You added this receipt before. Check that it isn’t recorded twice.', onClose: () => setState(() => _again = false)),
               Wrap(spacing: 8, runSpacing: 2, children: [
-                if (!_transfer && _line == null)
-                  ActionChip(avatar: const Icon(Icons.account_balance_wallet_outlined, size: 18), label: Text(account.name), tooltip: 'Account', onPressed: () async {
-                    final id = await _pickWallet(_kind == EntryKind.expense ? 'Paid from' : 'Paid into', wallets, account.id.value);
-                    if (id != null && mounted) setState(() => _useAccount(id, wallets));
-                  }),
                 ActionChip(avatar: const Icon(Icons.calendar_today_outlined, size: 18), label: Text(repeat == null ? showDay(_date) : 'From ${showDate(_date)}'), tooltip: repeat == null ? 'Date' : 'First date', onPressed: _pickDate),
                 if (_receipts.length < 20 && repeat == null && _reading == null) ActionChip(avatar: const Icon(Icons.receipt_long_outlined, size: 18), label: const Text('Receipt'), tooltip: 'Add a receipt', onPressed: _addReceipt),
                 if (_old == null && _line == null && widget.due == null && _receipts.isEmpty && _reading == null)
@@ -671,13 +699,41 @@ class _Notice extends StatelessWidget {
   }
 }
 
+/// The accounts money can leave from or arrive in, all in sight, and a way to add one.
+class _Wallets extends StatelessWidget {
+  const _Wallets(this.label, this.wallets, {required this.selected, required this.wrong, required this.onChanged, required this.onAdd});
+  final String label;
+  final List<Account> wallets;
+  final String? selected;
+  final bool wrong;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+      child: Row(spacing: 8, children: [
+        Text(label, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: wrong ? scheme.error : scheme.onSurfaceVariant)),
+        for (final a in wallets)
+          ChoiceChip(
+            avatar: Icon(walletIcon(a), size: 18, color: a.id.value == selected ? scheme.surface : scheme.onSurface), label: Text(a.name), selected: a.id.value == selected, showCheckmark: false,
+            labelStyle: TextStyle(color: a.id.value == selected ? scheme.surface : scheme.onSurface), color: WidgetStatePropertyAll(scheme.onSurface.withValues(alpha: a.id.value == selected ? 1 : 0.07)),
+            onSelected: (_) => onChanged(a.id.value),
+          ),
+        ActionChip(avatar: const Icon(Icons.add_rounded, size: 18), label: const Text('Add account'), onPressed: onAdd),
+      ]),
+    );
+  }
+}
+
 /// Where a transfer comes from and goes to.
 class _Between extends StatelessWidget {
-  const _Between({required this.from, required this.to, required this.onFrom, required this.onTo, required this.onSwap, required this.alone});
+  const _Between({required this.from, required this.to, required this.onFrom, required this.onTo, required this.onSwap});
   final Account from;
   final Account? to;
   final VoidCallback? onFrom, onTo, onSwap;
-  final bool alone;
 
   @override
   Widget build(BuildContext context) {
@@ -704,7 +760,7 @@ class _Between extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Stack(alignment: Alignment.center, children: [
-        Column(spacing: 8, children: [Enter(order: 3, child: side('From', from, onFrom)), Enter(order: 5, child: side('To', to, onTo)), if (alone) const Text('Add a second account first, under More.')]),
+        Column(spacing: 8, children: [Enter(order: 3, child: side('From', from, onFrom)), Enter(order: 5, child: side('To', to, onTo))]),
         if (onSwap != null)
           IconButton.filled(
             onPressed: () {

@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn';
 import { showDate, today } from '@/lib/dates';
 import { money, toMinor, toText } from '@/lib/money';
 import { every, planned, REPEATS } from '@/lib/recurring';
+import { AccountDialog } from './AccountDialogs';
 import { accountOptions, isWallet } from './accountOptions';
 import { Button } from './ui/button';
 import { Confirm, Dialog } from './ui/dialog';
@@ -80,6 +81,7 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
   const [auto, setAuto] = useState(rule?.auto_post ?? true);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [voiding, setVoiding] = useState(false);
+  const [adding, setAdding] = useState(false);
   // The same key for every attempt to save this form, so a retry can never record it twice.
   const [idempotencyKey] = useState(newKey);
 
@@ -260,9 +262,12 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
               )}
               <Input label={kind === 'income' ? 'From' : 'Paid to'} value={payee} maxLength={200} onChange={(e) => setPayee(e.target.value)}
                 placeholder={kind === 'income' ? 'Who paid you' : 'Shop or person'} />
-              <Select label={kind === 'income' ? 'Paid into' : 'Paid from'} value={account} disabled={Boolean(line)} onChange={setAccount} error={problems.account}>
-                {accountOptions({ accounts, type: 'money', selected: account, entityCurrency: base })}
-              </Select>
+              <div className="grid gap-2">
+                <Select label={kind === 'income' ? 'Paid into' : 'Paid from'} value={account} disabled={Boolean(line)} onChange={setAccount} error={problems.account}>
+                  {accountOptions({ accounts, type: 'money', selected: account, entityCurrency: base })}
+                </Select>
+                {canPost && !line && <Button variant="link" size="link" className="justify-self-start" onClick={() => setAdding(true)}><Plus /> Add a bank, card or wallet</Button>}
+              </div>
             </>
           )}
 
@@ -351,6 +356,7 @@ export function TransactionDialog({ transaction: old, rule, due, line, kind: wan
           </div>
         )}
       </form>
+      {adding && <AccountDialog onAdded={(a) => setAccount(a.id)} onClose={() => setAdding(false)} />}
     </Dialog>
   );
 }

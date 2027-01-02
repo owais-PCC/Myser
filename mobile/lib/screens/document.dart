@@ -16,6 +16,7 @@ import '../money.dart';
 import '../motion.dart';
 import '../paper.dart';
 import '../widgets.dart';
+import 'accounts.dart';
 import 'document_edit.dart';
 import 'documents.dart';
 
@@ -391,6 +392,13 @@ class _PaymentSheetState extends ConsumerState<PaymentSheet> with Working, _Amou
       ],
       DateBox('Date', _date, onChanged: (d) => setState(() => _date = d), error: _checked && early ? 'Must not be before the date of the ${words(_doc.type).lower}' : null),
       Chooser(incoming ? 'Paid into' : 'Paid from', options: accountOptions(wallets, balances: true), value: account, onChanged: (a) => setState(() => _account = a), error: _checked && account == null ? 'Add an account in $currency first.' : null),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(icon: const Icon(Icons.add_rounded, size: 18), label: const Text('Add account'), onPressed: busy ? null : () async {
+          final id = await addWallet(context, ref, currency: currency);
+          if (id != null && mounted) setState(() => _account = id);
+        }),
+      ),
       TextBox('Notes (optional)', _notes, max: 2000, lines: 4),
       Failure(error),
       BusyButton(busy: busy, child: Text('Save ${money(total, currency)}'), onPressed: () async {

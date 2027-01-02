@@ -234,6 +234,9 @@ describe('receipts', () => {
     const file = await me.call('GET', `${b.at}/receipts/${receipt.id}/content`);
     expect([file.headers.get('content-type'), file.raw.byteLength]).toEqual(['image/png', 9]);
     expect(file.headers.get('content-security-policy')).toContain('sandbox');
+    // Only once the first one is saved with an entry.
+    expect((await me.ok('POST', `${b.at}/receipts`, undefined, upload(png('a')))).duplicate_of_id).toBeNull();
+    await me.ok('POST', `${b.at}/transactions`, { kind: 'expense', date: '2026-10-01', account_id: b.cash, splits: [{ category_id: b.food, amount_minor: 100 }], receipt_ids: [receipt.id] });
     expect((await me.ok('POST', `${b.at}/receipts`, undefined, upload(png('a')))).duplicate_of_id).toBe(receipt.id);
     expect((await me.call('POST', `${b.at}/receipts`, upload(new File(['<html>'], 'x.png', { type: 'image/png' })))).status).toBe(422);
     expect((await me.call('POST', `${b.at}/receipts`, { body: {} })).status).toBe(422);
@@ -241,7 +244,7 @@ describe('receipts', () => {
     const key = crypto.randomUUID();
     const twice = await Promise.all([1, 2].map(() => me.ok('POST', `${b.at}/receipts`, undefined, { ...upload(png('b')), key })));
     expect(twice[0].id).toBe(twice[1].id);
-    expect((await w.env.FILES.list({ prefix: b.entity.id })).objects).toHaveLength(3);
+    expect((await w.env.FILES.list({ prefix: b.entity.id })).objects).toHaveLength(4);
   });
 
   test('receipts follow a correction', async () => {
