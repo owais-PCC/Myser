@@ -51,7 +51,10 @@ export function packWeb(api, config, env) {
     const path = '/' + relative(dist, full).split(sep).join('/');
     const type = TYPES[extname(path)];
     if (!type) throw new Error(`Add the content type of ${path} to scripts/pack-web.mjs`);
-    const headers = { 'Content-Type': type, 'Cache-Control': 'public, max-age=0, must-revalidate' };
+    const headers = {
+      'Content-Type': type,
+      // For pages, see UNCHANGED in src/site.ts.
+      'Cache-Control': `public, max-age=0, must-revalidate${type.startsWith('text/html') ? ', no-transform' : ''}` };
     for (const r of rules) if (r.path.endsWith('*') ? path.startsWith(r.path.slice(0, -1)) : path === r.path) Object.assign(headers, r.headers);
     if (IN_BUCKET.includes(extname(path))) {
       const key = createHash('sha256').update(readFileSync(full)).digest('hex').slice(0, 32) + extname(path);

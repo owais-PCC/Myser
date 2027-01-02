@@ -7,11 +7,19 @@ const APP = /^\/(signin|open|invite|new|my-plan|admin|e\/.*)$/;
 /** Pages of the website, made by site/build.mjs. */
 const PAGES = /^\/(plans|privacy|terms|refunds|delete-account)$/;
 
+/** "no-transform" keeps Cloudflare from adding its script that counts visitors. The privacy policy says there is none. */
+const UNCHANGED = 'public, max-age=0, must-revalidate, no-transform';
+
 /** Files are found by their exact address; this is for all others. */
 export async function page(request: Request, assets: NonNullable<Env['ASSETS']>): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
-  const file = async (name: string) => assets.fetch(new Request(new URL(name, url.origin), { method: request.method }));
+  const file = async (name: string) => {
+    const found = await assets.fetch(new Request(new URL(name, url.origin), { method: request.method }));
+    const answer = new Response(found.body, found);
+    answer.headers.set('Cache-Control', UNCHANGED);
+    return answer;
+  };
   if (path === '/') return file('/index.html');
   if (path === '/learn') return Response.redirect(`${url.origin}/learn/`, 301);
   if (path === '/learn/') return file('/learn/index.html');
