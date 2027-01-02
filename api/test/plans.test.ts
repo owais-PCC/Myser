@@ -225,7 +225,10 @@ describe('super users', () => {
     await shop(me, 'Secret name');
     const { data } = await boss.ok('GET', '/admin/users?q=AYESHA');
     expect(data).toHaveLength(1);
-    expect(data[0]).toMatchObject({ id: me.id, status: 'trial', trial_plan: 'business', personal_books: 1, business_books: 1 });
+    expect(data[0]).toMatchObject({ id: me.id, status: 'trial', trial_plan: null, personal_books: 1, business_books: 1 });
+    await me.ok('POST', '/plan/trial', { plan: 'solo' });
+    expect((await boss.ok('GET', '/admin/users?q=AYESHA')).data[0]).toMatchObject({ status: 'trial', trial_plan: 'solo' });
+    expect(await boss.ok('GET', `/admin/users/${me.id}`)).toMatchObject({ trial_plan: 'solo' });
     expect(JSON.stringify(await boss.ok('GET', `/admin/users/${me.id}`))).not.toContain('Secret name');
     expect((await boss.ok('GET', '/admin/users?status=super')).data.map((u: any) => u.id)).toEqual([boss.id]);
     expect((await boss.ok('GET', '/admin/users?cursor=5000')).next_cursor).toBeNull();
