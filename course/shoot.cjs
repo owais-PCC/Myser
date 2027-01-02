@@ -81,6 +81,15 @@ async function phone(part, run, { au = false } = {}) {
 }
 
 const parts = {
+  'web-setup': () => web('web-setup', async ({ p, shot, btn, label }) => {
+    await p.goto(`${WEB}/signin`); await label('Email').fill(`sara${Date.now()}@example.com`); await label('Password').fill('password1'); await btn('Create account').click(); await p.waitForURL(/start/);
+    await shot('start-plan', ['Home', 'Solo', 'Business'].map((name) => [p.getByRole('heading', { name }), 'right']));
+    await btn('Start free month with Home').click(); await p.waitForURL(/new/); await label('Name').fill('Our home'); await btn('Continue').click(); await p.waitForURL(/accounts/);
+    for (const [kind, name] of [[/^Bank account/, 'Meezan Bank'], [/^Mobile wallet/, 'JazzCash']]) { await btn(kind).click(); await btn(name).click(); await btn(`Edit ${name}`).waitFor(); }
+    await p.locator('[data-sonner-toast]').first().waitFor({ state: 'detached' }).catch(() => undefined); await shot('setup-places');
+    await btn('Continue').click(); await p.waitForURL(/balances/); await label(/^Cash/).fill('5,000'); await label(/^Meezan/).fill('120,000'); await label(/^JazzCash/).fill('2,500'); await shot('setup-balances');
+    await btn('Save and continue').click(); await p.waitForURL(/budget/); await label(/comes in/).fill('200,000'); await btn('Suggest a budget').click(); await p.getByText('By category').waitFor(); await shot('setup-budget');
+  }, { signedIn: false, height: 860 }),
   'web-start': () => web('web-start', async ({ p, shot, btn, label, pick, go, esc, dialog }) => {
     await go(home); await p.goto(`${WEB}/new`); await p.getByText('Kind of books').waitFor();
     await label('Name').fill('Our home'); await pick(label('Country'), 'Pakistan');
@@ -151,12 +160,12 @@ const parts = {
     await go(shop, 'invoices'); await row(/INV-0002/).click(); await p.getByRole('link', { name: 'Credit', exact: true }).waitFor(); await p.getByRole('link', { name: 'Credit', exact: true }).click(); await p.getByText('Save draft').waitFor(); await wait(600); await shot('credit-new', [[p.getByLabel(/^Quantity/).first(), 'inside'], [p.getByRole('button', { name: 'Save draft' }), 'left']]);
     await go(shop, 'reports'); await shot('report-profit'); await go(shop, 'reports?view=tax'); await shot('report-tax', [[p.getByText('Tax you charged'), 'left'], [p.getByText('Tax you paid'), 'left'], [p.getByText('To pay'), 'left']]);
     await go(shop, 'reports?view=invoice'); await shot('report-owed'); await go(shop, 'reports?view=sheet'); await shot('report-sheet');
-    await go(home, 'settings'); await p.getByText('Members', { exact: true }).evaluate((n) => n.scrollIntoView({ block: 'center' })); await shot('members', [[btn('Invite'), 'left']]); await btn('Invite').click(); await label('Email').fill('bilal@example.com'); await shot('invite', [[label('Email'), 'inside'], [label('Role'), 'inside'], btn('Create link')], { around: dialog });
-    await btn('Create link').click(); await p.getByText('Send this link').waitFor(); await p.getByLabel('Invite link').evaluate((n) => { n.value = 'https://myserly.example/invite#sample'; }); await shot('invite-link', [], { around: dialog }); await p.keyboard.press('Escape');
+    await go(home, 'settings'); await p.getByText('Members', { exact: true }).evaluate((n) => n.scrollIntoView({ block: 'center' })); await shot('members', [[btn('Invite'), 'left']]); await btn('Invite').click(); await label('Email').fill('bilal@example.com'); await shot('invite', [[label('Email'), 'inside'], [label('What they can do'), 'inside'], [btn('Invite', { exact: true }), 'left']], { around: dialog });
+    await btn('Invite', { exact: true }).click(); await p.getByText('Send this link').waitFor(); await p.getByLabel('Invite link').evaluate((n) => { n.value = 'https://myserly.example/invite#sample'; }); await shot('invite-link', [], { around: dialog }); await p.keyboard.press('Escape');
     await p.evaluate(() => window.scrollTo(0, 0)); await wait(300); await shot('settings', [[label('Name'), 'inside'], [label(/Timezone|Time zone/), 'inside'], [label('Lock the books through'), 'inside']]);
   }, { au: true, height: 820 }),
   'web-your-plan': () => web('web-your-plan', async ({ p, shot, btn }) => {
-    await p.goto(`${WEB}/my-plan`); await p.getByRole('heading', { name: 'Solo' }).waitFor(); await shot('your-plan', [[p.getByText(/^Your free month/), 'inside'], [p.getByText('Yearly, 2 months free'), 'top'], [btn('Choose Home'), 'top']]);
+    await p.goto(`${WEB}/my-plan`); await p.getByRole('heading', { name: 'Solo' }).waitFor(); await shot('your-plan', [[p.getByText(/^Business plan, free/), 'left'], [p.getByText('Yearly, 2 months free'), 'top'], [btn('Pay for Home'), 'top']]);
   }),
   // For the front page of the website.
   'web-front': () => web('web-front', async ({ shot, go }) => { await go(home); await shot('hero'); await go(shop); await shot('shop'); }),

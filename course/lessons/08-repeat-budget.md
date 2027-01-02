@@ -24,7 +24,7 @@ To stop or pause one, choose it in the list. What it already added stays in your
 
 ## Budgets
 
-A budget is a limit for one month. You can set one for everything together, and one for any category.
+A budget is a limit for one month. You can set one for everything together, and one for any category. The setup in [lesson 2](02-first-books.html) can suggest amounts from what comes in each month.
 
 {{shot web-budgets | The family is over its limit for eating out.}}
 

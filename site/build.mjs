@@ -56,15 +56,15 @@ const plans = `<div class="toggles">${toggle('period', 'Pay', [['month', 'Monthl
   const all = Object.entries(p.price).flatMap(([c, by]) => Object.entries(by).map(([period, minor]) => `data-${c.toLowerCase()}-${period}="${money(minor, c)}"`)).join(' ');
   return `<section class="plan${id === 'solo' ? ' dark' : ''}"><h3>${p.name}</h3><p>${p.text}</p><p class="price"><strong ${all}>${money(p.price.USD.month, 'USD')}</strong> <span data-period>a month</span></p><ul>${p.includes.map((x) => `<li>${x}</li>`).join('')}</ul></section>`;
 }).join('')}</div>
-<p class="under">Every plan starts with a free month that has everything. No card. ${start}</p>`;
+<p class="under">Try any plan free for a month. No card, and nothing is charged when it ends. ${start}</p>`;
 
 const QUESTIONS = [
-  ['Do I need a card for the free month?', 'No. Sign in with Google, name your books and start. The month begins when you set up your first books.'],
-  ['What happens after the free month?', 'You choose a plan to go on. If you don’t, your books stay as they are: you can still see and download everything, but you can’t add anything new until you have a plan. Nothing is deleted.'],
+  ['Do I need a card for the free month?', 'No. Sign in with Google, choose the plan you want to try, and start. You can change the plan at any time during the month. Nothing is charged when it ends.'],
+  ['What happens after the free month?', 'You pay for the plan you want to keep. If you don’t, your books stay as they are: you can still see and download everything, but you can’t add anything new until you have a plan. Nothing is deleted.'],
   ['Does a plan renew by itself?', 'If you pay by card, yes, until you cancel. You can cancel at any time and keep what you paid for. If you send the money by bank or wallet, no: you pay when you want to go on. Either way, everything keeps working for a week if a payment is late.'],
   ['Can it connect to my bank?', 'Not directly yet. You download the statement from your bank as Excel, PDF or CSV, and Myserly reads it, suggests categories and finds what you already recorded.'],
   ['Is there a phone app?', 'The Android app is ready and will come to Google Play. Until then, the website works well on any phone.'],
-  ['Who can see my books?', 'You, and the people you invite. Each of them can have their own rights: some only look, others can add.'],
+  ['Who can see my books?', 'You, and the people you invite. You choose for each of them: everything, only looking, or only what they add themselves. In a family’s books, you can also mark a single expense as private.'],
   ['I made a mistake. Can I fix it?', 'Yes. Change it or void it. Myserly keeps the old entry in the background and records the opposite, the way accountants do, so your history always adds up.'],
 ];
 const questions = `<section class="questions" id="questions"><h2>Good to know</h2><div>${QUESTIONS.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>`;
@@ -104,11 +104,11 @@ ${foot}
 </html>
 `);
 
-await writeFile(OUT('plans.html'), `${head('Plans and prices | Myserly', 'Home, Solo and Business. Every plan starts with a free month that has everything, without a card.', '/plans', faq)}
+await writeFile(OUT('plans.html'), `${head('Plans and prices | Myserly', 'Home, Solo and Business. Every plan can be tried free for a month, without a card.', '/plans', faq)}
 <body>
 ${top}
 <main id="main">
-<section class="prices alone"><div class="title"><h1>Simple plans, small prices</h1><p>One price for the whole set of books, not for every person in it. Start with a free month that has everything.</p></div>${plans}</section>
+<section class="prices alone"><div class="title"><h1>Simple plans, small prices</h1><p>One price for the whole set of books, not for every person in it. Try any of them free for a month.</p></div>${plans}</section>
 ${questions}
 </main>
 ${foot}

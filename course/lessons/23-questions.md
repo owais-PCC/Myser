@@ -28,7 +28,7 @@ Your bank set it. Look in the email or the bank's website for how it is made up.
 No. Lines that were in an earlier file of that account are left out.
 
 ### What does Myserly cost?
-The first month is free and has everything, without a card. After that you choose Home, Solo or Business. See [lesson 20](20-plans.html) and the page with the prices.
+The first month is free, without a card. You choose Home, Solo or Business at the start, and can change it at any time during the month. After that you pay for the plan you want to keep. See [lesson 20](20-plans.html) and the page with the prices.
 
 ### How do I cancel my plan?
 Open **Settings**, then your plan, and choose **Card, receipts, cancel**. The plan stays until the day you paid for. If you paid by bank or wallet, there is nothing to cancel. See [lesson 20](20-plans.html).
@@ -38,6 +38,12 @@ Your books stay. You can still open, search and download everything, but you can
 
 ### Can my partner and I use the same books?
 Yes. Invite them under **Settings**, **Members**. Each of you signs in with your own Google account. See [lesson 18](18-sharing.html).
+
+### Can I share books without showing everything?
+Yes. Choose **Only their own** for someone, and they see only what they add and what is left of the budgets. In personal books you can also mark a single expense as **private**. See [lesson 18](18-sharing.html).
+
+### I skipped the setup. Where is it?
+On the overview, under **Finish your setup**. If you hid it, you find the same things in the menu: **Accounts**, **Budgets**, **Recurring** and **Settings**. See [lesson 2](02-first-books.html).
 
 ### How do I create an invoice?
 Choose **New**, then **Invoice**. Choose the customer, add lines, save the draft, and issue it. This needs business books. See [lesson 13](13-invoices.html).
@@ -77,4 +83,4 @@ Under **Settings**, open **Delete books or login**. This can't be undone. See [l
 
 ## What Myserly doesn't do yet
 
-Connect to banks directly · send emails · keep stock of products · run payroll · invoice in a foreign currency · report tax on a cash basis · file taxes · work offline · run as an iPhone app.
+Connect to banks directly · send invoices or reminders by email · keep stock of products · run payroll · invoice in a foreign currency · report tax on a cash basis · file taxes · work offline · run as an iPhone app.

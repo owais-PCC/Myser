@@ -25,6 +25,7 @@ const email = `sara.${id}@example.com`;
 const call = await person('Sara Khan', email);
 
 // ---------------------------------------------------------------- a family in Pakistan
+await call('POST', '/plan/trial', { plan: 'business' });
 const home = await call('POST', '/entities', { kind: 'personal', name: 'Our home', country: 'PK', base_currency: 'PKR', timezone: 'Asia/Karachi' });
 {
   const at = `/entities/${home.id}`;
@@ -90,6 +91,8 @@ const shop = await call('POST', '/entities', { kind: 'business', name: 'Harbour 
   await doc('invoice', cafe, sales, '2026-12-10', '2027-01-09', [['House blend, 1 kg bags', '12', '28.50'], ['Delivery', '1', '15']]);
   await doc('estimate', cafe, sales, '2026-12-15', '2027-01-31', [['Coffee cart hire for a wedding, one day', '1', '480'], ['Barista, per hour', '6', '45']], false);
 }
+// The pictures show books that are in use for a while.
+for (const books of [home, shop]) await call('POST', `/entities/${books.id}/setup/close`);
 await writeFile(new URL('./.demo.json', import.meta.url), JSON.stringify({ email, home: home.id, shop: shop.id }));
 console.log(email);
 }

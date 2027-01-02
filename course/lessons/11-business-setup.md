@@ -12,6 +12,8 @@ Create new books and choose **Business** ([lesson 2](02-first-books.html)). Do t
 
 ## Your details and tax
 
+The setup asks for these as well. You can change them here at any time.
+
 Open **Settings** and find **Invoices and tax**. On the phone: **More**, **Settings and members**.
 
 {{shot web-tax-setup | The details and the tax rates of a coffee business in Australia.}}
@@ -41,7 +43,7 @@ A **customer** pays you. A **vendor** is someone you pay. One contact can be bot
 Notes are only for you. They are never printed.
 
 :::practice
-1. Create **Business** books named `Practice shop`.
+1. Create **Business** books (your plan must be Solo or Business) named `Practice shop`.
 2. In **Settings**, tick that it is registered for tax, and add a tax rate named `Sales tax` of `10` percent.
 3. Add a contact named `First Customer`, and another named `Paper Store`.
 :::

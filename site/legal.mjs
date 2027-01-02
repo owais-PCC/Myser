@@ -13,6 +13,7 @@ export const LEGAL = [
 <h2>What we store</h2>${list(
   '<strong>Your login:</strong> your name, email address, the address of your profile picture and your account number at Google. We get them from Google when you sign in. We never get your Google password, and we can’t see your mail, files or contacts.',
   '<strong>Your books:</strong> everything you or the people you share with enter: amounts, accounts, budgets, invoices, bills, the names and details of customers and vendors, and lines of bank statements you bring in.',
+  '<strong>Invitations:</strong> the email address of each person you invite, and a record of the emails we sent them.',
   '<strong>Receipts:</strong> the photos and PDFs you attach.',
   '<strong>Sign-ins:</strong> when you signed in, your internet address, and the kind of browser or phone. This protects your login.',
   '<strong>Your plan:</strong> which one you have, your payments, and the transaction numbers you give us.',
@@ -27,7 +28,8 @@ export const LEGAL = [
 )}
 <h2>Why we use it</h2><p>To run Myserly for you, as agreed in the <a href="/terms">terms</a>; to keep it safe and working; to take payments; and to follow the law. We use it for nothing else.</p>
 <h2>Who else can see it</h2>${list(
-  '<strong>The people you invite</strong> to your books. You choose what each of them may do.',
+  '<strong>The people you invite</strong> to your books. You choose what each of them may see and do. If you mark an expense as private, they still see its date, its amount, the account it was paid from and that it is yours.',
+  '<strong>Brevo</strong> delivers the emails we send, such as invitations. It gets the address and the text of the email.',
   '<strong>Cloudflare</strong> runs our servers, database and storage.',
   '<strong>Google</strong> signs you in.',
   '<strong>Stripe</strong> takes card payments, where we offer them. You enter the card on Stripe’s page, and we never see its number.',
@@ -49,7 +51,7 @@ export const LEGAL = [
 <h2>Your login</h2>${list('You must be at least 18, or have the consent of a parent or guardian.', 'You are responsible for what happens with your login, and for whom you invite.', 'What you enter must be lawful, and you must be allowed to enter it.')}
 <h2>Your data is yours</h2><p>You own what you enter. We only use it to run Myserly for you, as the <a href="/privacy">privacy policy</a> says. You can download it at any time, even without a plan.</p>
 <h2>Free month and plans</h2>${list(
-  'The first month is free and needs no card. After it, you need a plan to add or change anything. Without one, your books can still be seen and downloaded.',
+  'The first month is free and needs no card. You choose which plan to try, and can change it during the month. After it, you need a plan to add or change anything. Without one, your books can still be seen and downloaded.',
   'Before you pay, you see the price and what the plan includes.',
   '<strong>By card,</strong> a plan renews every month or year until you cancel. You can cancel at any time under <strong>Your plan</strong>, and keep what you paid for.',
   '<strong>By bank or wallet,</strong> a plan starts when we have seen the money, and doesn’t renew by itself.',

@@ -5,7 +5,9 @@ summary: What the free month includes, which plan fits you, how to pay, and what
 ---
 ## The free month
 
-Your free month starts when you create your first books. It lasts 31 days and has everything. You don't need a card. Without one, nothing is charged when the month is over.
+Your free month starts when you choose a plan to try, right after you sign in for the first time. It lasts 31 days and has everything that plan includes. You don't need a card. Without one, nothing is charged when the month is over.
+
+You can try another plan at any time during the month: open **Settings**, **See plans**, **Try another plan**. On the phone, it is **Change plan** in the settings. The month doesn't get longer or shorter. If you have more books than the other plan allows, delete some first.
 
 To see where you stand, open **Settings** and find **Your plan**. In the last week, Myserly also shows the end date above every page.
 
@@ -32,7 +34,7 @@ Open **Settings** on the website, and choose **See plans**.
 
 1. The first line says what you have now, and until when.
 2. Choose **Monthly** or **Yearly, 2 months free**, and rupees or US dollars.
-3. Choose the plan, for example **Choose Home**.
+3. Choose the plan, for example **Pay for Home**. After your free month the button is called **Choose Home**.
 
 A window shows the ways to pay.
 

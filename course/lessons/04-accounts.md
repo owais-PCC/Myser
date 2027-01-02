@@ -3,7 +3,7 @@ title: Add your accounts and their balances
 part: Start here
 summary: Add a bank account, card, wallet or loan, and tell Myserly how much is in it today.
 ---
-An account is a place where money sits, or a debt. Add every one you want to keep track of.
+An account is a place where money sits, or a debt. Add every one you want to keep track of. If you added yours in the setup ([lesson 2](02-first-books.html)), this lesson shows how to add more and correct them.
 
 ## Add an account
 

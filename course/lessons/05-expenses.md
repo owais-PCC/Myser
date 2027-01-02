@@ -58,6 +58,14 @@ If you have no time, close it. **Receipts to check** on the overview keeps it un
 
 Choose **Attach a receipt** and pick a picture or a PDF of up to 10 MB. It stays with the expense, and you can open it whenever you need proof.
 
+## Keep an expense private
+
+A birthday gift for someone who shares your personal books? Mark it as private. On the website, tick **Private** in the form. On the phone, tap **Private** above the name.
+
+The others see "Private expense", the date, the amount, the account it was paid from, and that you added it. They don't see the shop, the category, the note or the receipt. The amount still counts in balances and budgets. In reports it is under a category called Private. Only you can change or delete it.
+
+You find this choice only when more than one person uses the books. Business books don't have it, and neither do repeating entries.
+
 ## Paying with a credit card
 
 Record the expense on the day you bought the thing, and choose the **credit card** as the account you paid from. When you later pay the card, that is a **transfer** from your bank to the card, not another expense. Otherwise everything would count twice.
