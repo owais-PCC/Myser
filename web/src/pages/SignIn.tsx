@@ -2,8 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { session } from '@/api/client';
+import { GoogleMark } from '@/components/GoogleMark';
 import { Stage } from '@/components/Stage';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/cn';
 import { keptInvite } from '@/lib/invite';
 import { FormError, Input } from '@/components/ui/form';
 import { Card } from '@/components/ui/misc';
@@ -20,7 +22,9 @@ export function SignIn() {
       <h2 className="text-2xl font-semibold tracking-tight">Sign in or create an account</h2>
       <div className="grid gap-3">
         {PROVIDERS.map((p) => (
-          <Button key={p} variant="outline" className="h-13 text-base" busy={social.isPending && social.variables === p} disabled={social.isPending || social.isSuccess} onClick={() => social.mutate(p)}>
+          // The colours, letters and sign are those Google asks for.
+          <Button key={p} variant="outline" className={cn('h-13 text-base', p === 'google' && 'gap-3 border-[#747775] bg-white font-[Roboto] text-[#1f1f1f] hover:bg-[#f2f2f2] [&_svg]:size-5')} busy={social.isPending && social.variables === p} disabled={social.isPending || social.isSuccess} onClick={() => social.mutate(p)}>
+            {p === 'google' && !(social.isPending && social.variables === p) && <GoogleMark />}
             Continue with {LABELS[p]}
           </Button>
         ))}

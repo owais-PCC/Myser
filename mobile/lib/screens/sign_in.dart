@@ -67,11 +67,16 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                           const SizedBox(height: 16),
                           Enter(
                             order: 10,
+                            // The colours, letters and sign are those Google asks for.
                             child: Theme(
                               data: Theme.of(context).copyWith(filledButtonTheme: FilledButtonThemeData(style: Theme.of(context).filledButtonTheme.style?.copyWith(
-                                backgroundColor: const WidgetStatePropertyAll(Colors.white), foregroundColor: const WidgetStatePropertyAll(Color(0xff052a22)),
+                                backgroundColor: const WidgetStatePropertyAll(Colors.white), foregroundColor: const WidgetStatePropertyAll(Color(0xff1f1f1f)),
+                                textStyle: const WidgetStatePropertyAll(TextStyle(fontFamily: 'Roboto', fontSize: 16, fontWeight: FontWeight.w500)),
                               ))),
-                              child: SizedBox(width: double.infinity, child: BusyButton(busy: _busy, onPressed: () => _run((s) => s.signInWith('google')), child: const Text('Continue with Google'))),
+                              child: SizedBox(width: double.infinity, child: BusyButton(busy: _busy, onPressed: () => _run((s) => s.signInWith('google')), child: Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 12, children: [
+                                Image.asset('assets/google.png', width: 20, height: 20, excludeFromSemantics: true),
+                                const Flexible(child: Text('Continue with Google')),
+                              ]))),
                             ),
                           ),
                           if (_error != null)
