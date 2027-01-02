@@ -26,6 +26,7 @@ export function SignIn() {
         ))}
         <FormError error={social.error ?? (params.has('error') && 'Sign-in was cancelled or failed. Try again.')} />
       </div>
+      <p className="text-sm text-muted-foreground">By going on, you agree to the <a className="underline underline-offset-4" href="/terms">terms</a> and the <a className="underline underline-offset-4" href="/privacy">privacy policy</a>.</p>
       {import.meta.env.DEV && <LocalSignIn />}
     </Stage>
   );

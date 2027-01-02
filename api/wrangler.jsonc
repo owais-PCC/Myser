@@ -42,6 +42,31 @@
         "not_found_handling": "none",
         "run_worker_first": ["/v1/*", "/auth/*", "/health"]
       }
+    },
+    // The real version, for customers (ADR-045). Deploy with `npm run deploy:live`.
+    "live": {
+      "name": "myserly",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "myserly.tezztechgroup.com", "custom_domain": true }],
+      "vars": {
+        "API_ORIGIN": "https://myserly.tezztechgroup.com",
+        "WEB_ORIGIN": "https://myserly.tezztechgroup.com"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "myserly", "database_id": "cc993fa9-d973-421c-b5b6-f42ea20bedfc", "migrations_dir": "migrations" }
+      ],
+      "r2_buckets": [
+        { "binding": "FILES", "bucket_name": "myserly-files" },
+        { "binding": "SITE", "bucket_name": "myserly-site" }
+      ],
+      "assets": {
+        "directory": "../web/dist",
+        "binding": "ASSETS",
+        "html_handling": "none",
+        "not_found_handling": "none",
+        "run_worker_first": ["/v1/*", "/auth/*", "/health"]
+      }
     }
   }
 }

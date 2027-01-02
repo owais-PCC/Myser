@@ -54,6 +54,7 @@ What we decided, when, and why. Newest decisions are at the bottom.
 | [042](#adr-042) | Free month, three plans, payments confirmed by hand, super users | 2027-01-01 | Accepted |
 | [043](#adr-043) | Website, course and web app at one address, from one Worker | 2027-01-01 | Accepted |
 | [044](#adr-044) | Card payments with Stripe, renewing by themselves | 2027-01-01 | Accepted |
+| [045](#adr-045) | The real version at myserly.tezztechgroup.com, and the app for Google Play | 2027-01-02 | Accepted |
 
 ---
 
@@ -577,3 +578,18 @@ Correction, 2027-01-01: the Stripe account is that of the owner's partner in Aus
 **Why.** The owner doesn't want to confirm each payment. Stripe was chosen over Paddle because the owner already has an account, and it costs less for small amounts. Copying Stripe's state instead of adding up its messages removes the usual faults: messages that are lost, doubled, late or forged. One secret is the least that can be asked of an owner who isn't a developer.
 
 **Consequences.** Unlike Paddle, Stripe doesn't take care of sales tax; the owner does, with an accountant. Refunds are made in Stripe and then marked as paid back by hand. While a card pays, super users can't change that person's plan or dates, because the next charge would undo it. The phone app still sells nothing.
+
+<a id="adr-045"></a>
+## ADR-045: The real version at myserly.tezztechgroup.com, and the app for Google Play
+
+2027-01-02 · Accepted
+
+**Decision.**
+- Customers use `myserly.tezztechgroup.com`, a subdomain the owner already has. It is a second Worker with its own database, storage and secrets. The test version stays for trying changes.
+- It stays on Cloudflare for now. The owner wants to look again, about a week later, at moving to their own VPS with containers and backups to Cloudflare.
+- The app for Google Play is built for this address, and signed with an upload key that is kept outside the repository. Everything else is built for the test version, unless told otherwise.
+- The privacy policy, terms, refunds and the page about deleting are part of the website (`site/legal.mjs`). They say "Draft", and search engines stay out, until `site/company.mjs` has the day from which they count. They have no menu, because the phone app opens them and may not lead to a page that sells plans.
+
+**Why.** An own address lets the server move later without an update of the app. Separate data means that a test can't harm a customer. Google requires a privacy policy inside the app, and an address for deleting an account without the app.
+
+**Consequences.** A changed rule about data, payment or deleting must also change `site/legal.mjs`. Moving to a VPS means replacing D1, R2 and the hourly trigger. Should Myserly get a domain of its own later, people who installed the app need an update, or the old address must go on working.

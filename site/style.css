@@ -42,6 +42,10 @@ h2 { font-size: clamp(34px, 5vw, 62px); } h3 { font-size: clamp(25px, 2.7vw, 34p
 .questions { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 40px; padding: clamp(80px, 10vw, 140px) var(--side); } details { border-top: 1px solid var(--line); } details:last-child { border-bottom: 1px solid var(--line); } summary { padding: 20px 40px 20px 0; font-size: 20px; font-weight: 560; cursor: pointer; list-style: none; position: relative; } summary::-webkit-details-marker { display: none; } summary::after { content: '+'; position: absolute; right: 8px; top: 14px; font-size: 28px; font-weight: 400; color: var(--green); } [open] summary::after { content: '–'; } details p { padding: 0 40px 24px 0; color: var(--soft); max-width: 38em; }
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 30px; padding: 44px var(--side) 56px; border-top: 1px solid var(--line); font-size: 16px; } .foot p { margin-top: 10px; color: var(--soft); } .foot nav { display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: center; } .foot nav a { padding: 6px 0; }
 
+.bare { width: fit-content; padding-right: 22px; margin-left: max(12px, calc((100vw - 760px) / 2)); }
+.legal { max-width: 760px; margin: 0 auto; padding: 64px 20px 90px; } .legal h1 { font-size: clamp(40px, 6.4vw, 68px); } .legal h2 { font-size: 25px; margin: 46px 0 12px; letter-spacing: -0.02em; line-height: 1.2; } .legal p + p, .legal ul + p { margin-top: 14px; }
+.legal .since { margin: 20px 0 34px; color: var(--soft); } .legal .lead { font-size: 21px; } .legal ul, .legal ol { margin: 0; padding-left: 22px; } .legal li { margin: 8px 0; } .legal li::marker { color: var(--green); }
+
 @media (max-width: 860px) {
   .top { gap: 8px; } .top nav { margin: 0 0 0 auto; } .top nav a:nth-child(-n + 2) { display: none; } .top nav a { padding: 9px 10px; }
   .row, .row:nth-child(odd), .questions, .plans { grid-template-columns: minmax(0, 1fr); } .row:nth-child(odd) > div:first-child { order: 0; }

@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import { PLANS, PLAN_IDS } from '../api/src/ledger/plans.ts';
+import { COMPANY } from './company.mjs';
+import { LEGAL } from './legal.mjs';
 
 const ORIGIN = (process.env.SITE_ORIGIN ?? 'http://localhost:8787').replace(/\/$/, '');
 const PUBLIC = process.env.SITE_PUBLIC === 'yes';
@@ -42,8 +44,9 @@ const top = `<a class="skip" href="#main">Skip to content</a>
 <header class="top"><a class="brand" href="/"><img src="/icon.svg" alt="" width="34" height="34">Myserly</a>
 <nav aria-label="Main"><a href="/#home">For home</a><a href="/#business">For business</a><a href="/plans">Plans</a><a href="/learn/">Learn</a></nav>
 <a class="button small" href="/signin" data-enter>Sign in</a></header>`;
+const legalNav = () => `<nav aria-label="Legal">${LEGAL.map((p) => `<a href="${p.path}">${p.path === '/delete-account' ? 'Delete your data' : p.title}</a>`).join('')}</nav>`;
 const foot = `<footer class="foot"><div><a class="brand" href="/"><img src="/icon.svg" alt="" width="30" height="30">Myserly</a><p>Accounting for your home and your business, by <a href="https://tezztechgroup.com">Tezz Technologies</a>.</p></div>
-<nav aria-label="More"><a href="/plans">Plans</a><a href="/learn/">Course</a><a href="/learn/23-questions.html">Questions</a><a href="/signin" data-enter>Sign in</a></nav></footer>`;
+<nav aria-label="More"><a href="/plans">Plans</a><a href="/learn/">Course</a><a href="/learn/23-questions.html">Questions</a><a href="/signin" data-enter>Sign in</a></nav>${legalNav()}</footer>`;
 const start = '<a class="button" href="/signin" data-start>Start your free month</a>';
 
 const toggle = (name, label, options) => `<fieldset class="toggle"><legend>${label}</legend>${options.map(([value, text], i) => `<label><input type="radio" name="${name}" value="${value}"${i ? '' : ' checked'}>${text}</label>`).join('')}</fieldset>`;
@@ -113,6 +116,22 @@ ${foot}
 </html>
 `);
 
+// The phone app opens these. Google lets it link to them only if nothing here leads to buying a plan, so they have no menu.
+for (const p of LEGAL) {
+  await writeFile(OUT(`${p.path.slice(1)}.html`), `${head(`${p.title} | Myserly`, p.text, p.path)}
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top bare"><span class="brand"><img src="/icon.svg" alt="" width="34" height="34">Myserly</span></header>
+<main id="main" class="legal"><h1>${p.title}</h1>
+<p class="since">${COMPANY.inForceFrom ? `In force from ${new Date(`${COMPANY.inForceFrom}T00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : '<strong>Draft.</strong> This page is being prepared and isn’t in force yet.'}</p>
+${p.body}
+</main>
+<footer class="foot"><p>Myserly, by ${esc(COMPANY.name)}</p>${legalNav()}</footer>
+</body>
+</html>
+`);
+}
+
 await writeFile(OUT('404.html'), `${head('Page not found | Myserly', 'This page doesn’t exist.', '/404')}
 <body>
 ${top}
@@ -125,7 +144,7 @@ ${foot}
 await writeFile(OUT('robots.txt'), `User-agent: *\nDisallow: /v1/\nDisallow: /auth/\n${PUBLIC ? `Sitemap: ${ORIGIN}/sitemap.xml\n` : ''}`);
 const course = [...(await readFile(OUT('learn/sitemap.xml'), 'utf8')).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 if (!course.every((u) => u.startsWith(`${ORIGIN}/learn/`))) throw new Error(`The course was built for another address. Build it with SITE=${ORIGIN}/learn/`);
-await writeFile(OUT('sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[`${ORIGIN}/`, `${ORIGIN}/plans`, ...course].map((u) => `<url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`);
+await writeFile(OUT('sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[`${ORIGIN}/`, `${ORIGIN}/plans`, ...LEGAL.map((p) => ORIGIN + p.path), ...course].map((u) => `<url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`);
 
 // The app itself is never for search engines. The website is, once it has its own address.
 let headers = await readFile(here('../web/public/_headers'), 'utf8');

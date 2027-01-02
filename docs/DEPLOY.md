@@ -137,21 +137,30 @@ This puts the previous version back. It doesn't undo database changes:
 npx wrangler rollback --env test
 ```
 
-## Move to your own domain
+## The real version
 
-Before the first real customer:
+`https://myserly.tezztechgroup.com` is the version for customers ([ADR-045](./ADR.md#adr-045)). It has its own Worker `myserly`, database `myserly`, and storage `myserly-files` and `myserly-site`, under `env.live` in `api/wrangler.jsonc`. The test version stays, for trying changes. Put every change there first.
 
-1. **Buy the domain.** With Cloudflare as the registrar, there is nothing to connect.
-2. **Switch on the Workers Paid plan** (from $5 a month). The free one allows about 10 ms of processor time and 50 database queries per request, which real books can exceed ([ADR-026](./ADR.md#adr-026)). No other hosting is needed.
-3. **Make the real version:** a section `production` in `api/wrangler.jsonc` with its own name, database, two buckets and the domain, and the same name in `api/scripts/deploy.mjs` (`SIGN_IN`, and `PUBLIC: true` so that search engines find it) and `api/scripts/super-user.mjs`. The test version stays, for trying changes.
-4. **New secrets** for it, as above. Never reuse those of the test version.
-5. **Google sign-in:** add `https://<domain>/auth/callback/google` to the client, add links to the privacy policy and terms, and press **Publish app**. Until then only listed test users can sign in.
-6. **Pages a business needs:** privacy policy, terms, refunds, and an address people can write to.
-7. **Backups:** a daily copy of the database outside Cloudflare, restored once to prove that it works.
-8. **The phone app** built for the new address, signed with your own key, on Google Play.
-9. **Ways to pay** under **Super admin**, and the live key of Stripe, as under "card payments" above.
+Deploy it in `api/` like the test version, but with `deploy:live`, or `node scripts/deploy.mjs live --pack` from a cloud session:
 
-Test books are not copied. Start with clean ones, or export first what you want to keep.
+```bash
+npm run deploy:live
+```
+
+Everything above works the same with `live` in place of `test`, and `myserly` in place of `myser-test`. Never reuse keys of the test version.
+
+**Before the first customer:**
+
+- [x] Domain, database, storage and `BETTER_AUTH_SECRET`
+- [ ] **Google sign-in.** In the Google project, add a new client of type **Web application** with the redirect address `https://myserly.tezztechgroup.com/auth/callback/google`. Save its ID and secret in Cloudflare as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` of `myserly`. Under **Branding**, add the front page, `/privacy`, `/terms` and the domain `tezztechgroup.com`. Under **Audience**, choose **Publish app**. Until then only listed test users can sign in.
+- [ ] **The first super user:** `node scripts/super-user.mjs live someone@example.com`
+- [ ] **Contact address and the legal pages.** Read [the pages](../site/legal.mjs), let someone who knows the law check them, and fill in `site/company.mjs`. With `inForceFrom` set, they are no longer drafts and search engines may find the website.
+- [ ] **The Workers Paid plan** (from $5 a month). The free one allows about 10 ms of processor time per request. A quarter of the requests to the test version need more ([ADR-026](./ADR.md#adr-026)).
+- [ ] **Ways to pay** under **Super admin**, and the live key of Stripe ([STRIPE_SETUP.md](./STRIPE_SETUP.md))
+- [ ] **Backups:** a daily copy of the database outside Cloudflare, restored once to prove that it works
+- [ ] **The phone app** on Google Play ([PLAY_STORE.md](./PLAY_STORE.md))
+
+Test books are not copied. Start with clean ones.
 
 ## Not included yet
 

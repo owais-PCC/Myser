@@ -1,8 +1,13 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Only tool/store.sh sets this. It names a file outside the repository with the key for Google Play (docs/PLAY_STORE.md).
+val storeKey = System.getenv("MYSERLY_KEY")?.let { path -> Properties().apply { file(path).inputStream().use(::load) } to file(path).parentFile }
 
 android {
     namespace = "com.tezztechnologies.myserly"
@@ -32,10 +37,19 @@ android {
     // No phone uses these. They come with the reader of receipts and would make the app larger.
     packaging { jniLibs { excludes += listOf("lib/x86/**", "lib/x86_64/**") } }
 
+    storeKey?.let { (key, folder) ->
+        signingConfigs.create("store") {
+            storeFile = folder.resolve(key.getProperty("storeFile"))
+            storePassword = key.getProperty("storePassword")
+            keyAlias = key.getProperty("keyAlias")
+            keyPassword = key.getProperty("storePassword")
+        }
+    }
+
     buildTypes {
         release {
-            // For testing only. The store needs a key of its own.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the key for the store, the app is only for testing.
+            signingConfig = signingConfigs.getByName(if (storeKey == null) "debug" else "store")
         }
     }
 }

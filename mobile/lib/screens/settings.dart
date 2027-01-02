@@ -53,6 +53,7 @@ class SettingsPage extends ConsumerWidget {
             _Members(entity, me?.id, onLeft: () => _left(context, ref, 'You left ${entity.name}')),
             if (me != null)
               Section(title: 'Your plan', order: 4, padded: true, children: [Text(planLine(me.plan))]),
+            const Padding(padding: EdgeInsets.only(top: 24), child: LegalLinks()),
             // Out of the way: nobody should end up here by accident.
             Padding(
               padding: const EdgeInsets.only(top: 48),

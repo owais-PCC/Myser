@@ -5,12 +5,13 @@ import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COMPANY } from '../../site/company.mjs';
 import { packWeb } from './pack-web.mjs';
 
 /** The sign-in buttons to show. Each needs its keys set as secrets. */
-const SIGN_IN = { test: 'google' };
-/** Search engines may only find the website at its own address, or they would keep sending people to the old one. */
-const PUBLIC = { test: false };
+const SIGN_IN = { test: 'google', live: 'google' };
+/** Search engines may only find the website at its own address, or they would keep sending people to the old one. And only once its terms count. */
+const PUBLIC = { test: false, live: Boolean(COMPANY.inForceFrom) };
 
 const api = join(dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.argv[2];
@@ -79,6 +80,7 @@ const checks = [
   ['The website opens', '/', {}, async (r) => (await r.text()).includes('data-start')],
   ['The course opens', '/learn/', {}, async (r) => (await r.text()).includes('Learn Myserly')],
   ['Its pictures are there', '/learn/images/web-hero.webp', {}, async (r) => r.ok && r.headers.get('content-type') === 'image/webp'],
+  ['The privacy policy opens', '/privacy', {}, async (r) => (await r.text()).includes('What we store')],
   ['The web app opens', '/signin', {}, async (r) => (await r.text()).includes('<div id="root">')],
   ['Sign-in is set up (BETTER_AUTH_SECRET)', '/auth/get-session', {}, async (r) => r.ok],
   ['Google keys are set', '/auth/sign-in/social', post, async (r) => (await r.json()).url?.startsWith('https://accounts.google.com/')],

@@ -24,7 +24,7 @@ This deletes all accounts, transactions and receipts in those books, for everyon
 
 ## Delete your login
 
-In the same place, choose **Delete my login**. This also deletes every set of books that only you can open. Books you share with others stay with them.
+In the same place, choose **Delete my login**. This also deletes every set of books that only you can open. Books you share with others stay with them. The [page about deleting](/delete-account) says what goes, what stays, and what to do if you can’t sign in.
 
 :::practice
 You are done with the practice books. Open **Practice home** and **Practice shop**, and delete each of them as above. Check the name twice before you type it.

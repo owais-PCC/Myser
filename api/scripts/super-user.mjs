@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const [env, email, remove] = process.argv.slice(2);
-if (env !== 'test' || !/^[^\s'"@]+@[^\s'"@]+$/.test(email ?? '')) {
+if (!['test', 'live'].includes(env) || !/^[^\s'"@]+@[^\s'"@]+$/.test(email ?? '')) {
   console.error('Say where and who: node scripts/super-user.mjs test someone@example.com');
   process.exit(1);
 }

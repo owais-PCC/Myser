@@ -79,6 +79,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                               decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(18)),
                               child: Padding(padding: const EdgeInsets.all(14), child: Failure(_error)),
                             ),
+                          const LegalLinks(),
                           if (isLocal) ...[
                             const Text('Local development only. Any email works.'),
                             TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),

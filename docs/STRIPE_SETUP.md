@@ -38,6 +38,6 @@ It worked if Myserly says "Your card is set up". During a free month the card is
 2. Set the name on card statements to `MYSERLY`.
 3. In the **Billing** settings for failed payments, choose to **cancel the subscription** when all tries fail.
 4. Switch on Stripe's emails for receipts and failed cards.
-5. Repeat part 1, steps 2 to 4, with the key that starts with `sk_live_`, in the real version and **never** in `myser-test`.
+5. Repeat part 1, steps 2 to 4, with the key that starts with `sk_live_`, in the Worker `myserly` and at `myserly.tezztechgroup.com`, **never** in `myser-test`.
 
 How it works inside: [ADR-044](./ADR.md#adr-044).

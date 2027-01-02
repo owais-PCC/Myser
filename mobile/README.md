@@ -21,6 +21,7 @@ Run these here, with Flutter 3.50 or newer:
 | `flutter run` | Runs the app on a connected phone, using the test site |
 | `flutter test` | Runs the tests |
 | `flutter build apk` | Makes a file to install on Android, signed for testing only |
+| `tool/store.sh` | Makes the file for Google Play, for the real version ([PLAY_STORE.md](../docs/PLAY_STORE.md)) |
 | `dart run swagger_parser` | Makes `lib/api` again after the contract changed |
 
 To use the API on your own computer, start it with `npm run dev` in `../api`, connect an Android phone by USB, and run:

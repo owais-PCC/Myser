@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'api/myser_api.dart' hide Problem;
 import 'connection.dart';
@@ -77,6 +78,21 @@ class Failure extends StatelessWidget {
   Widget build(BuildContext context) => error == null
       ? const SizedBox.shrink()
       : Semantics(liveRegion: true, child: Text(Problem.of(error).message, style: TextStyle(color: Theme.of(context).colorScheme.error)));
+}
+
+/// Pages of the website that the stores want to be reachable from inside the app.
+class LegalLinks extends StatelessWidget {
+  const LegalLinks({super.key});
+
+  @override
+  Widget build(BuildContext context) => Wrap(alignment: WrapAlignment.center, children: [
+    for (final (label, path) in const [('Privacy policy', 'privacy'), ('Terms', 'terms')])
+      TextButton(
+        style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant),
+        onPressed: () => unawaited(launchUrl(Uri.parse('$server/$path'), mode: LaunchMode.externalApplication)),
+        child: Text(label),
+      ),
+  ]);
 }
 
 /// A button that shows it is working and can't be pressed twice.
